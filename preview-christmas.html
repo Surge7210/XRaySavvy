@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Private preview of a Christmas quiz celebration for XRaySavvy. Not part of the live quiz.">
+<title>Christmas celebration preview – XRaySavvy</title>
+<style>
+  :root { --bg:#0f1419; --card:#1a2332; --text:#e7e9ea; --muted:#8b98a5; --accent:#1d9bf0; --border:#38444d; --good:#00ba7c; --bad:#f4212e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+  header { padding:max(0.9rem, env(safe-area-inset-top)) 1rem 0.5rem; border-bottom:1px solid var(--border); }
+  header .inner { max-width:800px; margin:0 auto; }
+  h1 { margin:0; font-size:1.35rem; }
+  .sub { color:var(--muted); font-size:0.9rem; margin:0.35rem 0 0; }
+  main { max-width:800px; margin:0 auto; padding:1rem 1rem 2.5rem; }
+  .quiz-box { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:1.2rem; }
+  .quiz-label { display:flex; justify-content:space-between; gap:0.5rem; margin:0 0 0.35rem; font-size:0.9rem; color:var(--muted); }
+  .quiz-question { font-size:1.1rem; font-weight:600; margin:0 0 0.85rem; }
+  .choice { background:#15202b; border:1px solid var(--border); border-radius:10px; padding:0.7rem 0.85rem; margin:0.45rem 0; font-size:0.95rem; }
+  .choice.right { border-color:var(--good); background:#0d3d2e; color:var(--good); }
+  .feedback { margin-top:1rem; padding:0.8rem; border-radius:8px; font-size:0.95rem; }
+  .feedback.good { background:#0d3d2e; color:#00ba7c; }
+  .quiz-actions { display:flex; flex-wrap:wrap; gap:0.6rem; margin-top:1rem; }
+  .quiz-actions button { padding:0.7rem 1rem; border-radius:8px; border:none; cursor:pointer; font:inherit; font-size:0.95rem; font-weight:600; min-height:44px; -webkit-tap-highlight-color:transparent; }
+  .btn-primary { background:var(--accent); color:#fff; }
+  .btn-secondary { background:#38444d; color:#fff; }
+  .note { color:var(--muted); font-size:0.85rem; margin:1rem 0 0; }
+  #confetti-canvas { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:9999; }
+  .sleigh-layer { position:fixed; top:0; left:0; right:0; height:140px; pointer-events:none; z-index:10000; overflow:visible; }
+  .sleigh-pack { position:absolute; top:max(10px, env(safe-area-inset-top)); left:0; width:max-content; will-change:transform; }
+  .sleigh-pack.fly { animation: sleighAcross 2.5s ease-in-out forwards; }
+  .sleigh-pack.bob .sleigh-inner { animation: sleighBob 2.5s ease-in-out forwards; }
+  .sleigh-inner { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
+  .sleigh-art { width:min(320px, 86vw); height:auto; display:block; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.45)); }
+  .sleigh-banner { align-self:center; margin-left:8px; background:rgba(15,20,25,0.92); border:1px solid #c9a227; color:#ffd60a; font-weight:700; font-size:0.85rem; letter-spacing:0.01em; padding:0.28rem 0.7rem; border-radius:999px; box-shadow:0 2px 10px rgba(0,0,0,0.4); white-space:nowrap; }
+  .sleigh-pack.static { left:50%; transform:translateX(-50%); animation:none; }
+  .sleigh-pack.static .sleigh-inner { animation:none; }
+  .sleigh-pack.fade { animation: sleighFade 2s ease-in-out forwards; }
+  @keyframes sleighAcross {
+    0% { transform: translate3d(-100%, 0, 0); }
+    100% { transform: translate3d(100vw, 0, 0); }
+  }
+  @keyframes sleighBob {
+    0%, 100% { transform: translateY(4px); }
+    50% { transform: translateY(-5px); }
+  }
+  @keyframes sleighFade {
+    0% { opacity:0; }
+    15% { opacity:1; }
+    75% { opacity:1; }
+    100% { opacity:0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sleigh-pack.fly, .sleigh-pack.bob .sleigh-inner { animation:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="confetti-canvas"></canvas>
+<div class="sleigh-layer" id="sleighLayer" aria-hidden="true"></div>
+<header>
+  <div class="inner">
+    <h1>XRaySavvy</h1>
+    <p class="sub">Christmas celebration preview — not wired into the live quiz.</p>
+  </div>
+</header>
+<main>
+  <div class="quiz-box" id="quizBox">
+    <div class="quiz-label"><span>Question 5 of 10</span><span>Score: 4</span></div>
+    <div class="quiz-question">What is the SI unit of absorbed dose?</div>
+    <div class="choice">Sievert (Sv)</div>
+    <div class="choice right" id="rightChoice">Gray (Gy) ✓</div>
+    <div class="choice">Becquerel (Bq)</div>
+    <div class="feedback good" id="feedback">Correct!</div>
+    <div class="quiz-actions">
+      <button class="btn-primary" id="btnCorrect" type="button">Correct answer</button>
+      <button class="btn-secondary" id="btnStreak" type="button">5-streak</button>
+    </div>
+  </div>
+  <p class="note">Tap <b>Correct answer</b> for red, green and gold confetti with a few stars and snowflakes — same pop, timing and physics as the live quiz, holiday colors only. Tap <b>5-streak</b> for that burst plus a Santa sleigh across the top (~2.5s) with a “5 in a row! 🎅” banner. Motion is skipped if your phone has Reduce Motion on (you’ll still hear the pop, and the streak shows a still banner).</p>
+</main>
+<script>
+(function () {
+  const CONFETTI = { pieces: [], raf: 0, last: 0, W: 0, H: 0, ctx: null, canvas: null };
+  const CONFETTI_LIFE = 1600, CONFETTI_FADE = 450;
+  // Holiday palette: reds, greens, golds, plus a little white for snow.
+  const COLORS = ['#e31c23', '#b91c1c', '#1f8a4c', '#0e7a3d', '#c9a227', '#ffd60a', '#f5c451', '#ffffff'];
+  let audioCtx = null, sleighTimer = 0, sleighGen = 0;
+
+  function getAudioCtx() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) { audioCtx = null; }
+    return audioCtx;
+  }
+  function playPop(delay, volume) {
+    const ac = getAudioCtx();
+    if (!ac) return;
+    const t = ac.currentTime + delay;
+    const len = Math.floor(ac.sampleRate * 0.25);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1800 + Math.random() * 1200;
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    src.connect(filter); filter.connect(gain); gain.connect(ac.destination);
+    src.start(t);
+  }
+  function reducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+  function rng(seed) {
+    let s = (seed >>> 0) || 1;
+    return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  function clearConfetti() {
+    const C = CONFETTI;
+    if (C.raf) cancelAnimationFrame(C.raf);
+    C.raf = 0; C.pieces.length = 0;
+    if (C.ctx) C.ctx.clearRect(0, 0, C.W, C.H);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearConfetti(); });
+
+  function ensureCanvas() {
+    const C = CONFETTI;
+    C.canvas = C.canvas || document.getElementById('confetti-canvas');
+    const W = window.innerWidth, H = window.innerHeight;
+    if (C.W !== W || C.H !== H || !C.ctx) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      C.canvas.width = Math.round(W * dpr); C.canvas.height = Math.round(H * dpr);
+      C.ctx = C.canvas.getContext('2d'); C.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); C.W = W; C.H = H;
+    }
+    return C;
+  }
+  function spawnPieces(now, rand) {
+    const C = CONFETTI, W = C.W, H = C.H, R = rand || Math.random;
+    const pops = [{ x: W * 0.5, y: H * 0.5, delay: 0 }, { x: W * 0.22, y: H * 0.35, delay: 0.03 }, { x: W * 0.78, y: H * 0.35, delay: 0.06 }];
+    const per = Math.round(Math.min(60, Math.max(28, (W * H) / 9000)));
+    const reach = Math.max(W, H) * 0.5;
+    const out = [];
+    pops.forEach(b => {
+      for (let i = 0; i < per; i++) {
+        const angle = -Math.PI / 2 + (R() - 0.5) * Math.PI * 1.9;
+        const speed = reach * 2.6 * (0.3 + R() * 0.7);
+        const roll = R();
+        const kind = roll < 0.12 ? 'snow' : roll < 0.22 ? 'star' : (R() < 0.15 ? 'strip' : 'rect');
+        const c = kind === 'snow' ? '#ffffff' : kind === 'star' ? (R() < 0.55 ? '#ffd60a' : '#ffffff') : COLORS[(R() * COLORS.length) | 0];
+        out.push({
+          x: b.x, y: b.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+          w: kind === 'strip' ? 3 + R() * 2 : kind === 'rect' ? 7 + R() * 5 : 8 + R() * 4,
+          h: kind === 'strip' ? 14 + R() * 8 : kind === 'rect' ? 5 + R() * 5 : 8 + R() * 4,
+          rot: R() * 6.28, vr: (R() - 0.5) * 12, tilt: R() * 6.28, vt: 4 + R() * 8,
+          c, kind, born: now + b.delay * 1000
+        });
+      }
+    });
+    return out;
+  }
+  function drawStar(ctx, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + i * Math.PI * 2 / 5;
+      const b = a + Math.PI / 5;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      ctx.lineTo(Math.cos(b) * r * 0.4, Math.sin(b) * r * 0.4);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  function drawSnowflake(ctx, r) {
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = Math.max(1.1, r * 0.18);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      ctx.moveTo(0, 0); ctx.lineTo(x, y);
+      ctx.moveTo(x * 0.55, y * 0.55);
+      ctx.lineTo(x * 0.55 - y * 0.22, y * 0.55 + x * 0.22);
+      ctx.moveTo(x * 0.55, y * 0.55);
+      ctx.lineTo(x * 0.55 + y * 0.22, y * 0.55 - x * 0.22);
+    }
+    ctx.stroke();
+  }
+  function drawPieces(t) {
+    const C = CONFETTI, ctx = C.ctx;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, C.W, C.H);
+    const scale = C.canvas.width / C.W;
+    for (let i = 0; i < C.pieces.length; i++) {
+      const p = C.pieces[i], age = t - p.born;
+      if (age < 0 || age > CONFETTI_LIFE || p.y > C.H + 30) continue;
+      ctx.globalAlpha = age > CONFETTI_LIFE - CONFETTI_FADE ? (CONFETTI_LIFE - age) / CONFETTI_FADE : 1;
+      const c = Math.cos(p.rot), s = Math.sin(p.rot), k = Math.cos(p.tilt);
+      ctx.setTransform(c * scale, s * scale, -s * k * scale, c * k * scale, p.x * scale, p.y * scale);
+      ctx.fillStyle = p.c;
+      if (p.kind === 'star') drawStar(ctx, p.w * 0.7);
+      else if (p.kind === 'snow') drawSnowflake(ctx, p.w * 0.65);
+      else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    }
+    ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.globalAlpha = 1;
+  }
+  function stepPhysics(dt, t) {
+    const C = CONFETTI;
+    const drag = Math.pow(0.02, dt);
+    for (let i = C.pieces.length - 1; i >= 0; i--) {
+      const p = C.pieces[i], age = t - p.born;
+      if (age < 0) continue;
+      if (age > CONFETTI_LIFE || p.y > C.H + 30) { C.pieces.splice(i, 1); continue; }
+      p.vx *= drag; p.vy = p.vy * drag + 1400 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; p.tilt += p.vt * dt;
+    }
+  }
+  function confettiFrame(t) {
+    const C = CONFETTI;
+    const dt = Math.min(0.05, Math.max(0, (t - C.last) / 1000)); C.last = t;
+    stepPhysics(dt, t);
+    drawPieces(t);
+    if (C.pieces.length) C.raf = requestAnimationFrame(confettiFrame);
+    else { C.raf = 0; C.ctx && C.ctx.clearRect(0, 0, C.W, C.H); }
+  }
+  function launchHolidayConfetti(opts) {
+    opts = opts || {};
+    const C = ensureCanvas();
+    const now = opts.now != null ? opts.now : performance.now();
+    const pops = [0, 0.03, 0.06];
+    if (!opts.silent) pops.forEach((d, i) => playPop(d, i === 0 ? 0.6 : 0.45));
+    if (reducedMotion() && !opts.forceMotion) return;
+    const rand = opts.seed != null ? rng(opts.seed) : Math.random;
+    C.pieces = C.pieces.slice(-120).concat(spawnPieces(now, rand));
+    if (opts.freezeAt != null) {
+      if (C.raf) { cancelAnimationFrame(C.raf); C.raf = 0; }
+      // Step physics from birth to freezeAt in small increments (same model as the live loop).
+      const end = now + opts.freezeAt;
+      let t = now, last = now;
+      C.last = now;
+      while (t < end) {
+        t = Math.min(end, t + 16);
+        stepPhysics(Math.min(0.05, (t - last) / 1000), t);
+        last = t;
+      }
+      C.last = end;
+      drawPieces(end);
+      return;
+    }
+    if (!C.raf) { C.last = now; C.raf = requestAnimationFrame(confettiFrame); }
+  }
+
+  const SLEIGH_SVG = '<svg class="sleigh-art" viewBox="0 0 420 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e31c23"/><stop offset="1" stop-color="#9b1218"/></linearGradient></defs>' +
+    // harness traces
+    '<path d="M118 46 C160 40, 200 40, 248 42" fill="none" stroke="#c9a227" stroke-width="1.6" stroke-linecap="round"/>' +
+    '<path d="M118 50 C160 48, 200 49, 248 50" fill="none" stroke="#c9a227" stroke-width="1.2" stroke-linecap="round"/>' +
+    // rear reindeer
+    deer(250, 44, false) + deer(310, 42, false) + deer(368, 40, true) +
+    // sleigh runners
+    '<path d="M18 62 C28 54, 44 52, 70 54 C96 56, 112 62, 118 68 C108 70, 40 72, 22 68 C16 66, 14 64, 18 62Z" fill="#c9a227"/>' +
+    '<path d="M22 68 C40 72, 108 70, 118 68" fill="none" stroke="#8a7018" stroke-width="1"/>' +
+    // sleigh body
+    '<path d="M28 34 C36 24, 70 20, 100 24 C116 26, 122 34, 118 46 L32 50 C22 48, 20 42, 28 34Z" fill="url(#sg)"/>' +
+    '<path d="M32 50 L118 46 C116 52, 92 56, 64 56 C42 56, 30 54, 32 50Z" fill="#7a0e14"/>' +
+    '<rect x="36" y="30" width="74" height="5" rx="2" fill="#f2efe8"/>' +
+    // Santa
+    '<circle cx="78" cy="24" r="7.2" fill="#f3c7a8"/>' +
+    '<path d="M71 21 C72 12, 84 11, 86 21 Z" fill="#e31c23"/>' +
+    '<circle cx="86" cy="14" r="2.3" fill="#f2efe8"/>' +
+    '<path d="M70 24 C74 28, 84 28, 87 23" fill="#f2efe8"/>' +
+    '<path d="M68 32 C74 38, 90 38, 94 30 L94 40 C88 46, 70 46, 66 38 Z" fill="#e31c23"/>' +
+    '<path d="M72 44 h18" stroke="#f2efe8" stroke-width="2.2" stroke-linecap="round"/>' +
+    '<circle cx="66" cy="36" r="2.4" fill="#e31c23"/>' +
+    '</svg>';
+
+  function deer(x, y, rudolph) {
+    const nose = rudolph ? '<circle cx="' + (x + 30) + '" cy="' + (y - 6) + '" r="2.4" fill="#e31c23"/>' : '<circle cx="' + (x + 30) + '" cy="' + (y - 6) + '" r="1.6" fill="#3a2a1a"/>';
+    return '<g fill="#5a3a22" stroke="#3a2416" stroke-width="0.6">' +
+      '<ellipse cx="' + x + '" cy="' + y + '" rx="16" ry="9"/>' +
+      '<path d="M' + (x + 12) + ' ' + (y - 4) + ' C' + (x + 20) + ' ' + (y - 8) + ', ' + (x + 26) + ' ' + (y - 6) + ', ' + (x + 28) + ' ' + (y - 2) + '" fill="#5a3a22"/>' +
+      '<circle cx="' + (x + 26) + '" cy="' + (y - 6) + '" r="5"/>' +
+      '<path d="M' + (x + 22) + ' ' + (y - 10) + ' L' + (x + 18) + ' ' + (y - 22) + ' L' + (x + 24) + ' ' + (y - 16) + ' L' + (x + 28) + ' ' + (y - 24) + ' L' + (x + 30) + ' ' + (y - 12) + '" fill="none" stroke="#3a2416" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</g>' +
+      '<path d="M' + (x - 10) + ' ' + (y + 6) + ' L' + (x - 14) + ' ' + (y + 20) + ' M' + (x - 4) + ' ' + (y + 8) + ' L' + (x - 2) + ' ' + (y + 20) + ' M' + (x + 4) + ' ' + (y + 8) + ' L' + (x + 8) + ' ' + (y + 20) + ' M' + (x + 10) + ' ' + (y + 6) + ' L' + (x + 16) + ' ' + (y + 20) + '" stroke="#3a2416" stroke-width="1.7" stroke-linecap="round"/>' +
+      nose;
+  }
+
+  function clearSleigh() {
+    clearTimeout(sleighTimer);
+    document.getElementById('sleighLayer').innerHTML = '';
+  }
+  function sleighMarkup() {
+    return '<div class="sleigh-pack" id="sleighPack"><div class="sleigh-inner">' + SLEIGH_SVG +
+      '<div class="sleigh-banner">5 in a row! 🎅</div></div></div>';
+  }
+  function launchSleigh(opts) {
+    opts = opts || {};
+    clearSleigh();
+    const layer = document.getElementById('sleighLayer');
+    layer.innerHTML = sleighMarkup();
+    const pack = document.getElementById('sleighPack');
+    const reduce = reducedMotion() && !opts.forceMotion;
+    if (opts.freezeAt != null) {
+      pack.classList.add('fly', 'bob');
+      pack.style.animation = 'sleighAcross 2.5s ease-in-out forwards';
+      pack.style.animationDelay = '-' + (opts.freezeAt / 1000) + 's';
+      pack.style.animationPlayState = 'paused';
+      const inner = pack.querySelector('.sleigh-inner');
+      inner.style.animation = 'sleighBob 2.5s ease-in-out forwards';
+      inner.style.animationDelay = '-' + (opts.freezeAt / 1000) + 's';
+      inner.style.animationPlayState = 'paused';
+      return;
+    }
+    if (reduce) {
+      pack.classList.add('static', 'fade');
+      sleighTimer = setTimeout(clearSleigh, 2000);
+      return;
+    }
+    const gen = ++sleighGen;
+    // Restart animations cleanly
+    void pack.offsetWidth;
+    pack.classList.add('fly', 'bob');
+    sleighTimer = setTimeout(() => { if (sleighGen === gen) clearSleigh(); }, 2600);
+  }
+
+  function setFeedback(streak) {
+    document.getElementById('feedback').textContent = streak ? 'Correct! 5 in a row!' : 'Correct!';
+    document.querySelector('.quiz-label span:last-child').textContent = streak ? 'Score: 5' : 'Score: 4';
+    document.querySelector('.quiz-label span:first-child').textContent = streak ? 'Question 5 of 10' : 'Question 5 of 10';
+  }
+
+  function onCorrect() {
+    setFeedback(false);
+    clearSleigh();
+    clearConfetti();
+    launchHolidayConfetti();
+  }
+  function onStreak() {
+    setFeedback(true);
+    clearConfetti();
+    launchHolidayConfetti();
+    launchSleigh();
+  }
+
+  document.getElementById('btnCorrect').addEventListener('click', onCorrect);
+  document.getElementById('btnStreak').addEventListener('click', onStreak);
+
+  // Headless / screenshot hooks (same physics; optional seed + freeze time).
+  window.XmasPreview = {
+    confetti: launchHolidayConfetti,
+    sleigh: launchSleigh,
+    streak: function (opts) { setFeedback(true); clearConfetti(); launchHolidayConfetti(opts || {}); launchSleigh(opts || {}); },
+    clear: function () { clearConfetti(); clearSleigh(); },
+    LIFE: CONFETTI_LIFE
+  };
+})();
+</script>
+</body>
+</html>
