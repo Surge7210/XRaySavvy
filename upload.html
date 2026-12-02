@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261118c -->
+<!-- build:20261201a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Upload &amp; Quiz – X-Ray Projections</title>
 <meta name="description" content="XRaySavvy: turn your radiography notes into summaries and quizzes. Preview a shared study deck, then create a free account to keep going.">
@@ -15,6 +15,7 @@
 <meta name="twitter:title" content="XRaySavvy: a shared radiography study deck">
 <meta name="twitter:description" content="Preview this shared study deck, then create a free account to see the rest and save it for later.">
 <script src="./auth.js?v=9"></script>
+<script src="./holiday.js?v=20261201a"></script>
 <script src="./track.js?v=1" defer></script>
 <style>
 :root{--bg:#0f1419;--card:#1a2332;--text:#e7e9ea;--muted:#8b98a5;--accent:#1d9bf0;--border:#38444d;--good:#00ba7c;--bad:#f4212e}
@@ -465,6 +466,8 @@ function playPop(delay, volume) {
 }
 
 const CELEBRATION = 'confetti'; // 'bats', 'confetti' or 'fireworks' — Halloween: set to 'bats' (bat code kept below)
+const HOLIDAY_THEME = 'auto'; // 'auto' | 'on' | 'off' — auto uses Dec 1–31 (local date) holiday confetti + sleigh
+window.HOLIDAY_THEME = HOLIDAY_THEME;
 function launchConfetti() {
   if (CELEBRATION === 'bats') launchBats();
   else if (CELEBRATION === 'fireworks') launchFireworks();
@@ -612,6 +615,7 @@ function launchBats(testTimeMs) {
 
 
 function launchConfettiPop() {
+  if (window.XRSHoliday && XRSHoliday.isOn()) { XRSHoliday.launchConfetti(); return; }
   const canvas = document.getElementById('confetti-canvas');
   const ctx = canvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
@@ -1918,8 +1922,19 @@ const CramSave = (() => {
 })();
 
 // opts (Learn mode): {label, onComplete(result), onQuit(), retryMissed}
+// Session-only correct streak (Learn & Quiz / Cram). Resets on a wrong answer or a new quiz start.
+let sessionStreak = 0;
+function clearCelebrations() {
+  if (window.XRSHoliday) XRSHoliday.clear();
+}
+function noteQuizStreak(ok) {
+  if (ok) sessionStreak++; else { sessionStreak = 0; return false; }
+  return !!(window.XRSHoliday && XRSHoliday.maybeStreak(sessionStreak));
+}
 function startQuiz(deck, onlyIds, mode, opts, fresh) {
   opts = opts || {};
+  sessionStreak = 0;
+  clearCelebrations();
   // Exam Cram: an unfinished saved session used to prompt Resume vs Start over first.
   // The auto-popup is off; callers that want to continue a session use resumeQuiz().
   if (CramSave.SHOW_CRAM_RESUME_POPUP && !fresh && CramSave.eligible(deck, opts) && !shareIdFromUrl()) {
@@ -1944,6 +1959,8 @@ function openQuizScreen() {
 // Continue a saved Exam Cram session: same question order, score and missed list. Answers already given
 // were logged (quiz_results, per-question stats) when they happened, so nothing is re-logged here.
 function resumeQuiz(deck, s) {
+  sessionStreak = 0;
+  clearCelebrations();
   const byId = new Map(deck.questions.map(q => [q.id, q]));
   const items = s.order.map(id => byId.get(id)).filter(Boolean);
   if (!items.length) { CramSave.clear(deck); startQuiz(deck, null, s.mode || 'all', null, true); return; }
@@ -1957,6 +1974,7 @@ function resumeQuiz(deck, s) {
 }
 
 function renderQuestion() {
+  clearCelebrations();
   const q = quiz.items[quiz.i];
   quiz.answered = false; quiz.current = q;
   $('qProgress').textContent = (quiz.round > 1 ? 'Try again: ' : 'Question ') + (quiz.i + 1) + ' of ' + quiz.items.length;
@@ -2001,8 +2019,8 @@ function showFeedback(kind, headline, q) {
 function finishAnswer(correct, kind, headline) {
   const q = quiz.current;
   quiz.answered = true;
-  if (correct) { quiz.score++; launchConfetti(); }
-  else { quiz.missed.push(q.id); if (kind === 'bad') wrongAnswerEffect(); }
+  if (correct) { quiz.score++; launchConfetti(); noteQuizStreak(true); }
+  else { quiz.missed.push(q.id); noteQuizStreak(false); if (kind === 'bad') wrongAnswerEffect(); }
   showFeedback(kind, headline, q);
   if (quiz.round === 1) $('qScore').textContent = 'Score: ' + quiz.score;
   $('checkBtn').classList.add('hidden');
@@ -2076,6 +2094,7 @@ $('overrideBtn').addEventListener('click', () => {
   $('overrideBtn').classList.add('hidden');
   showFeedback('good', '✓ Counted as correct', q);
   launchConfetti();
+  noteQuizStreak(true);
   setNextLabel();
   if (quiz.deck.mode === 'learn') { if (q.stats && q.stats.wrong > 0) q.stats.wrong--; }
   recordAnswerFor(quiz.deck, q, true);
@@ -2116,6 +2135,7 @@ function uploadNudge(score, total, anchor) {
   } catch (e) {}
 }
 function showResults(early) {
+  clearCelebrations();
   const answered = quiz.i + (quiz.answered ? 1 : 0);
   const total = early ? answered : quiz.items.length;
   $('rDeck').textContent = quiz.deck.name + (early ? ' (ended early)' : '');

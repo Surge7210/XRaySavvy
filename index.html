@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261117c -->
+<!-- build:20261201a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
 <script src="./auth.js?v=9"></script>
 <script src="./flashcards.js?v=15"></script>
+<script src="./holiday.js?v=20261201a"></script>
 <script src="./track.js?v=1" defer></script>
 <style>
   :root { --bg:#0f1419; --card:#1a2332; --text:#e7e9ea; --muted:#8b98a5; --accent:#1d9bf0; --border:#38444d; --good:#00ba7c; --bad:#f4212e; }
@@ -1899,6 +1900,8 @@ function playPop(delay, volume) {
 }
 
 const CELEBRATION = 'confetti'; // 'bats', 'confetti' or 'fireworks' — Halloween: set to 'bats' (bat code kept below)
+const HOLIDAY_THEME = 'auto'; // 'auto' | 'on' | 'off' — auto uses Dec 1–31 (local date) holiday confetti + sleigh
+window.HOLIDAY_THEME = HOLIDAY_THEME;
 function launchConfetti() {
   if (CELEBRATION === 'bats') launchBats();
   else if (CELEBRATION === 'fireworks') launchFireworks();
@@ -2055,9 +2058,11 @@ function clearConfetti() {
   if (C.raf) cancelAnimationFrame(C.raf);
   C.raf = 0; C.pieces.length = 0;
   if (C.ctx) C.ctx.clearRect(0, 0, C.W, C.H);
+  if (window.XRSHoliday) XRSHoliday.clear();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearConfetti(); });
 function launchConfettiPop() {
+  if (window.XRSHoliday && XRSHoliday.isOn()) { XRSHoliday.launchConfetti(); return; }
   const C = CONFETTI;
   C.canvas = C.canvas || document.getElementById('confetti-canvas');
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2451,7 +2456,11 @@ let sessionCorrect = 0, sessionStreak = 0, nudgeSerial = -1;
 function nudgeOnAnswer(ok, anchor) {
   try {
     if (ok) { sessionCorrect++; sessionStreak++; } else { sessionStreak = 0; return; }
+    // December: sleigh at 5, 10, 15… The festive banner is that moment, so skip the signup nudge on this answer.
+    let sleigh = false;
+    if (window.XRSHoliday && XRSHoliday.maybeStreak(sessionStreak)) sleigh = true;
     if (!window.XRS || !XRS.nudge || XRS.user) return;
+    if (sleigh) return;
     if (sessionCorrect >= NUDGE_AT_CORRECT || sessionStreak >= NUDGE_AT_STREAK) {
       const text = sessionStreak >= NUDGE_AT_STREAK && sessionStreak === sessionCorrect ? `Nice, ${sessionStreak} in a row! 🎉` : `Nice, ${sessionCorrect} correct! 🎉`;
       XRS.nudge({ after: anchor, text });
