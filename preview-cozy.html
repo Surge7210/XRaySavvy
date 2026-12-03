@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Private preview of a cozy quiz background for XRaySavvy. Not part of the live quiz.">
 <title>Cozy background preview – XRaySavvy</title>
+<link rel="preload" as="image" href="./assets/bg-rainy-window.webp" type="image/webp">
 <style>
 :root{--bg:#0f1419;--card:#1a2332;--text:#e7e9ea;--muted:#8b98a5;--accent:#1d9bf0;--border:#38444d;--good:#00ba7c;--bad:#f4212e}
 *{box-sizing:border-box}
@@ -13,57 +14,54 @@ html,body{margin:0;min-height:100%}
 body{
   background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  line-height:1.5;-webkit-text-size-adjust:100%;
+  line-height:1.45;-webkit-text-size-adjust:100%;
 }
 .hidden{display:none!important}
 
-/* ---- Scene (fixed, behind UI) ---- */
+/* ---- Scene photo ---- */
 .scene{
-  position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
-  opacity:0;visibility:hidden;
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  opacity:0;visibility:hidden;background:#0b0d10;
 }
-body.theme-castle .scene{opacity:1;visibility:visible}
-.scene-svg{width:100%;height:100%;display:block}
-.mist{transform-box:fill-box;transform-origin:center;animation:mistDrift 32s ease-in-out infinite alternate}
-.mist.m2{animation-duration:44s;animation-direction:alternate-reverse}
-.mist.m3{animation-duration:38s;animation-delay:-12s}
-.star{animation:twinkle 3.6s ease-in-out infinite}
-.star.s2{animation-duration:4.8s;animation-delay:-1.2s}
-.star.s3{animation-duration:5.4s;animation-delay:-2.4s}
-.star.s4{animation-duration:6.2s;animation-delay:-0.7s}
-.moon-glow{animation:moonBreathe 8s ease-in-out infinite}
-.ember{animation:ember 2.8s ease-in-out infinite}
-.ember.e2{animation-duration:3.4s;animation-delay:-1.1s}
-.ember.e3{animation-duration:2.4s;animation-delay:-0.6s}
-.shimmer{animation:shimmer 6s ease-in-out infinite}
+body.theme-cozy .scene{opacity:1;visibility:visible}
+.scene-photo{
+  position:absolute;inset:0;
+  background-color:#0b0d10;
+  background-image: image-set(
+    url("./assets/bg-rainy-window.webp") type("image/webp"),
+    url("./assets/bg-rainy-window.jpg") type("image/jpeg")
+  );
+  background-repeat:no-repeat;
+  background-position:center;
+  background-size:cover;
+}
+/* Subtle vignette so chrome and the frosted card stay readable, without washing out the view */
+.scene-photo::after{
+  content:"";
+  position:absolute;inset:0;
+  background:
+    linear-gradient(180deg, rgba(6,8,12,.42) 0%, rgba(6,8,12,.12) 16%, rgba(6,8,12,0) 28%),
+    radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 42%, rgba(0,0,0,.32) 100%);
+  pointer-events:none;
+}
 
-@keyframes mistDrift{
-  0%{transform:translateX(-18px)}
-  100%{transform:translateX(22px)}
+/* Light rain: a few thin streaks, transform-only */
+.rain{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden;opacity:0;visibility:hidden}
+body.theme-cozy .rain{opacity:1;visibility:visible}
+.rain span{
+  position:absolute;top:-30px;
+  width:1.25px;height:22px;
+  background:linear-gradient(180deg, transparent, rgba(230,238,248,.15), rgba(230,238,248,.7));
+  border-radius:1px;
+  animation:rainFall 1.35s linear infinite;
+  will-change:transform;
 }
-@keyframes twinkle{
-  0%,100%{opacity:.28}
-  40%{opacity:1}
-  60%{opacity:.45}
-}
-@keyframes moonBreathe{
-  0%,100%{opacity:.55}
-  50%{opacity:.85}
-}
-@keyframes ember{
-  0%,100%{opacity:.62}
-  50%{opacity:1}
-}
-@keyframes shimmer{
-  0%,100%{opacity:.22}
-  50%{opacity:.48}
+@keyframes rainFall{
+  from{transform:translate3d(0,-20px,0)}
+  to{transform:translate3d(6px,110vh,0)}
 }
 @media (prefers-reduced-motion: reduce){
-  .mist,.star,.moon-glow,.ember,.shimmer{animation:none}
-  .star{opacity:.7}
-  .moon-glow{opacity:.7}
-  .ember{opacity:.85}
-  .shimmer{opacity:.32}
+  .rain,.rain span{animation:none;visibility:hidden;opacity:0}
 }
 
 /* ---- Chrome ---- */
@@ -71,375 +69,146 @@ header{
   position:sticky;top:0;z-index:10;
   background:var(--bg);
   border-bottom:1px solid var(--border);
-  padding:0.55rem 1rem 0.4rem;
+  padding:0.45rem 0.85rem 0.35rem;
 }
-header .top{display:flex;align-items:center;justify-content:space-between;gap:0.6rem;max-width:800px;margin:0 auto}
-h1{font-size:1.25rem;margin:0}
-.back{color:var(--accent);text-decoration:none;font-size:0.9rem;white-space:nowrap}
-.login{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:0.28rem 0.75rem;font-size:0.85rem;font-family:inherit;cursor:default}
-.tabs{display:flex;gap:0.5rem;max-width:800px;margin:0.4rem auto 0;overflow-x:auto}
+header .top{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;max-width:800px;margin:0 auto}
+h1{font-size:1.15rem;margin:0}
+.back{color:var(--accent);text-decoration:none;font-size:0.82rem;white-space:nowrap}
+.login{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:0.22rem 0.65rem;font-size:0.8rem;font-family:inherit;cursor:default}
+.tabs{display:flex;gap:0.4rem;max-width:800px;margin:0.32rem auto 0;overflow-x:auto}
 .tabs button,.tabs a.tab-pill{
   text-decoration:none;border:1px solid var(--border);background:var(--card);color:var(--text);
-  border-radius:999px;padding:0.4rem 0.95rem;font-size:0.9rem;cursor:default;white-space:nowrap;font-family:inherit
+  border-radius:999px;padding:0.32rem 0.8rem;font-size:0.82rem;cursor:default;white-space:nowrap;font-family:inherit
 }
 .tabs button.active{background:var(--accent);border-color:var(--accent);color:#fff}
 
-body.theme-castle header{
-  background:linear-gradient(180deg,rgba(8,10,16,.88) 0%,rgba(8,10,16,.62) 72%,rgba(8,10,16,.28) 100%);
+body.theme-cozy header{
+  background:linear-gradient(180deg,rgba(8,10,16,.72) 0%,rgba(8,10,16,.4) 70%,rgba(8,10,16,.12) 100%);
   border-bottom-color:transparent;
-  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
-body.theme-castle .tabs button:not(.active),
-body.theme-castle .tabs a.tab-pill,
-body.theme-castle .login{
-  background:rgba(26,35,50,.72);
+body.theme-cozy .tabs button:not(.active),
+body.theme-cozy .tabs a.tab-pill,
+body.theme-cozy .login{
+  background:rgba(26,35,50,.7);
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
 
-.preview-bar{
-  position:relative;z-index:5;
-  max-width:800px;margin:0 auto;
-  padding:0.4rem 1rem 0.1rem;
-}
-.preview-note{color:var(--muted);font-size:0.78rem;margin:0 0 0.35rem}
-.switcher{display:flex;gap:0.4rem}
+.preview-bar{position:relative;z-index:5;max-width:800px;margin:0 auto;padding:0.32rem 0.85rem 0.1rem}
+.preview-note{color:var(--muted);font-size:0.74rem;margin:0 0 0.3rem;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.switcher{display:flex;gap:0.35rem}
 .switcher button{
   flex:1 1 0;min-height:40px;border-radius:999px;border:1px solid var(--border);
-  background:var(--card);color:var(--text);font:inherit;font-size:0.86rem;font-weight:650;cursor:pointer
+  background:var(--card);color:var(--text);font:inherit;font-size:0.84rem;font-weight:650;cursor:pointer
 }
 .switcher button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
-body.theme-castle .preview-bar{
-  background:linear-gradient(180deg,rgba(8,10,16,.22),transparent);
-}
-body.theme-castle .switcher button[aria-pressed="false"]{
+body.theme-cozy .switcher button[aria-pressed="false"]{
   background:rgba(26,35,50,.72);
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
 
-/* ---- Stage / card ---- */
-main{position:relative;z-index:4;max-width:800px;margin:0 auto;padding:0.55rem 1rem 0.7rem}
-body.theme-castle main{padding:0 0 0.2rem}
-.modebar{display:flex;gap:0.5rem;margin:0 0 0.45rem}
-.modebar .btn{flex:1 1 0;min-height:44px;padding:0.5rem 0.6rem;font-size:0.92rem;font-weight:600;white-space:nowrap}
+/* ---- Stage / smaller card ---- */
+main{position:relative;z-index:4;max-width:800px;margin:0 auto;padding:0.45rem 1rem 0.6rem}
+body.theme-cozy main{padding:0 0 0.15rem}
+.modebar{display:flex;gap:0.5rem;margin:0 0 0.4rem}
+.modebar .btn{flex:1 1 0;min-height:44px;padding:0.4rem 0.55rem;font-size:0.88rem;font-weight:600;white-space:nowrap}
 .quiz-box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.05rem}
-body.theme-castle .quiz-wrap{width:min(88%,calc(100% - 64px));margin:0 auto}
-body.theme-castle .quiz-box{
-  padding:0.9rem 0.95rem 0.95rem;
-  background:rgba(18,24,36,.84);
-  border-color:rgba(180,198,220,.18);
-  box-shadow:0 16px 40px rgba(0,0,0,.48),0 0 0 1px rgba(255,255,255,.04) inset;
-  backdrop-filter:blur(16px) saturate(1.15);
-  -webkit-backdrop-filter:blur(16px) saturate(1.15);
+body.theme-cozy .quiz-wrap{
+  width:min(80%, calc(100vw - 78px));
+  margin:0 auto;
 }
-.quiz-label{color:var(--muted);font-size:0.9rem;display:flex;justify-content:space-between;gap:0.5rem}
-.quiz-question{font-size:1.05rem;font-weight:600;margin:0.4rem 0 0.7rem;color:var(--text);text-shadow:0 1px 0 rgba(0,0,0,.35)}
-.progress{height:8px;background:var(--bg);border-radius:999px;overflow:hidden;border:1px solid var(--border);margin:0.4rem 0}
-body.theme-castle .progress{background:rgba(8,12,18,.55);border-color:rgba(56,68,77,.8)}
+body.theme-cozy .quiz-box{
+  padding:0.7rem 0.75rem 0.75rem;
+  background:rgba(12,16,24,.86);
+  border-color:rgba(180,198,220,.2);
+  box-shadow:0 14px 36px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.04) inset;
+  backdrop-filter:blur(16px) saturate(1.12);
+  -webkit-backdrop-filter:blur(16px) saturate(1.12);
+}
+.quiz-label{color:var(--muted);font-size:0.8rem;display:flex;justify-content:space-between;gap:0.5rem}
+body.theme-cozy .quiz-label{font-size:0.76rem}
+.quiz-question{font-size:1.05rem;font-weight:600;margin:0.4rem 0 0.7rem;color:var(--text)}
+body.theme-cozy .quiz-question{font-size:0.95rem;margin:0.28rem 0 0.5rem;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.progress{height:8px;background:var(--bg);border-radius:999px;overflow:hidden;border:1px solid var(--border);margin:0.35rem 0}
+body.theme-cozy .progress{background:rgba(8,12,18,.55);border-color:rgba(56,68,77,.8)}
 .progress>div{height:100%;width:0;background:var(--accent)}
-.mc-options{display:flex;flex-direction:column;gap:0.5rem}
+.mc-options{display:flex;flex-direction:column;gap:0.4rem}
+body.theme-cozy .mc-options{gap:0.32rem}
 .mc-opt{
-  text-align:left;padding:0.58rem 0.9rem;border-radius:8px;border:1px solid var(--border);
-  background:var(--card);color:var(--text);font-size:0.95rem;cursor:pointer;font-family:inherit;width:100%
+  text-align:left;padding:0.55rem 0.8rem;border-radius:8px;border:1px solid var(--border);
+  background:var(--card);color:var(--text);font-size:0.92rem;cursor:pointer;font-family:inherit;width:100%;
+  min-height:44px;
 }
-body.theme-castle .mc-opt{background:rgba(21,32,43,.88)}
+body.theme-cozy .mc-opt{background:rgba(21,32,43,.9);padding:0.48rem 0.7rem;font-size:0.88rem}
 .mc-opt.right{border-color:#00ba7c;background:#0d3d2e;color:var(--text)}
 .mc-opt.wrong{border-color:#f4212e;background:#3d1a1c;color:var(--text)}
 .mc-opt:disabled{cursor:default}
-.quiz-actions{display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.75rem}
-.feedback{margin-top:0.7rem;padding:0.65rem 0.85rem;border-radius:8px;font-size:0.92rem}
+.quiz-actions{display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.65rem}
+body.theme-cozy .quiz-actions{margin-top:0.5rem}
+.feedback{margin-top:0.55rem;padding:0.55rem 0.7rem;border-radius:8px;font-size:0.88rem}
 .feedback.good{background:#0d3d2e;color:#00ba7c}
 .feedback.bad{background:#3d1a1c;color:#f4212e}
-.btn{padding:0.6rem 1rem;border-radius:8px;border:none;font-size:0.95rem;cursor:pointer;font-family:inherit}
+.btn{padding:0.55rem 0.9rem;border-radius:8px;border:none;font-size:0.9rem;cursor:pointer;font-family:inherit;min-height:44px}
 .btn-primary{background:var(--accent);color:#fff}
 .btn-secondary{background:#38444d;color:var(--text)}
-body.theme-castle .btn-secondary{background:rgba(56,68,77,.9)}
+body.theme-cozy .btn-secondary{background:rgba(56,68,77,.92)}
+
+.scene-gap{display:none}
+body.theme-cozy .scene-gap{display:block;pointer-events:none}
+body.theme-cozy .scene-gap.top{height:52px}
+body.theme-cozy .scene-gap.bottom{height:218px}
 
 /* ---- Unlock strip ---- */
-.unlocks{
-  position:relative;z-index:5;
-  max-width:800px;margin:0 auto;
-  padding:0.1rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
-}
-body.theme-castle .unlocks{width:min(88%,calc(100% - 64px));padding-left:0;padding-right:0}
-.unlock-card{
-  border:1px solid var(--border);border-radius:12px;background:var(--card);padding:0.45rem 0.6rem 0.5rem
-}
-body.theme-castle .unlock-card{
-  background:rgba(16,22,32,.78);
+.unlocks{position:relative;z-index:5;max-width:800px;margin:0 auto;padding:0.1rem 1rem calc(0.7rem + env(safe-area-inset-bottom))}
+body.theme-cozy .unlocks{width:min(80%, calc(100vw - 78px));padding-left:0;padding-right:0}
+.unlock-card{border:1px solid var(--border);border-radius:12px;background:var(--card);padding:0.45rem 0.6rem 0.5rem}
+body.theme-cozy .unlock-card{
+  background:rgba(16,22,32,.8);
   border-color:rgba(180,198,220,.16);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
 }
 .unlock-head{display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;margin-bottom:0.32rem}
-.unlock-head .kicker{font-size:0.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-.unlock-head .meta{font-size:0.75rem;color:var(--muted)}
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:0.4rem;margin-bottom:0.45rem}
-.tile{
-  margin:0;position:relative;border:1px solid var(--border);border-radius:10px;overflow:hidden;
-  padding:0;background:#121821;color:var(--text);text-align:left;cursor:default
-}
-.tile-art{height:36px;width:100%;display:block}
-.tile figcaption{display:flex;justify-content:space-between;align-items:center;gap:0.3rem;padding:0.22rem 0.4rem 0.26rem;font-size:0.72rem;font-weight:650;background:rgba(12,16,22,.92)}
-.tile figcaption .name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lock-pill{flex:none;font-size:0.6rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:#ffd700;background:#3d331a;border-radius:999px;padding:0.08rem 0.34rem}
-.unlock-label{font-size:0.74rem;color:var(--muted);margin:0 0 0.2rem}
+.unlock-head .kicker{font-size:0.7rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.unlock-head .meta{font-size:0.72rem;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.35rem;margin-bottom:0.4rem}
+.tile{margin:0;position:relative;border:1px solid var(--border);border-radius:10px;overflow:hidden;padding:0;background:#121821;color:var(--text);text-align:left;cursor:default}
+.tile-art{height:40px;width:100%;display:block;object-fit:cover;object-position:center 18%}
+.tile figcaption{padding:0.2rem 0.32rem 0.24rem;font-size:0.62rem;font-weight:650;background:rgba(12,16,22,.92);text-align:center}
+.tile figcaption .name{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lock-pill,.using-pill{position:absolute;top:4px;right:4px;font-size:0.52rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;border-radius:999px;padding:0.06rem 0.26rem;line-height:1.2}
+.lock-pill{color:#ffd700;background:#3d331a}
+.using-pill{color:#fff;background:#1d9bf0}
+body.theme-plain .using-pill{background:#38444d;color:var(--muted)}
+.unlock-label{font-size:0.72rem;color:var(--muted);margin:0 0 0.18rem}
 .unlock-bar{height:8px;background:rgba(15,20,25,.8);border:1px solid var(--border);border-radius:999px;overflow:hidden}
 .unlock-bar>div{height:100%;width:64%;background:linear-gradient(90deg,#1d9bf0,#6cc4ff)}
-
-.scene-gap{display:none}
-body.theme-castle .scene-gap{display:block;pointer-events:none}
-body.theme-castle .scene-gap.top{height:74px}
-body.theme-castle .scene-gap.bottom{height:158px}
 body.theme-plain{background:var(--bg)}
 </style>
 </head>
-<body class="theme-castle">
+<body class="theme-cozy">
 
-<!-- Original SVG scene: gothic window looking out on a moonlit castle valley. Not based on a source photo. -->
 <div class="scene" id="scene" aria-hidden="true">
-<svg class="scene-svg" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#070b16"/>
-      <stop offset="28%" stop-color="#121a30"/>
-      <stop offset="58%" stop-color="#1d2b48"/>
-      <stop offset="78%" stop-color="#2a3a58"/>
-      <stop offset="100%" stop-color="#3c4a62"/>
-    </linearGradient>
-    <radialGradient id="moonG" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#fff8e8"/>
-      <stop offset="55%" stop-color="#e8eef8"/>
-      <stop offset="100%" stop-color="#c5d0e4"/>
-    </radialGradient>
-    <radialGradient id="moonHalo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#f4f0d8" stop-opacity=".55"/>
-      <stop offset="40%" stop-color="#dce3f4" stop-opacity=".18"/>
-      <stop offset="100%" stop-color="#dce3f4" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="farMtn" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#6a7b99"/>
-      <stop offset="100%" stop-color="#44546f"/>
-    </linearGradient>
-    <linearGradient id="midMtn" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#3a4b66"/>
-      <stop offset="100%" stop-color="#243246"/>
-    </linearGradient>
-    <linearGradient id="nearMtn" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1b2638"/>
-      <stop offset="100%" stop-color="#101822"/>
-    </linearGradient>
-    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1a2436"/>
-      <stop offset="45%" stop-color="#121a28"/>
-      <stop offset="100%" stop-color="#0b1018"/>
-    </linearGradient>
-    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1c212b"/>
-      <stop offset="45%" stop-color="#14181f"/>
-      <stop offset="100%" stop-color="#0c0e13"/>
-    </linearGradient>
-    <linearGradient id="stoneEdge" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#3d4554"/>
-      <stop offset="20%" stop-color="#2a313d"/>
-      <stop offset="100%" stop-color="#161a22"/>
-    </linearGradient>
-    <linearGradient id="sillG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#3a4250"/>
-      <stop offset="12%" stop-color="#232833"/>
-      <stop offset="50%" stop-color="#161a22"/>
-      <stop offset="100%" stop-color="#0a0c10"/>
-    </linearGradient>
-    <linearGradient id="bridgeG" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4a5364"/>
-      <stop offset="40%" stop-color="#2e3544"/>
-      <stop offset="100%" stop-color="#1a1f29"/>
-    </linearGradient>
-    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="1.2"/>
-    </filter>
-    <filter id="mistBlur" x="-30%" y="-40%" width="160%" height="180%">
-      <feGaussianBlur stdDeviation="7"/>
-    </filter>
-    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
-      <feGaussianBlur stdDeviation="8"/>
-    </filter>
-    <clipPath id="opening">
-      <path d="M40,804 L40,255 C40,175 115,122 195,100 C275,122 350,175 350,255 L350,804 Z"/>
-    </clipPath>
-      <radialGradient id="vignette" cx="50%" cy="42%" r="68%">
-      <stop offset="55%" stop-color="#000" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#000" stop-opacity=".38"/>
-    </radialGradient>
-  </defs>
-
-  <!-- Sky and landscape, clipped to the window opening -->
-  <g clip-path="url(#opening)">
-    <rect width="390" height="844" fill="url(#sky)"/>
-
-    <!-- Moon + halo -->
-    <circle class="moon-glow" cx="78" cy="168" r="70" fill="url(#moonHalo)"/>
-    <circle cx="78" cy="168" r="24" fill="url(#moonG)"/>
-    <circle cx="70" cy="160" r="6.5" fill="#d5dbe8" opacity=".28"/>
-    <circle cx="88" cy="174" r="4.2" fill="#c9d0e0" opacity=".22"/>
-
-    <!-- Stars -->
-    <g fill="#eef3ff">
-      <circle class="star" cx="40" cy="120" r="1.1"/>
-      <circle class="star s2" cx="132" cy="96" r="1.3"/>
-      <circle class="star s3" cx="168" cy="148" r="0.9"/>
-      <circle class="star s4" cx="210" cy="112" r="1.2"/>
-      <circle class="star" cx="248" cy="88" r="0.8"/>
-      <circle class="star s2" cx="278" cy="136" r="1.15"/>
-      <circle class="star s3" cx="318" cy="108" r="1.35"/>
-      <circle class="star s4" cx="346" cy="150" r="0.85"/>
-      <circle class="star" cx="50" cy="200" r="0.7"/>
-      <circle class="star s2" cx="156" cy="80" r="0.75"/>
-      <circle class="star s3" cx="300" cy="70" r="1"/>
-      <circle class="star s4" cx="230" cy="160" r="0.7"/>
-      <circle class="star" cx="190" cy="128" r="0.6"/>
-      <circle class="star s2" cx="330" cy="200" r="0.65"/>
-      <circle class="star s3" cx="64" cy="88" r="0.8"/>
-      <circle class="star s4" cx="118" cy="210" r="0.55"/>
-    </g>
-
-    <!-- Far misty range -->
-    <path fill="url(#farMtn)" opacity=".7" filter="url(#soft)" d="M0,200 C40,184 70,190 110,172 C150,154 180,166 230,150 C280,136 320,158 390,142 L390,280 L0,280 Z"/>
-
-    <!-- Mid range + castle ridge -->
-    <path fill="url(#midMtn)" d="M0,232 C50,212 90,224 140,204 C185,188 210,202 248,186 C290,172 330,194 390,182 L390,340 L0,340 Z"/>
-
-    <!-- Castle (original silhouette) -->
-    <g transform="translate(200,122)">
-      <!-- bailey -->
-      <path fill="#151b27" d="M-22,78 L-22,58 L8,58 L8,78 Z"/>
-      <path fill="#0c1018" d="M-22,58 L-16,52 L-10,58 L-4,52 L4,58 L8,58 Z"/>
-      <path fill="#3a465c" opacity=".55" d="M-21,58 L-21,78 L-19,78 L-19,58 Z"/>
-      <!-- left tower -->
-      <path fill="#171e2b" d="M4,78 L4,30 L14,18 L24,30 L24,78 Z"/>
-      <path fill="#0b0e14" d="M14,18 L5,28 L14,6 L23,28 Z"/>
-      <path fill="#d7deea" opacity=".28" d="M6,30 L6,78 L8.2,78 L8.2,31 L14,20"/>
-      <!-- curtain wall -->
-      <path fill="#141a26" d="M24,78 L24,50 L92,50 L92,78 Z"/>
-      <path fill="#0b0e14" d="M24,50 L30,43 L38,50 L46,43 L54,50 L62,43 L70,50 L78,43 L86,50 L92,50 Z"/>
-      <path fill="#3a465c" opacity=".4" d="M25,50 L25,78 L27,78 L27,50 Z"/>
-      <!-- keep + spire -->
-      <path fill="#1a2232" d="M48,78 L48,18 L62,4 L76,18 L76,78 Z"/>
-      <path fill="#0a0d14" d="M62,4 L52,14 L62,-10 L72,14 Z"/>
-      <rect x="60.2" y="-10" width="3.6" height="12" rx="0.7" fill="#0a0d14"/>
-      <path fill="#e8eef8" opacity=".3" d="M50,18 L50,78 L52.5,78 L52.5,20 L62,6"/>
-      <!-- right turret -->
-      <path fill="#171e2b" d="M92,78 L92,26 L110,26 L110,78 Z"/>
-      <path fill="#0b0e14" d="M90,26 L101,8 L112,26 Z"/>
-      <path fill="#d7deea" opacity=".25" d="M94,26 L94,78 L96.2,78 L96.2,26"/>
-    </g>
-    <!-- Warm lit windows -->
-    <g>
-      <circle class="ember" cx="262" cy="158" r="7" fill="#f4c56a" opacity=".32" filter="url(#glow)"/>
-      <rect class="ember" x="210" y="168" width="3.6" height="5.4" rx="0.5" fill="#f4c56a"/>
-      <rect class="ember e2" x="217" y="168" width="3.6" height="5.4" rx="0.5" fill="#efb24a"/>
-      <rect class="ember e3" x="256" y="154" width="4" height="6.4" rx="0.5" fill="#ffd789"/>
-      <rect class="ember" x="265" y="154" width="3.8" height="6.4" rx="0.5" fill="#f0c56e"/>
-      <rect class="ember e2" x="257" y="168" width="3.4" height="5" rx="0.4" fill="#e8b86a"/>
-      <rect class="ember e3" x="298" y="164" width="3.4" height="5" rx="0.4" fill="#f0c56e"/>
-      <rect class="ember" x="305" y="164" width="3.2" height="5" rx="0.4" fill="#e8b86a"/>
-      <rect class="ember e2" x="186" y="186" width="3" height="4.2" rx="0.4" fill="#d9a24c"/>
-    </g>
-
-    <!-- Nearer foothills -->
-    <path fill="url(#nearMtn)" d="M0,320 C60,292 110,308 170,282 C230,258 280,292 390,270 L390,600 L0,600 Z"/>
-
-    <!-- Mid valley + treeline (visible if the card is scrolled) -->
-    <path fill="#151c28" d="M0,430 C70,400 120,418 180,392 C250,364 300,400 390,378 L390,650 L0,650 Z"/>
-    <g fill="#0a0e16">
-      <path d="M52,500 L58,468 L64,500 Z"/>
-      <path d="M70,505 L78,466 L86,505 Z"/>
-      <path d="M98,498 L104,472 L110,498 Z"/>
-      <path d="M288,490 L296,454 L304,490 Z"/>
-      <path d="M312,498 L322,458 L332,498 Z"/>
-      <path d="M338,492 L344,470 L350,492 Z"/>
-      <path d="M40,520 L46,498 L52,520 Z"/>
-      <path d="M348,516 L356,486 L364,516 Z"/>
-      <path d="M48,600 L58,558 L68,600 Z"/>
-      <path d="M66,610 L78,560 L90,610 Z"/>
-      <path d="M300,595 L312,548 L324,595 Z"/>
-      <path d="M330,608 L342,562 L354,608 Z"/>
-    </g>
-    <!-- Valley / water -->
-    <rect x="0" y="640" width="390" height="180" fill="url(#water)"/>
-    <path class="shimmer" d="M78,680 L94,804 L80,804 L68,680 Z" fill="#d9e4f6" opacity=".3"/>
-    <path class="shimmer" d="M86,678 C88,740 90,770 88,804" stroke="#eef3ff" stroke-width="2.2" fill="none" opacity=".4"/>
-
-    <!-- Stone arch bridge -->
-    <g transform="translate(0,0)">
-      <path fill="url(#bridgeG)" d="M48,708 C90,692 140,686 195,686 C250,686 300,692 342,708 L342,748 C300,732 250,726 195,726 C140,726 90,732 48,748 Z"/>
-      <path fill="#7a8494" d="M48,708 C90,692 140,686 195,686 C250,686 300,692 342,708 L340,714 C300,698 250,692 195,692 C140,692 90,698 50,714 Z"/>
-      <path fill="#0b1018" d="M74,748 C74,722 98,708 118,708 C138,708 162,722 162,748 Z"/>
-      <path fill="#0b1018" d="M166,748 C166,720 183,704 195,704 C207,704 224,720 224,748 Z"/>
-      <path fill="#0b1018" d="M228,748 C228,722 252,708 272,708 C292,708 316,722 316,748 Z"/>
-      <rect x="68" y="746" width="12" height="22" fill="#1c212b"/>
-      <rect x="154" y="746" width="12" height="22" fill="#1c212b"/>
-      <rect x="189" y="746" width="12" height="22" fill="#1c212b"/>
-      <rect x="226" y="746" width="12" height="22" fill="#1c212b"/>
-      <rect x="308" y="746" width="12" height="22" fill="#1c212b"/>
-      <g opacity=".4">
-        <path fill="#2a303c" d="M48,770 C90,786 140,792 195,792 C250,792 300,786 342,770 L342,758 C300,772 250,778 195,778 C140,778 90,772 48,758 Z"/>
-      </g>
-    </g>
-
-    <!-- Drifting mist -->
-    <g filter="url(#mistBlur)" fill="#c5d2e6">
-      <ellipse class="mist" cx="120" cy="690" rx="120" ry="22" opacity=".28"/>
-      <ellipse class="mist m2" cx="260" cy="718" rx="140" ry="26" opacity=".22"/>
-      <ellipse class="mist m3" cx="190" cy="760" rx="160" ry="20" opacity=".2"/>
-      <ellipse class="mist" cx="140" cy="580" rx="130" ry="24" opacity=".18"/>
-      <ellipse class="mist m3" cx="260" cy="610" rx="120" ry="18" opacity=".14"/>
-      <ellipse class="mist" cx="80" cy="200" rx="90" ry="16" opacity=".12"/>
-      <ellipse class="mist m2" cx="300" cy="230" rx="110" ry="18" opacity=".14"/>
-    </g>
-
-    <rect x="0" y="0" width="390" height="844" fill="url(#vignette)" style="pointer-events:none"/>
-  </g>
-
-  <!-- Dark stone wall with gothic opening (the frame) -->
-  <path fill="url(#stone)" fill-rule="evenodd" d="M0,0 H390 V844 H0 Z
-    M40,804 L40,255 C40,175 115,122 195,100 C275,122 350,175 350,255 L350,804 Z"/>
-
-  <!-- Inner chamfer / carved lip -->
-  <path fill="none" stroke="url(#stoneEdge)" stroke-width="7" d="M40,804 L40,255 C40,175 115,122 195,100 C275,122 350,175 350,255 L350,804"/>
-  <path fill="none" stroke="#5a6474" stroke-width="1.2" opacity=".45" d="M45,800 L45,257 C45,180 116,128 195,108 C274,128 345,180 345,257 L345,800"/>
-
-  <!-- Simple tracery in the arch apex -->
-
-  <!-- Jamb stone courses -->
-  <g stroke="#2c3340" stroke-width="1" opacity=".28">
-    <path d="M0,200 H42"/><path d="M348,200 H390"/>
-    <path d="M0,260 H42"/><path d="M348,260 H390"/>
-    <path d="M0,320 H42"/><path d="M348,320 H390"/>
-    <path d="M0,380 H42"/><path d="M348,380 H390"/>
-    <path d="M0,440 H42"/><path d="M348,440 H390"/>
-    <path d="M0,500 H42"/><path d="M348,500 H390"/>
-    <path d="M0,560 H42"/><path d="M348,560 H390"/>
-    <path d="M0,620 H42"/><path d="M348,620 H390"/>
-    <path d="M0,680 H42"/><path d="M348,680 H390"/>
-    <path d="M0,740 H42"/><path d="M348,740 H390"/>
-    <path d="M21,200 V260"/><path d="M369,200 V260"/>
-    <path d="M21,320 V380"/><path d="M369,320 V380"/>
-    <path d="M21,440 V500"/><path d="M369,440 V500"/>
-    <path d="M21,560 V620"/><path d="M369,560 V620"/>
-    <path d="M21,680 V740"/><path d="M369,680 V740"/>
-  </g>
-
-  <!-- Sill / ledge -->
-  <path fill="url(#sillG)" d="M0,804 H390 V844 H0 Z"/>
-  <path fill="#4a5362" d="M26,796 H364 L390,804 H0 Z"/>
-  <path fill="#2c3340" d="M26,796 H364 L350,804 H40 Z" opacity=".6"/>
-  <path stroke="#6a7384" stroke-width="1.2" d="M26,796 H364" opacity=".55"/>
-</svg>
+  <div class="scene-photo"></div>
+</div>
+<div class="rain" id="rain" aria-hidden="true">
+  <span style="left:8%;animation-duration:1.15s;animation-delay:-0.2s;height:16px"></span>
+  <span style="left:16%;animation-duration:1.4s;animation-delay:-0.7s;height:20px"></span>
+  <span style="left:24%;animation-duration:1.25s;animation-delay:-0.15s;height:14px"></span>
+  <span style="left:33%;animation-duration:1.55s;animation-delay:-1.1s;height:18px"></span>
+  <span style="left:41%;animation-duration:1.2s;animation-delay:-0.4s;height:15px"></span>
+  <span style="left:49%;animation-duration:1.45s;animation-delay:-0.9s;height:19px"></span>
+  <span style="left:58%;animation-duration:1.3s;animation-delay:-0.05s;height:17px"></span>
+  <span style="left:67%;animation-duration:1.6s;animation-delay:-1.3s;height:21px"></span>
+  <span style="left:74%;animation-duration:1.18s;animation-delay:-0.55s;height:14px"></span>
+  <span style="left:82%;animation-duration:1.35s;animation-delay:-0.25s;height:16px"></span>
+  <span style="left:90%;animation-duration:1.5s;animation-delay:-0.8s;height:18px"></span>
+  <span style="left:95%;animation-duration:1.22s;animation-delay:-1.4s;height:13px"></span>
 </div>
 
 <header>
   <div class="top">
     <h1>Upload &amp; Quiz</h1>
-    <div style="display:flex;align-items:center;gap:0.6rem">
+    <div style="display:flex;align-items:center;gap:0.5rem">
       <a class="back" href="./index.html">&larr; Back to main app</a>
       <span class="login">Log in</span>
     </div>
@@ -455,7 +224,7 @@ body.theme-plain{background:var(--bg)}
   <p class="preview-note">Cozy background preview — not wired into the live quiz.</p>
   <div class="switcher" role="group" aria-label="Background theme">
     <button type="button" id="btnPlain" aria-pressed="false">Plain (current)</button>
-    <button type="button" id="btnCastle" aria-pressed="true">Cozy castle</button>
+    <button type="button" id="btnCozy" aria-pressed="true">Cozy</button>
   </div>
 </div>
 
@@ -491,55 +260,48 @@ body.theme-plain{background:var(--bg)}
       <div class="meta">Preview of unlocks</div>
     </div>
     <div class="tiles">
-      <figure class="tile" aria-label="Rainy window, locked">
-        <svg class="tile-art" viewBox="0 0 160 42" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <defs>
-            <linearGradient id="rainSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#1a2330"/><stop offset="100%" stop-color="#2a3848"/>
-            </linearGradient>
-              <radialGradient id="vignette" cx="50%" cy="42%" r="68%">
-      <stop offset="55%" stop-color="#000" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#000" stop-opacity=".38"/>
-    </radialGradient>
-  </defs>
-          <rect width="160" height="42" fill="url(#rainSky)"/>
-          <path d="M0,30 Q40,22 80,30 T160,28 L160,42 L0,42 Z" fill="#1b242c"/>
-          <g stroke="#9eb4c8" stroke-width="1.2" stroke-linecap="round" opacity=".7">
-            <path d="M20,4 L16,20"/><path d="M40,0 L35,18"/><path d="M58,6 L54,22"/><path d="M78,2 L73,20"/>
-            <path d="M98,5 L94,21"/><path d="M118,1 L114,18"/><path d="M138,6 L133,22"/>
-          </g>
-          <rect x="0" y="0" width="160" height="42" fill="none" stroke="#2a3140" stroke-width="4"/>
+      <figure class="tile" aria-label="Rainy window, unlocked">
+        <img class="tile-art" src="./assets/bg-rainy-window.jpg" alt="">
+        <span class="using-pill">Using</span><figcaption><span class="name">Rainy window</span></figcaption>
+      </figure>
+      <figure class="tile" aria-label="Castle window, locked">
+        <svg class="tile-art" viewBox="0 0 160 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+          <rect width="160" height="40" fill="#121a30"/>
+          <circle cx="28" cy="14" r="7" fill="#e8eef8" opacity=".85"/>
+          <path d="M0,28 C20,22 40,26 60,18 C80,12 100,20 160,16 L160,40 L0,40 Z" fill="#2c3b55"/>
+          <path d="M96,28 L96,16 L102,10 L108,16 L108,28 Z" fill="#0d121c"/>
+          <path d="M108,28 L108,18 L122,18 L122,28 Z" fill="#0d121c"/>
+          <rect x="100" y="18" width="2.4" height="3.6" fill="#f4c56a"/>
+          <rect x="113" y="20" width="2.2" height="3.2" fill="#e8b86a"/>
         </svg>
-        <figcaption><span class="name">Rainy window</span> <span class="lock-pill">Locked</span></figcaption>
+        <span class="lock-pill">Locked</span><figcaption><span class="name">Castle window</span></figcaption>
       </figure>
       <figure class="tile" aria-label="Library, locked">
-        <svg class="tile-art" viewBox="0 0 160 42" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect width="160" height="42" fill="#1a140e"/>
-          <rect x="0" y="28" width="160" height="14" fill="#2a2118"/>
-          <g>
-            <rect x="8" y="8" width="10" height="22" fill="#6b2a2a"/>
-            <rect x="19" y="6" width="8" height="24" fill="#3d4a2a"/>
-            <rect x="28" y="10" width="11" height="20" fill="#5a3a1c"/>
-            <rect x="40" y="7" width="7" height="23" fill="#2a3a5a"/>
-            <rect x="48" y="9" width="10" height="21" fill="#7a4a28"/>
-            <rect x="70" y="8" width="9" height="22" fill="#4a2a1a"/>
-            <rect x="80" y="6" width="12" height="24" fill="#2f4a3a"/>
-            <rect x="93" y="9" width="8" height="21" fill="#6a3030"/>
-            <rect x="102" y="7" width="10" height="23" fill="#3a2a4a"/>
-            <rect x="120" y="8" width="11" height="22" fill="#5a4020"/>
-            <rect x="132" y="6" width="8" height="24" fill="#2a3850"/>
-            <rect x="141" y="10" width="10" height="20" fill="#6b2a2a"/>
-          </g>
-          <rect x="58" y="16" width="8" height="6" rx="1" fill="#e8c56a" opacity=".9"/>
+        <svg class="tile-art" viewBox="0 0 160 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="160" height="40" fill="#1a140e"/>
+          <rect x="0" y="26" width="160" height="14" fill="#2a2118"/>
+          <rect x="8" y="8" width="10" height="20" fill="#6b2a2a"/>
+          <rect x="19" y="6" width="8" height="22" fill="#3d4a2a"/>
+          <rect x="28" y="9" width="11" height="19" fill="#5a3a1c"/>
+          <rect x="40" y="7" width="7" height="21" fill="#2a3a5a"/>
+          <rect x="48" y="8" width="10" height="20" fill="#7a4a28"/>
+          <rect x="70" y="7" width="9" height="21" fill="#4a2a1a"/>
+          <rect x="80" y="6" width="12" height="22" fill="#2f4a3a"/>
+          <rect x="93" y="9" width="8" height="19" fill="#6a3030"/>
+          <rect x="102" y="7" width="10" height="21" fill="#3a2a4a"/>
+          <rect x="120" y="8" width="11" height="20" fill="#5a4020"/>
+          <rect x="132" y="6" width="8" height="22" fill="#2a3850"/>
+          <rect x="141" y="9" width="10" height="19" fill="#6b2a2a"/>
+          <rect x="58" y="14" width="8" height="6" rx="1" fill="#e8c56a"/>
         </svg>
-        <figcaption><span class="name">Library</span> <span class="lock-pill">Locked</span></figcaption>
+        <span class="lock-pill">Locked</span><figcaption><span class="name">Library</span></figcaption>
       </figure>
     </div>
-    <div class="unlock-label">Unlocks after 5 hours of studying</div>
+    <div class="unlock-label">More themes unlock after 5 hours of studying</div>
     <div class="unlock-bar" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3.2" aria-label="3.2 of 5 hours studied">
       <div></div>
     </div>
-    <div class="unlock-label" style="margin:0.25rem 0 0">3.2 of 5 hours</div>
+    <div class="unlock-label" style="margin:0.22rem 0 0">3.2 of 5 hours</div>
   </div>
 </section>
 
@@ -547,21 +309,23 @@ body.theme-plain{background:var(--bg)}
 (function () {
   const body = document.body;
   const btnPlain = document.getElementById('btnPlain');
-  const btnCastle = document.getElementById('btnCastle');
+  const btnCozy = document.getElementById('btnCozy');
   const nextBtn = document.getElementById('nextBtn');
   const quitBtn = document.getElementById('quitBtn');
   const feedback = document.getElementById('qFeedback');
   const options = [...document.querySelectorAll('.mc-opt')];
+  const usingPill = document.querySelector('.using-pill');
 
   function setTheme(name) {
-    const castle = name === 'castle';
-    body.classList.toggle('theme-castle', castle);
-    body.classList.toggle('theme-plain', !castle);
-    btnCastle.setAttribute('aria-pressed', castle ? 'true' : 'false');
-    btnPlain.setAttribute('aria-pressed', castle ? 'false' : 'true');
+    const cozy = name === 'cozy' || name === 'castle';
+    body.classList.toggle('theme-cozy', cozy);
+    body.classList.toggle('theme-plain', !cozy);
+    btnCozy.setAttribute('aria-pressed', cozy ? 'true' : 'false');
+    btnPlain.setAttribute('aria-pressed', cozy ? 'false' : 'true');
+    if (usingPill) usingPill.textContent = cozy ? 'Using' : 'Unlocked';
   }
   btnPlain.addEventListener('click', function () { setTheme('plain'); });
-  btnCastle.addEventListener('click', function () { setTheme('castle'); });
+  btnCozy.addEventListener('click', function () { setTheme('cozy'); });
 
   function resetQuiz() {
     options.forEach(function (b) {
