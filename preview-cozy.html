@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Private preview of a cozy quiz background for XRaySavvy. Not part of the live quiz.">
 <title>Cozy background preview – XRaySavvy</title>
-<link rel="preload" as="image" href="./assets/bg-rainy-window.webp" type="image/webp">
+<link rel="preload" as="image" href="./assets/bg-cabin-poster.jpg" type="image/jpeg">
 <script>
 (function () {
   try {
@@ -14,6 +14,17 @@
     if (v === '50' || v === '65' || v === '80') {
       document.documentElement.classList.remove('size-50', 'size-65', 'size-80');
       document.documentElement.classList.add('size-' + v);
+    }
+    var theme = localStorage.getItem('xrs-cozy-theme');
+    if (theme !== 'plain' && theme !== 'cabin' && theme !== 'rainy') theme = 'cabin';
+    document.documentElement.dataset.theme = theme;
+    var still = localStorage.getItem('xrs-cozy-still');
+    if (still !== '1' && still !== '0') {
+      still = (navigator.connection && navigator.connection.saveData) ? '1' : '0';
+    }
+    if (still === '1') document.documentElement.classList.add('still-image');
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.classList.add('still-image');
     }
   } catch (e) {}
 })();
@@ -29,12 +40,29 @@ body{
 }
 .hidden{display:none!important}
 
-/* ---- Scene photo ---- */
+/* ---- Scenes ---- */
 .scene{
   position:fixed;inset:0;z-index:0;pointer-events:none;
   opacity:0;visibility:hidden;background:#0b0d10;
 }
-body.theme-cozy .scene{opacity:1;visibility:visible}
+body.theme-cozy.scene-cabin .scene-cabin,
+body.theme-cozy.scene-rainy .scene-rainy{opacity:1;visibility:visible}
+.scene-video,.scene-poster{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;
+  object-position:32% 50%;
+  background:#0b0d10;
+}
+.scene-poster{opacity:0}
+body.still-image .scene-cabin .scene-poster{opacity:1}
+body.still-image .scene-cabin .scene-video{opacity:0;visibility:hidden}
+.scene-cabin-overlay{
+  position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(90deg, rgba(12,4,0,.55) 0%, rgba(12,4,0,.22) 20%, rgba(0,0,0,0) 40%),
+    linear-gradient(180deg, rgba(6,8,12,.48) 0%, rgba(6,8,12,.14) 16%, transparent 30%),
+    radial-gradient(ellipse at 58% 42%, rgba(0,0,0,0) 38%, rgba(0,0,0,.42) 100%);
+}
 .scene-photo{
   position:absolute;inset:0;
   background-color:#0b0d10;
@@ -46,7 +74,6 @@ body.theme-cozy .scene{opacity:1;visibility:visible}
   background-position:center;
   background-size:cover;
 }
-/* Subtle vignette so chrome and the frosted card stay readable, without washing out the view */
 .scene-photo::after{
   content:"";
   position:absolute;inset:0;
@@ -56,9 +83,9 @@ body.theme-cozy .scene{opacity:1;visibility:visible}
   pointer-events:none;
 }
 
-/* Light rain: a few thin streaks, transform-only */
+/* Light rain: rainy theme only, transform-only */
 .rain{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden;opacity:0;visibility:hidden}
-body.theme-cozy .rain{opacity:1;visibility:visible}
+body.theme-cozy.scene-rainy .rain{opacity:1;visibility:visible}
 .rain span{
   position:absolute;top:-30px;
   width:1.25px;height:22px;
@@ -73,6 +100,8 @@ body.theme-cozy .rain{opacity:1;visibility:visible}
 }
 @media (prefers-reduced-motion: reduce){
   .rain,.rain span{animation:none;visibility:hidden;opacity:0}
+  body.theme-cozy.scene-cabin .scene-poster{opacity:1}
+  body.theme-cozy.scene-cabin .scene-video{opacity:0;visibility:hidden}
   body.theme-cozy .quiz-wrap,
   body.theme-cozy .quiz-box,
   body.theme-cozy .quiz-label,
@@ -199,7 +228,7 @@ body.theme-cozy{
   --qz-tap:44px;
   --qz-btn:0.82rem;
   --cozy-chrome:11rem;
-  --size-dock:3.5rem;
+  --size-dock:6rem;
 }
 html.size-50 body.theme-cozy{
   --card-pct:50%;
@@ -264,14 +293,15 @@ body.theme-cozy .quiz-stage{
 body.theme-cozy .card-size{
   position:absolute;
   left:50%;
-  bottom:0.45rem;
+  bottom:0.4rem;
   transform:translateX(-50%);
   z-index:6;
   display:flex;
+  flex-direction:column;
   align-items:center;
-  gap:0.4rem;
-  padding:0.18rem 0.22rem 0.18rem 0.7rem;
-  border-radius:999px;
+  gap:0.28rem;
+  padding:0.28rem 0.32rem;
+  border-radius:16px;
   border:1px solid rgba(180,198,220,.18);
   background:rgba(12,16,24,.72);
   backdrop-filter:blur(12px);
@@ -279,6 +309,7 @@ body.theme-cozy .card-size{
   box-shadow:0 8px 20px rgba(0,0,0,.28);
   white-space:nowrap;
 }
+.card-size-row{display:flex;align-items:center;gap:0.4rem}
 .card-size-label{
   font-size:0.66rem;
   font-weight:700;
@@ -286,6 +317,12 @@ body.theme-cozy .card-size{
   text-transform:uppercase;
   color:var(--muted);
 }
+.still-toggle{
+  min-width:44px;min-height:36px;padding:0 0.85rem;border-radius:999px;
+  border:1px solid var(--border);background:rgba(26,35,50,.86);color:var(--text);
+  font:inherit;font-size:0.72rem;font-weight:700;cursor:pointer;
+}
+.still-toggle[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .sizer{display:flex;gap:0.18rem}
 .sizer button{
   min-width:44px;min-height:36px;padding:0 0.42rem;border-radius:999px;
@@ -362,9 +399,12 @@ body.theme-cozy .unlock-card{
 .unlock-head{display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;margin-bottom:0.32rem}
 .unlock-head .kicker{font-size:0.7rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .unlock-head .meta{font-size:0.72rem;color:var(--muted)}
-.tiles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.35rem;margin-bottom:0.4rem}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:0.35rem;margin-bottom:0.4rem}
 .tile{margin:0;position:relative;border:1px solid var(--border);border-radius:10px;overflow:hidden;padding:0;background:#121821;color:var(--text);text-align:left;cursor:default}
-.tile-art{height:40px;width:100%;display:block;object-fit:cover;object-position:center 18%}
+.tile.tile-unlocked{cursor:pointer}
+.tile.tile-unlocked:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tile-art{height:48px;width:100%;display:block;object-fit:cover;object-position:center 18%}
+.tile-art.cabin-art{object-position:32% 40%}
 .tile figcaption{padding:0.2rem 0.32rem 0.24rem;font-size:0.62rem;font-weight:650;background:rgba(12,16,22,.92);text-align:center}
 .tile figcaption .name{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lock-pill,.using-pill{position:absolute;top:4px;right:4px;font-size:0.52rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;border-radius:999px;padding:0.06rem 0.26rem;line-height:1.2}
@@ -377,9 +417,34 @@ body.theme-plain .using-pill{background:#38444d;color:var(--muted)}
 body.theme-plain{background:var(--bg)}
 </style>
 </head>
-<body class="theme-cozy size-65">
+<body class="theme-cozy scene-cabin size-65">
+<script>
+(function () {
+  var t = document.documentElement.dataset.theme || 'cabin';
+  var b = document.body;
+  b.classList.remove('theme-cozy', 'theme-plain', 'scene-cabin', 'scene-rainy', 'still-image');
+  if (t === 'plain') {
+    b.classList.add('theme-plain');
+  } else {
+    b.classList.add('theme-cozy', 'scene-' + (t === 'rainy' ? 'rainy' : 'cabin'));
+  }
+  if (document.documentElement.classList.contains('still-image')) b.classList.add('still-image');
+  var size = '65';
+  if (document.documentElement.classList.contains('size-50')) size = '50';
+  if (document.documentElement.classList.contains('size-80')) size = '80';
+  b.classList.add('size-' + size);
+})();
+</script>
 
-<div class="scene" id="scene" aria-hidden="true">
+<div class="scene scene-cabin" id="sceneCabin" aria-hidden="true">
+  <video id="cabinVideo" class="scene-video" autoplay muted loop playsinline preload="metadata" poster="./assets/bg-cabin-poster.jpg">
+    <source src="./assets/bg-cabin-loop.mp4" type="video/mp4">
+    <source src="./assets/bg-cabin-loop.webm" type="video/webm">
+  </video>
+  <img class="scene-poster" src="./assets/bg-cabin-poster.jpg" alt="">
+  <div class="scene-cabin-overlay"></div>
+</div>
+<div class="scene scene-rainy" id="sceneRainy" aria-hidden="true">
   <div class="scene-photo"></div>
 </div>
 <div class="rain" id="rain" aria-hidden="true">
@@ -443,11 +508,14 @@ body.theme-plain{background:var(--bg)}
     </div>
   </div>
   <div class="card-size">
-    <span class="card-size-label" id="cardSizeLabel">Card size</span>
-    <div class="sizer" role="group" aria-labelledby="cardSizeLabel">
-      <button type="button" data-size="80" aria-pressed="false">80%</button>
-      <button type="button" data-size="65" aria-pressed="true">65%</button>
-      <button type="button" data-size="50" aria-pressed="false">50%</button>
+    <button type="button" class="still-toggle" id="btnStill" aria-pressed="false" title="Play a still frame instead of the looping video">Still image</button>
+    <div class="card-size-row">
+      <span class="card-size-label" id="cardSizeLabel">Card size</span>
+      <div class="sizer" role="group" aria-labelledby="cardSizeLabel">
+        <button type="button" data-size="80" aria-pressed="false">80%</button>
+        <button type="button" data-size="65" aria-pressed="true">65%</button>
+        <button type="button" data-size="50" aria-pressed="false">50%</button>
+      </div>
     </div>
   </div>
   </div>
@@ -460,9 +528,15 @@ body.theme-plain{background:var(--bg)}
       <div class="meta">Preview of unlocks</div>
     </div>
     <div class="tiles">
-      <figure class="tile" aria-label="Rainy window, unlocked">
+      <figure class="tile tile-unlocked" data-scene="cabin" role="button" tabindex="0" aria-label="Cozy cabin — December, unlocked">
+        <img class="tile-art cabin-art" src="./assets/bg-cabin-poster.jpg" alt="">
+        <span class="status-pill using-pill">Using</span>
+        <figcaption><span class="name">Cozy cabin — December</span></figcaption>
+      </figure>
+      <figure class="tile tile-unlocked" data-scene="rainy" role="button" tabindex="0" aria-label="Rainy window, unlocked">
         <img class="tile-art" src="./assets/bg-rainy-window.jpg" alt="">
-        <span class="using-pill">Using</span><figcaption><span class="name">Rainy window</span></figcaption>
+        <span class="status-pill using-pill">Unlocked</span>
+        <figcaption><span class="name">Rainy window</span></figcaption>
       </figure>
       <figure class="tile" aria-label="Castle window, locked">
         <svg class="tile-art" viewBox="0 0 160 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
@@ -514,10 +588,15 @@ body.theme-plain{background:var(--bg)}
   const quitBtn = document.getElementById('quitBtn');
   const feedback = document.getElementById('qFeedback');
   const options = [...document.querySelectorAll('.mc-opt')];
-  const usingPill = document.querySelector('.using-pill');
-
   const sizeBtns = [...document.querySelectorAll('.sizer [data-size]')];
+  const btnStill = document.getElementById('btnStill');
+  const cabinVideo = document.getElementById('cabinVideo');
+  const sceneTiles = [...document.querySelectorAll('.tile-unlocked[data-scene]')];
   const SIZE_KEY = 'xrs-cozy-card-size';
+  const THEME_KEY = 'xrs-cozy-theme';
+  const STILL_KEY = 'xrs-cozy-still';
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let stillForced = false;
 
   function syncChromeVar() {
     const header = document.querySelector('header');
@@ -550,26 +629,127 @@ body.theme-plain{background:var(--bg)}
     syncChromeVar();
   }
 
-  function setTheme(name) {
-    const cozy = name === 'cozy' || name === 'castle';
+  function readStoredTheme() {
+    try {
+      const v = localStorage.getItem(THEME_KEY);
+      if (v === 'plain' || v === 'cabin' || v === 'rainy') return v;
+    } catch (e) {}
+    return 'cabin';
+  }
+
+  function readStoredStill() {
+    try {
+      const v = localStorage.getItem(STILL_KEY);
+      if (v === '1' || v === '0') return v === '1';
+    } catch (e) {}
+    try {
+      if (navigator.connection && navigator.connection.saveData) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  let stillPref = readStoredStill();
+  let lastScenic = readStoredTheme() === 'rainy' ? 'rainy' : 'cabin';
+
+  function wantsStill() {
+    return stillPref || stillForced || reduceMotion.matches;
+  }
+
+  function updateThemePills(theme) {
+    sceneTiles.forEach(function (tile) {
+      const scene = tile.getAttribute('data-scene');
+      const pill = tile.querySelector('.status-pill');
+      const active = theme === scene;
+      if (pill) {
+        pill.textContent = active ? 'Using' : 'Unlocked';
+        pill.classList.toggle('using-pill', true);
+      }
+      tile.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function syncVideoPlayback() {
+    const still = wantsStill();
+    body.classList.toggle('still-image', still);
+    document.documentElement.classList.toggle('still-image', still);
+    if (btnStill) {
+      btnStill.setAttribute('aria-pressed', stillPref || reduceMotion.matches ? 'true' : 'false');
+      btnStill.disabled = reduceMotion.matches;
+      btnStill.title = reduceMotion.matches
+        ? 'Paused because your system prefers reduced motion'
+        : 'Play a still frame instead of the looping video';
+    }
+    if (!cabinVideo) return;
+    const cabinOn = body.classList.contains('theme-cozy') && body.classList.contains('scene-cabin');
+    if (!cabinOn || still || document.hidden) {
+      cabinVideo.pause();
+      return;
+    }
+    const playAttempt = cabinVideo.play();
+    if (playAttempt && typeof playAttempt.then === 'function') {
+      playAttempt.catch(function () {
+        stillForced = true;
+        body.classList.add('still-image');
+        document.documentElement.classList.add('still-image');
+      });
+    }
+  }
+
+  function setStill(on, persist) {
+    stillPref = !!on;
+    stillForced = false;
+    if (persist !== false) {
+      try { localStorage.setItem(STILL_KEY, stillPref ? '1' : '0'); } catch (e) {}
+    }
+    syncVideoPlayback();
+  }
+
+  function setTheme(name, persist) {
+    let theme = name;
+    if (theme === 'cozy' || theme === 'castle') theme = (readStoredTheme() === 'rainy' ? 'rainy' : 'cabin');
+    if (theme !== 'plain' && theme !== 'cabin' && theme !== 'rainy') theme = 'cabin';
+    const cozy = theme !== 'plain';
     body.classList.toggle('theme-cozy', cozy);
     body.classList.toggle('theme-plain', !cozy);
+    body.classList.toggle('scene-cabin', theme === 'cabin');
+    body.classList.toggle('scene-rainy', theme === 'rainy');
+    document.documentElement.dataset.theme = theme;
     if (cozy && !document.documentElement.classList.contains('size-80') && !document.documentElement.classList.contains('size-65') && !document.documentElement.classList.contains('size-50')) {
       setSize(readStoredSize(), false);
     }
     btnCozy.setAttribute('aria-pressed', cozy ? 'true' : 'false');
     btnPlain.setAttribute('aria-pressed', cozy ? 'false' : 'true');
-    if (usingPill) usingPill.textContent = cozy ? 'Using' : 'Unlocked';
+    updateThemePills(theme);
+    if (theme === 'cabin' || theme === 'rainy') lastScenic = theme;
+    if (persist !== false) {
+      try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+    }
     syncChromeVar();
+    syncVideoPlayback();
   }
   btnPlain.addEventListener('click', function () { setTheme('plain'); });
-  btnCozy.addEventListener('click', function () { setTheme('cozy'); });
+  btnCozy.addEventListener('click', function () { setTheme(lastScenic); });
   sizeBtns.forEach(function (b) {
     b.addEventListener('click', function () { setSize(b.getAttribute('data-size')); });
   });
+  if (btnStill) {
+    btnStill.addEventListener('click', function () { setStill(!stillPref); });
+  }
+  sceneTiles.forEach(function (tile) {
+    function choose() { setTheme(tile.getAttribute('data-scene')); }
+    tile.addEventListener('click', choose);
+    tile.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); }
+    });
+  });
+  document.addEventListener('visibilitychange', syncVideoPlayback);
+  if (reduceMotion.addEventListener) reduceMotion.addEventListener('change', syncVideoPlayback);
+  else if (reduceMotion.addListener) reduceMotion.addListener(syncVideoPlayback);
   window.addEventListener('resize', syncChromeVar);
   setSize(readStoredSize(), false);
+  setTheme(readStoredTheme(), false);
   syncChromeVar();
+  syncVideoPlayback();
 
   function resetQuiz() {
     options.forEach(function (b) {
@@ -605,6 +785,7 @@ body.theme-plain{background:var(--bg)}
   window.CozyPreview = {
     setTheme: setTheme,
     setSize: setSize,
+    setStill: setStill,
     reset: resetQuiz,
     pick: function (i) { const b = options[i]; if (b) b.click(); },
     pickCorrect: function () { const b = options.find(function (o) { return o.getAttribute('data-ok') === '1'; }); if (b) b.click(); }
