@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="size-65">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -7,6 +7,17 @@
 <meta name="description" content="Private preview of a cozy quiz background for XRaySavvy. Not part of the live quiz.">
 <title>Cozy background preview – XRaySavvy</title>
 <link rel="preload" as="image" href="./assets/bg-rainy-window.webp" type="image/webp">
+<script>
+(function () {
+  try {
+    var v = localStorage.getItem('xrs-cozy-card-size');
+    if (v === '50' || v === '65' || v === '80') {
+      document.documentElement.classList.remove('size-50', 'size-65', 'size-80');
+      document.documentElement.classList.add('size-' + v);
+    }
+  } catch (e) {}
+})();
+</script>
 <style>
 :root{--bg:#0f1419;--card:#1a2332;--text:#e7e9ea;--muted:#8b98a5;--accent:#1d9bf0;--border:#38444d;--good:#00ba7c;--bad:#f4212e}
 *{box-sizing:border-box}
@@ -62,6 +73,15 @@ body.theme-cozy .rain{opacity:1;visibility:visible}
 }
 @media (prefers-reduced-motion: reduce){
   .rain,.rain span{animation:none;visibility:hidden;opacity:0}
+  body.theme-cozy .quiz-wrap,
+  body.theme-cozy .quiz-box,
+  body.theme-cozy .quiz-label,
+  body.theme-cozy .quiz-question,
+  body.theme-cozy .mc-options,
+  body.theme-cozy .mc-opt,
+  body.theme-cozy .modebar .btn,
+  body.theme-cozy .btn,
+  body.theme-cozy .feedback{transition:none}
 }
 
 /* ---- Chrome ---- */
@@ -96,8 +116,7 @@ body.theme-cozy .login{
 
 .preview-bar{position:relative;z-index:5;max-width:800px;margin:0 auto;padding:0.28rem 0.85rem 0.1rem}
 .preview-note{color:var(--muted);font-size:0.74rem;margin:0 0 0.26rem;text-shadow:0 1px 2px rgba(0,0,0,.45)}
-.preview-controls{display:flex;align-items:center;gap:0.4rem}
-.switcher{display:flex;gap:0.3rem;flex:1 1 auto;min-width:0}
+.switcher{display:flex;gap:0.3rem}
 .switcher button{
   flex:1 1 0;min-height:40px;border-radius:999px;border:1px solid var(--border);
   background:var(--card);color:var(--text);font:inherit;font-size:0.8rem;font-weight:650;cursor:pointer
@@ -107,76 +126,193 @@ body.theme-cozy .switcher button[aria-pressed="false"]{
   background:rgba(26,35,50,.72);
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
-.sizer{display:flex;gap:0.2rem;flex:0 0 auto}
-.sizer button{
-  min-width:44px;min-height:40px;padding:0 0.42rem;border-radius:999px;
-  border:1px solid var(--border);background:var(--card);color:var(--text);
-  font:inherit;font-size:0.72rem;font-weight:750;cursor:pointer;letter-spacing:.01em
-}
-.sizer button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
-body.theme-cozy .sizer button[aria-pressed="false"]{
-  background:rgba(26,35,50,.72);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-}
 
 /* ---- Stage / smaller card ---- */
-body.theme-cozy{
-  --card-pct:50%;
-  --qz-pad:0.45rem 0.5rem 0.5rem;
-  --qz-label:0.75rem;
-  --qz-q:0.8rem;
-  --qz-opt:0.75rem;
-  --qz-opt-pad:0.36rem 0.45rem;
-  --qz-gap:0.28rem;
-  --qz-q-margin:0.22rem 0 0.4rem;
-  --qz-radius:10px;
-  --qz-tap:44px;
-  --qz-btn:0.75rem;
-  --cozy-chrome:11rem;
+@property --card-pct{
+  syntax:"<percentage>";
+  inherits:true;
+  initial-value:65%;
 }
-body.theme-cozy.size-65{
+@property --qz-q{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.88rem;
+}
+@property --qz-opt{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.82rem;
+}
+@property --qz-label{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.75rem;
+}
+@property --qz-btn{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.82rem;
+}
+@property --qz-gap{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.3rem;
+}
+@property --qz-radius{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:11px;
+}
+@property --qz-pad-y{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.58rem;
+}
+@property --qz-pad-x{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.62rem;
+}
+@property --qz-opt-pad-y{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.42rem;
+}
+@property --qz-opt-pad-x{
+  syntax:"<length>";
+  inherits:true;
+  initial-value:0.58rem;
+}
+
+body.theme-cozy{
   --card-pct:65%;
-  --qz-pad:0.58rem 0.62rem 0.62rem;
+  --qz-pad-y:0.58rem;
+  --qz-pad-x:0.62rem;
   --qz-label:0.75rem;
   --qz-q:0.88rem;
   --qz-opt:0.82rem;
-  --qz-opt-pad:0.42rem 0.58rem;
+  --qz-opt-pad-y:0.42rem;
+  --qz-opt-pad-x:0.58rem;
+  --qz-gap:0.3rem;
+  --qz-q-margin:0.24rem 0 0.45rem;
+  --qz-radius:11px;
+  --qz-tap:44px;
+  --qz-btn:0.82rem;
+  --cozy-chrome:11rem;
+  --size-dock:3.5rem;
+}
+html.size-50 body.theme-cozy{
+  --card-pct:50%;
+  --qz-pad-y:0.45rem;
+  --qz-pad-x:0.5rem;
+  --qz-label:0.75rem;
+  --qz-q:0.8rem;
+  --qz-opt:0.75rem;
+  --qz-opt-pad-y:0.36rem;
+  --qz-opt-pad-x:0.45rem;
+  --qz-gap:0.28rem;
+  --qz-q-margin:0.22rem 0 0.4rem;
+  --qz-radius:10px;
+  --qz-btn:0.75rem;
+}
+html.size-65 body.theme-cozy{
+  --card-pct:65%;
+  --qz-pad-y:0.58rem;
+  --qz-pad-x:0.62rem;
+  --qz-label:0.75rem;
+  --qz-q:0.88rem;
+  --qz-opt:0.82rem;
+  --qz-opt-pad-y:0.42rem;
+  --qz-opt-pad-x:0.58rem;
   --qz-gap:0.3rem;
   --qz-q-margin:0.24rem 0 0.45rem;
   --qz-radius:11px;
   --qz-btn:0.82rem;
 }
-body.theme-cozy.size-80{
+html.size-80 body.theme-cozy{
   --card-pct:80%;
-  --qz-pad:0.7rem 0.75rem 0.75rem;
+  --qz-pad-y:0.7rem;
+  --qz-pad-x:0.75rem;
   --qz-label:0.76rem;
   --qz-q:0.95rem;
   --qz-opt:0.88rem;
-  --qz-opt-pad:0.48rem 0.7rem;
+  --qz-opt-pad-y:0.48rem;
+  --qz-opt-pad-x:0.7rem;
   --qz-gap:0.32rem;
   --qz-q-margin:0.28rem 0 0.5rem;
   --qz-radius:12px;
   --qz-btn:0.88rem;
 }
 main{position:relative;z-index:4;max-width:800px;margin:0 auto;padding:0.45rem 1rem 0.6rem}
-body.theme-cozy main{padding:0 0 0.15rem}
-body.theme-cozy.size-50 main,
-body.theme-cozy.size-65 main{
+body.theme-cozy main{
+  padding:0;
+  max-width:none;
+  width:100%;
   min-height:calc(100svh - var(--cozy-chrome));
-  display:flex;flex-direction:column;
+  display:flex;
+  flex-direction:column;
 }
+body.theme-cozy .quiz-stage{
+  position:relative;
+  flex:1 1 auto;
+  min-height:calc(100svh - var(--cozy-chrome));
+  display:grid;
+  place-items:safe center;
+  padding:0.4rem 0 var(--size-dock);
+  box-sizing:border-box;
+}
+body.theme-cozy .card-size{
+  position:absolute;
+  left:50%;
+  bottom:0.45rem;
+  transform:translateX(-50%);
+  z-index:6;
+  display:flex;
+  align-items:center;
+  gap:0.4rem;
+  padding:0.18rem 0.22rem 0.18rem 0.7rem;
+  border-radius:999px;
+  border:1px solid rgba(180,198,220,.18);
+  background:rgba(12,16,24,.72);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  box-shadow:0 8px 20px rgba(0,0,0,.28);
+  white-space:nowrap;
+}
+.card-size-label{
+  font-size:0.66rem;
+  font-weight:700;
+  letter-spacing:.05em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+.sizer{display:flex;gap:0.18rem}
+.sizer button{
+  min-width:44px;min-height:36px;padding:0 0.42rem;border-radius:999px;
+  border:1px solid var(--border);background:rgba(26,35,50,.86);color:var(--text);
+  font:inherit;font-size:0.72rem;font-weight:750;cursor:pointer;letter-spacing:.01em
+}
+.sizer button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+body.theme-plain .card-size,
+body.theme-plain .quiz-stage{display:block}
+body.theme-plain .quiz-stage{min-height:0;padding:0}
+body.theme-plain .card-size{display:none}
+
 .modebar{display:flex;gap:0.5rem;margin:0 0 0.4rem}
 .modebar .btn{flex:1 1 0;min-height:44px;padding:0.4rem 0.55rem;font-size:0.88rem;font-weight:600;white-space:nowrap}
 body.theme-cozy .modebar{margin:0 0 0.32rem}
-body.theme-cozy .modebar .btn{font-size:var(--qz-btn);padding:0.3rem 0.4rem}
+body.theme-cozy .modebar .btn{font-size:var(--qz-btn);padding:0.3rem 0.4rem;transition:font-size 0.2s ease}
 .quiz-box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.05rem}
 body.theme-cozy .quiz-wrap{
   width:min(var(--card-pct), calc(100vw - 78px));
-  margin:0 auto;
+  margin:0;
+  justify-self:center;
+  transition:width 0.2s ease;
 }
 body.theme-cozy .quiz-box{
-  padding:var(--qz-pad);
+  padding:var(--qz-pad-y) var(--qz-pad-x);
   border-radius:var(--qz-radius);
+  transition:padding 0.2s ease,border-radius 0.2s ease;
   background:rgba(12,16,24,.86);
   border-color:rgba(180,198,220,.2);
   box-shadow:0 14px 36px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.04) inset;
@@ -184,41 +320,35 @@ body.theme-cozy .quiz-box{
   -webkit-backdrop-filter:blur(16px) saturate(1.12);
 }
 .quiz-label{color:var(--muted);font-size:0.8rem;display:flex;justify-content:space-between;gap:0.5rem}
-body.theme-cozy .quiz-label{font-size:var(--qz-label);gap:0.3rem;flex-wrap:wrap;line-height:1.3}
+body.theme-cozy .quiz-label{font-size:var(--qz-label);gap:0.3rem;flex-wrap:wrap;line-height:1.3;transition:font-size 0.2s ease}
 .quiz-question{font-size:1.05rem;font-weight:600;margin:0.4rem 0 0.7rem;color:var(--text)}
-body.theme-cozy .quiz-question{font-size:var(--qz-q);margin:var(--qz-q-margin);line-height:1.35;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+body.theme-cozy .quiz-question{font-size:var(--qz-q);margin:var(--qz-q-margin);line-height:1.35;text-shadow:0 1px 0 rgba(0,0,0,.4);transition:font-size 0.2s ease,margin 0.2s ease}
 .progress{height:8px;background:var(--bg);border-radius:999px;overflow:hidden;border:1px solid var(--border);margin:0.35rem 0}
 body.theme-cozy .progress{background:rgba(8,12,18,.55);border-color:rgba(56,68,77,.8);margin:0.28rem 0}
 .progress>div{height:100%;width:0;background:var(--accent)}
 .mc-options{display:flex;flex-direction:column;gap:0.4rem}
-body.theme-cozy .mc-options{gap:var(--qz-gap)}
+body.theme-cozy .mc-options{gap:var(--qz-gap);transition:gap 0.2s ease}
 .mc-opt{
   text-align:left;padding:0.55rem 0.8rem;border-radius:8px;border:1px solid var(--border);
   background:var(--card);color:var(--text);font-size:0.92rem;cursor:pointer;font-family:inherit;width:100%;
   min-height:44px;
 }
-body.theme-cozy .mc-opt{background:rgba(21,32,43,.9);padding:var(--qz-opt-pad);font-size:var(--qz-opt);min-height:var(--qz-tap);line-height:1.3}
+body.theme-cozy .mc-opt{background:rgba(21,32,43,.9);padding:var(--qz-opt-pad-y) var(--qz-opt-pad-x);font-size:var(--qz-opt);min-height:var(--qz-tap);line-height:1.3;transition:font-size 0.2s ease,padding 0.2s ease}
 .mc-opt.right{border-color:#00ba7c;background:#0d3d2e;color:var(--text)}
 .mc-opt.wrong{border-color:#f4212e;background:#3d1a1c;color:var(--text)}
 .mc-opt:disabled{cursor:default}
 .quiz-actions{display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.65rem}
 body.theme-cozy .quiz-actions{margin-top:0.42rem;gap:0.35rem}
 .feedback{margin-top:0.55rem;padding:0.55rem 0.7rem;border-radius:8px;font-size:0.88rem}
-body.theme-cozy .feedback{margin-top:0.4rem;padding:0.4rem 0.5rem;font-size:var(--qz-opt)}
+body.theme-cozy .feedback{margin-top:0.4rem;padding:0.4rem 0.5rem;font-size:var(--qz-opt);transition:font-size 0.2s ease}
 .feedback.good{background:#0d3d2e;color:#00ba7c}
 .feedback.bad{background:#3d1a1c;color:#f4212e}
 .btn{padding:0.55rem 0.9rem;border-radius:8px;border:none;font-size:0.9rem;cursor:pointer;font-family:inherit;min-height:44px}
-body.theme-cozy .btn{font-size:var(--qz-btn);padding:0.35rem 0.6rem;min-height:var(--qz-tap)}
+body.theme-cozy .btn{font-size:var(--qz-btn);padding:0.35rem 0.6rem;min-height:var(--qz-tap);transition:font-size 0.2s ease,padding 0.2s ease}
 .btn-primary{background:var(--accent);color:#fff}
 .btn-secondary{background:#38444d;color:var(--text)}
 body.theme-cozy .btn-secondary{background:rgba(56,68,77,.92)}
 
-.scene-gap{display:none}
-body.theme-cozy .scene-gap{display:block;pointer-events:none}
-body.theme-cozy.size-80 .scene-gap.top{height:52px}
-body.theme-cozy.size-80 .scene-gap.bottom{height:230px}
-body.theme-cozy.size-50 .scene-gap,
-body.theme-cozy.size-65 .scene-gap{height:auto;flex:1 1 0;min-height:28px}
 
 /* ---- Unlock strip ---- */
 .unlocks{position:relative;z-index:5;max-width:800px;margin:0 auto;padding:0.1rem 1rem calc(0.7rem + env(safe-area-inset-bottom))}
@@ -247,7 +377,7 @@ body.theme-plain .using-pill{background:#38444d;color:var(--muted)}
 body.theme-plain{background:var(--bg)}
 </style>
 </head>
-<body class="theme-cozy size-50">
+<body class="theme-cozy size-65">
 
 <div class="scene" id="scene" aria-hidden="true">
   <div class="scene-photo"></div>
@@ -284,21 +414,14 @@ body.theme-plain{background:var(--bg)}
 
 <div class="preview-bar">
   <p class="preview-note">Cozy background preview — not wired into the live quiz.</p>
-  <div class="preview-controls">
-    <div class="switcher" role="group" aria-label="Background theme">
-      <button type="button" id="btnPlain" aria-pressed="false">Plain (current)</button>
-      <button type="button" id="btnCozy" aria-pressed="true">Cozy</button>
-    </div>
-    <div class="sizer" role="group" aria-label="Card size">
-      <button type="button" data-size="80" aria-pressed="false">80%</button>
-      <button type="button" data-size="65" aria-pressed="false">65%</button>
-      <button type="button" data-size="50" aria-pressed="true">50%</button>
-    </div>
+  <div class="switcher" role="group" aria-label="Background theme">
+    <button type="button" id="btnPlain" aria-pressed="false">Plain (current)</button>
+    <button type="button" id="btnCozy" aria-pressed="true">Cozy</button>
   </div>
 </div>
 
 <main>
-  <div class="scene-gap top" aria-hidden="true"></div>
+  <div class="quiz-stage">
   <div class="quiz-wrap">
     <div class="modebar"><button class="btn btn-secondary" type="button">⇄ Switch mode</button></div>
     <div class="quiz-box" id="quizBox">
@@ -319,7 +442,15 @@ body.theme-plain{background:var(--bg)}
       </div>
     </div>
   </div>
-  <div class="scene-gap bottom" aria-hidden="true"></div>
+  <div class="card-size">
+    <span class="card-size-label" id="cardSizeLabel">Card size</span>
+    <div class="sizer" role="group" aria-labelledby="cardSizeLabel">
+      <button type="button" data-size="80" aria-pressed="false">80%</button>
+      <button type="button" data-size="65" aria-pressed="true">65%</button>
+      <button type="button" data-size="50" aria-pressed="false">50%</button>
+    </div>
+  </div>
+  </div>
 </main>
 
 <section class="unlocks" id="unlocks">
@@ -386,6 +517,7 @@ body.theme-plain{background:var(--bg)}
   const usingPill = document.querySelector('.using-pill');
 
   const sizeBtns = [...document.querySelectorAll('.sizer [data-size]')];
+  const SIZE_KEY = 'xrs-cozy-card-size';
 
   function syncChromeVar() {
     const header = document.querySelector('header');
@@ -394,13 +526,27 @@ body.theme-plain{background:var(--bg)}
     body.style.setProperty('--cozy-chrome', h + 'px');
   }
 
-  function setSize(pct) {
+  function readStoredSize() {
+    try {
+      const v = localStorage.getItem(SIZE_KEY);
+      if (v === '50' || v === '65' || v === '80') return v;
+    } catch (e) {}
+    return '65';
+  }
+
+  function setSize(pct, persist) {
     const size = String(pct).replace('%', '');
+    if (size !== '50' && size !== '65' && size !== '80') return;
+    document.documentElement.classList.remove('size-80', 'size-65', 'size-50');
+    document.documentElement.classList.add('size-' + size);
     body.classList.remove('size-80', 'size-65', 'size-50');
     body.classList.add('size-' + size);
     sizeBtns.forEach(function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-size') === size ? 'true' : 'false');
     });
+    if (persist !== false) {
+      try { localStorage.setItem(SIZE_KEY, size); } catch (e) {}
+    }
     syncChromeVar();
   }
 
@@ -408,8 +554,8 @@ body.theme-plain{background:var(--bg)}
     const cozy = name === 'cozy' || name === 'castle';
     body.classList.toggle('theme-cozy', cozy);
     body.classList.toggle('theme-plain', !cozy);
-    if (cozy && !body.classList.contains('size-80') && !body.classList.contains('size-65') && !body.classList.contains('size-50')) {
-      body.classList.add('size-50');
+    if (cozy && !document.documentElement.classList.contains('size-80') && !document.documentElement.classList.contains('size-65') && !document.documentElement.classList.contains('size-50')) {
+      setSize(readStoredSize(), false);
     }
     btnCozy.setAttribute('aria-pressed', cozy ? 'true' : 'false');
     btnPlain.setAttribute('aria-pressed', cozy ? 'false' : 'true');
@@ -422,6 +568,7 @@ body.theme-plain{background:var(--bg)}
     b.addEventListener('click', function () { setSize(b.getAttribute('data-size')); });
   });
   window.addEventListener('resize', syncChromeVar);
+  setSize(readStoredSize(), false);
   syncChromeVar();
 
   function resetQuiz() {
