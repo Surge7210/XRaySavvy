@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261201a -->
+<!-- build:20261203a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
 <script src="./auth.js?v=9"></script>
@@ -242,6 +242,57 @@
   .fmc-opt.good { border-color:#00ba7c; background:#0d3d2e; color:#00ba7c; }
   .fmc-opt.bad { border-color:#f4212e; background:#3d1a1c; color:#f4212e; }
   .fmc-opt:disabled { cursor:default; opacity:1; }
+  /* ---- Cozy background trial: owner account only. Inert unless JS adds body.cozy-on after the owner check. ---- */
+  #cozy-scene { position:fixed; inset:0; z-index:0; pointer-events:none; background:#0b0d10; display:none; }
+  body.cozy-on #cozy-scene { display:block; }
+  #cozy-scene .cz-cabin, #cozy-scene .cz-rainy { position:absolute; inset:0; display:none; }
+  #cozy-scene.sc-cabin .cz-cabin, #cozy-scene.sc-rainy .cz-rainy { display:block; }
+  #cozy-scene video, #cozy-scene .cz-poster { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:32% 50%; background:#0b0d10; }
+  #cozy-scene .cz-poster { opacity:0; }
+  #cozy-scene.still .cz-poster { opacity:1; }
+  #cozy-scene.still video { opacity:0; visibility:hidden; }
+  #cozy-scene .cz-cabin-ov { position:absolute; inset:0; background:linear-gradient(90deg, rgba(12,4,0,.55) 0%, rgba(12,4,0,.22) 20%, rgba(0,0,0,0) 40%), linear-gradient(180deg, rgba(6,8,12,.48) 0%, rgba(6,8,12,.14) 16%, transparent 30%), radial-gradient(ellipse at 58% 42%, rgba(0,0,0,0) 38%, rgba(0,0,0,.42) 100%); }
+  #cozy-scene .cz-photo { position:absolute; inset:0; background-color:#0b0d10; background-repeat:no-repeat; background-position:center; background-size:cover; }
+  #cozy-scene .cz-photo::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(6,8,12,.42) 0%, rgba(6,8,12,.12) 16%, rgba(6,8,12,0) 28%), radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 42%, rgba(0,0,0,.32) 100%); }
+  #cozy-scene .cz-rain { position:absolute; inset:0; overflow:hidden; }
+  #cozy-scene .cz-rain span { position:absolute; top:-30px; width:1.25px; height:22px; background:linear-gradient(180deg, transparent, rgba(230,238,248,.15), rgba(230,238,248,.7)); border-radius:1px; animation:czRain 1.35s linear infinite; will-change:transform; }
+  #cozy-scene.still .cz-rain { display:none; }
+  @keyframes czRain { from { transform:translate3d(0,-20px,0); } to { transform:translate3d(6px,110vh,0); } }
+  @media (prefers-reduced-motion: reduce) {
+    #cozy-scene .cz-rain { display:none; }
+    #cozy-scene .cz-poster { opacity:1; }
+    #cozy-scene video { opacity:0; visibility:hidden; }
+  }
+  body.cozy-on { background:#0b0d10; --cz-frac:0.65; --cz-q:0.88rem; --cz-opt:0.82rem; --cz-label:0.75rem; --cz-panel:0.36; --cz-optbg:0.58; --cz-blur:6px; --cz-sat:1.2; --cz-bri:0.94; }
+  body.cozy-on.cz-s80 { --cz-frac:0.80; --cz-q:0.95rem; --cz-opt:0.88rem; --cz-label:0.78rem; }
+  body.cozy-on.cz-s50 { --cz-frac:0.50; --cz-q:0.8rem; --cz-opt:0.75rem; --cz-label:0.72rem; }
+  body.cozy-on.cz-f-light { --cz-panel:0.52; --cz-optbg:0.72; --cz-blur:10px; --cz-sat:1.12; --cz-bri:0.90; }
+  body.cozy-on.cz-f-medium { --cz-panel:0.44; --cz-optbg:0.64; --cz-blur:8px; --cz-sat:1.16; --cz-bri:0.92; }
+  body.cozy-on header, body.cozy-on main { position:relative; z-index:1; }
+  body.cozy-on header { background:linear-gradient(180deg, rgba(8,10,16,.72), rgba(8,10,16,.18)); border-bottom-color:transparent; }
+  body.cozy-on header h1, body.cozy-on #quiz-mode-bar { text-shadow:0 1px 3px rgba(0,0,0,.75); }
+  body.cozy-on .cz-view { display:flex; flex-direction:column; align-items:center; justify-content:safe center; min-height:var(--cz-h, 60vh); }
+  body.cozy-on .cz-view > .hidden { display:none; }
+  body.cozy-on .cz-card { width:min(calc(100vw * var(--cz-frac)), calc(100vw - 78px), 760px); max-width:100%; transition:width .28s ease; }
+  body.cozy-on .cz-view { --card:rgba(10,16,26,var(--cz-optbg)); --border:rgba(210,222,236,.30); }
+  body.cozy-on .cz-view .quiz-box { background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.015)), rgba(10,14,22,var(--cz-panel)); border:1px solid rgba(230,236,245,.32); border-radius:16px; padding:1rem 0.95rem; box-shadow:0 18px 40px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08); -webkit-backdrop-filter:blur(var(--cz-blur)) saturate(var(--cz-sat)) brightness(var(--cz-bri)); backdrop-filter:blur(var(--cz-blur)) saturate(var(--cz-sat)) brightness(var(--cz-bri)); }
+  body.cozy-on .cz-view #focus-panel { -webkit-backdrop-filter:blur(var(--cz-blur)); backdrop-filter:blur(var(--cz-blur)); }
+  body.cozy-on .cz-view .quiz-question { font-size:var(--cz-q); color:#f3f5f7; text-shadow:0 1px 3px rgba(0,0,0,.7); }
+  body.cozy-on .cz-view .quiz-label { font-size:var(--cz-label); color:#d6dde4; text-shadow:0 1px 2px rgba(0,0,0,.7); }
+  body.cozy-on .cz-view #mc-options button, body.cozy-on .cz-view .fmc-opt { font-size:var(--cz-opt) !important; padding:0.6rem 0.8rem !important; min-height:44px; text-shadow:0 1px 2px rgba(0,0,0,.6); }
+  body.cozy-on .cz-view .quiz-actions button { min-height:44px; }
+  body.cozy-on .cz-view #progress { color:#c3ccd5 !important; text-shadow:0 1px 2px rgba(0,0,0,.7); }
+  #cozy-pill { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(70px + env(safe-area-inset-bottom)); z-index:60; min-height:40px; padding:0 0.85rem; border-radius:999px; border:1px solid rgba(230,236,245,.35); background:rgba(10,14,22,.62); color:#e7e9ea; font:inherit; font-size:0.82rem; font-weight:600; cursor:pointer; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+  #cozy-pill[aria-pressed="false"] { color:var(--muted); }
+  #cozy-panel { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(118px + env(safe-area-inset-bottom)); z-index:61; width:min(300px, calc(100vw - 20px)); padding:0.75rem; border-radius:14px; border:1px solid rgba(230,236,245,.3); background:rgba(14,19,27,.94); color:#e7e9ea; box-shadow:0 14px 34px rgba(0,0,0,.5); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); font-size:0.82rem; }
+  #cozy-panel[hidden] { display:none; }
+  #cozy-panel .cz-row { margin:0 0 0.6rem; }
+  #cozy-panel .cz-row:last-child { margin-bottom:0; }
+  #cozy-panel .cz-lab { color:#aab6c2; font-size:0.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; margin-bottom:0.3rem; }
+  #cozy-panel .cz-seg { display:flex; gap:0.35rem; }
+  #cozy-panel .cz-seg button { flex:1; min-height:40px; border-radius:10px; border:1px solid var(--border); background:#1a2332; color:#e7e9ea; font:inherit; font-size:0.82rem; font-weight:600; cursor:pointer; }
+  #cozy-panel .cz-seg button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #cozy-panel.cz-off .cz-dep { opacity:0.45; pointer-events:none; }
 </style>
 </head>
 <body>
@@ -3803,6 +3854,155 @@ document.addEventListener('click', function(e) {
     }
   }
 });
+</script>
+<script>
+// ---- Cozy background trial (owner account only) ----
+// Gate: the signed-in Supabase user id must equal the owner id below (the same public, non-secret id auth.js
+// already uses for the owner's Usage link). Purely cosmetic. For everyone else this does nothing: no scene DOM,
+// no video/image requests, no class changes. Assets are created only after the owner check passes.
+(function () {
+  var COZY_OWNER_ID = 'd08e9b9c-3e14-45f5-8ad0-44df864ff0ee';
+  var K = { on: 'xrs-cozy-live-on', scene: 'xrs-cozy-live-scene', size: 'xrs-cozy-live-size', frost: 'xrs-cozy-live-frost', still: 'xrs-cozy-live-still' };
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function isOwner() { return !!(window.XRS && XRS.user && XRS.user.id === COZY_OWNER_ID); }
+  var reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  var quizView = document.getElementById('quiz-view'), mcView = document.getElementById('mc-view');
+  var focusQuiz = document.getElementById('focus-quiz'), focusControls = document.getElementById('focus-controls');
+  var mcBox = mcView.querySelector('.quiz-box');
+  var scene = null, video = null, pill = null, panel = null, mo = null, stillForced = false;
+  function pref() {
+    var sc = get(K.scene), sz = get(K.size), fr = get(K.frost), st = get(K.still);
+    return {
+      on: get(K.on) !== '0',
+      scene: sc === 'rainy' ? 'rainy' : 'cabin',
+      size: sz === '80' || sz === '50' ? sz : '65',
+      frost: fr === 'light' || fr === 'medium' ? fr : 'clear',
+      still: st === '1' ? true : st === '0' ? false : !!(navigator.connection && navigator.connection.saveData)
+    };
+  }
+  function activeView() {
+    if (!mcView.classList.contains('hidden')) return mcView;
+    if (!quizView.classList.contains('hidden') && !focusQuiz.classList.contains('hidden') && focusControls.classList.contains('hidden')) return quizView;
+    return null;
+  }
+  function buildScene() {
+    if (scene) return;
+    scene = document.createElement('div');
+    scene.id = 'cozy-scene'; scene.setAttribute('aria-hidden', 'true');
+    scene.innerHTML = '<div class="cz-cabin"><img class="cz-poster" alt=""><div class="cz-cabin-ov"></div></div><div class="cz-rainy"><div class="cz-photo"></div><div class="cz-rain"></div></div>';
+    var rain = scene.querySelector('.cz-rain'), h = '';
+    for (var i = 0; i < 22; i++) h += '<span style="left:' + (3 + i * 4.4).toFixed(1) + '%;animation-duration:' + (1.1 + (i * 37 % 50) / 100).toFixed(2) + 's;animation-delay:-' + ((i * 53 % 140) / 100).toFixed(2) + 's;height:' + (14 + i * 7 % 10) + 'px"></span>';
+    rain.innerHTML = h;
+    document.body.insertBefore(scene, document.body.firstChild);
+  }
+  function ensureSceneAssets(p, still) {
+    if (p.scene === 'cabin') {
+      var poster = scene.querySelector('.cz-poster');
+      if (!poster.getAttribute('src')) poster.src = './assets/bg-cabin-poster.jpg';
+      if (!still && !video) {
+        video = document.createElement('video');
+        video.muted = true; video.loop = true; video.playsInline = true; video.autoplay = true;
+        video.setAttribute('muted', ''); video.setAttribute('playsinline', ''); video.preload = 'metadata';
+        video.poster = './assets/bg-cabin-poster.jpg';
+        video.innerHTML = '<source src="./assets/bg-cabin-loop.mp4" type="video/mp4"><source src="./assets/bg-cabin-loop.webm" type="video/webm">';
+        scene.querySelector('.cz-cabin').insertBefore(video, poster);
+      }
+    } else {
+      var photo = scene.querySelector('.cz-photo');
+      if (!photo.style.backgroundImage) photo.style.backgroundImage = 'image-set(url("./assets/bg-rainy-window.webp") type("image/webp"), url("./assets/bg-rainy-window.jpg") type("image/jpeg"))';
+      if (!photo.style.backgroundImage) photo.style.backgroundImage = 'url("./assets/bg-rainy-window.jpg")';
+    }
+  }
+  function destroyScene() {
+    if (video) { try { video.pause(); video.removeAttribute('src'); video.innerHTML = ''; video.load(); } catch (e) {} video = null; }
+    if (scene) { scene.remove(); scene = null; }
+  }
+  function setHeight(view) {
+    var top = view.getBoundingClientRect().top + window.scrollY;
+    var tabs = document.querySelector('.bottom-tabs');
+    var tb = tabs ? tabs.offsetHeight : 64;
+    var h = Math.max(260, window.innerHeight - top - tb - 60);
+    document.body.style.setProperty('--cz-h', h + 'px');
+  }
+  function clearMarks() {
+    document.body.classList.remove('cz-s80', 'cz-s65', 'cz-s50', 'cz-f-light', 'cz-f-medium', 'cz-f-clear');
+    document.body.style.removeProperty('--cz-h');
+    [quizView, mcView].forEach(function (v) { v.classList.remove('cz-view'); });
+    [focusQuiz, mcBox].forEach(function (c) { c.classList.remove('cz-card'); });
+  }
+  function apply() {
+    var owner = isOwner(), view = owner ? activeView() : null, p = pref();
+    if (!owner) { if (!mo && !scene && !pill) return; document.body.classList.remove('cozy-on'); clearMarks(); if (mo) mo.takeRecords(); destroyScene(); if (pill) { pill.remove(); pill = null; } if (panel) { panel.remove(); panel = null; } return; }
+    if (!mo) wire();
+    ensureControls(p);
+    pill.hidden = !view;
+    if (!view) panel.hidden = true;
+    var b = document.body;
+    if (!view || !p.on) {
+      b.classList.remove('cozy-on'); clearMarks();
+      if (!p.on) destroyScene(); else if (video) video.pause();
+      mo.takeRecords();
+      return;
+    }
+    var still = p.still || stillForced || reduce.matches;
+    buildScene(); ensureSceneAssets(p, still);
+    scene.className = 'sc-' + p.scene + (still ? ' still' : '');
+    clearMarks();
+    b.classList.add('cozy-on', 'cz-s' + p.size, 'cz-f-' + p.frost);
+    view.classList.add('cz-view');
+    (view === mcView ? mcBox : focusQuiz).classList.add('cz-card');
+    setHeight(view);
+    mo.takeRecords();
+    if (video) {
+      if (p.scene !== 'cabin' || still || document.hidden) video.pause();
+      else { var pr = video.play(); if (pr && pr.catch) pr.catch(function () { stillForced = true; apply(); }); }
+    }
+  }
+  function seg(label, key, opts, cur, dep) {
+    return '<div class="cz-row' + (dep ? ' cz-dep' : '') + '"><div class="cz-lab">' + label + '</div><div class="cz-seg">' +
+      opts.map(function (o) { return '<button type="button" data-k="' + key + '" data-v="' + o[0] + '" aria-pressed="' + (o[0] === cur) + '">' + o[1] + '</button>'; }).join('') + '</div></div>';
+  }
+  function ensureControls(p) {
+    if (!pill) {
+      pill = document.createElement('button');
+      pill.id = 'cozy-pill'; pill.type = 'button'; pill.setAttribute('aria-haspopup', 'true'); pill.setAttribute('aria-controls', 'cozy-panel');
+      pill.onclick = function (e) { e.stopPropagation(); panel.hidden = !panel.hidden; pill.setAttribute('aria-expanded', String(!panel.hidden)); };
+      document.body.appendChild(pill);
+      panel = document.createElement('div');
+      panel.id = 'cozy-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Cozy background');
+      panel.onclick = function (e) {
+        e.stopPropagation();
+        var t = e.target.closest('button[data-k]'); if (!t) return;
+        var k = t.getAttribute('data-k'), v = t.getAttribute('data-v');
+        put(K[k], v);
+        if (k === 'still' && v === '0') stillForced = false;
+        apply();
+      };
+      document.body.appendChild(panel);
+      document.addEventListener('click', function (e) { if (panel && !panel.hidden && e.target !== pill) { panel.hidden = true; pill.setAttribute('aria-expanded', 'false'); } });
+    }
+    pill.textContent = p.on ? 'Cozy ✓' : 'Cozy off';
+    pill.setAttribute('aria-pressed', String(p.on));
+    pill.setAttribute('aria-label', 'Cozy background settings (' + (p.on ? 'on' : 'off') + ')');
+    panel.classList.toggle('cz-off', !p.on);
+    panel.innerHTML =
+      seg('Cozy background', 'on', [['1', 'On'], ['0', 'Off']], p.on ? '1' : '0') +
+      seg('Scene', 'scene', [['cabin', 'Cabin'], ['rainy', 'Rainy']], p.scene, true) +
+      seg('Motion', 'still', [['0', 'Moving'], ['1', 'Still image']], p.still ? '1' : '0', true) +
+      seg('Card size', 'size', [['80', '80%'], ['65', '65%'], ['50', '50%']], p.size, true) +
+      seg('See-through', 'frost', [['light', 'Light'], ['medium', 'Medium'], ['clear', 'Clear']], p.frost, true);
+  }
+  function wire() {
+    mo = new MutationObserver(function () { apply(); });
+    [quizView, mcView, focusQuiz, focusControls].forEach(function (el) { mo.observe(el, { attributes: true, attributeFilter: ['class'] }); });
+    window.addEventListener('resize', function () { var v = document.body.classList.contains('cozy-on') && activeView(); if (v) setHeight(v); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) { if (video) video.pause(); } else apply(); });
+    if (reduce.addEventListener) reduce.addEventListener('change', apply);
+  }
+  if (window.XRS && XRS.on) XRS.on(apply);
+  apply();
+})();
 </script>
 </body>
 </html>
