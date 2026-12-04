@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261203f -->
+<!-- build:20261204a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Private preview of the My Room bookshelf. Not part of the live site.">
 <title>My Room bookshelf (preview)</title>
-<link rel="stylesheet" href="./bookshelf.css?v=20261203f">
+<link rel="stylesheet" href="./bookshelf.css?v=20261204a">
 <script src="./auth.js?v=9"></script>
 </head>
 <body>
@@ -45,11 +45,30 @@
     <button type="button" id="bs-amb" class="bs-pill" aria-pressed="false">♪ Add ambiance</button>
   </div>
   <div id="bs-loading" class="bs-loading">Opening your book…</div>
+  <div id="bs-reader" class="bs-reader" hidden>
+    <div class="bs-r-scroll">
+      <div class="bs-r-tools">
+        <input type="search" id="bs-r-q" placeholder="Search the slides" aria-label="Search the slides" autocomplete="off" enterkeyhint="search">
+        <select id="bs-r-jump" aria-label="Jump to slide"></select>
+      </div>
+      <div id="bs-r-hits" class="bs-r-hits" hidden></div>
+      <article id="bs-r-card" class="bs-r-card" tabindex="-1" aria-live="polite">
+        <div class="bs-r-head"><span id="bs-r-label" class="bs-r-label"></span><span id="bs-r-pos" class="bs-r-pos"></span></div>
+        <div id="bs-r-text" class="bs-r-text"></div>
+        <div id="bs-r-notes" class="bs-r-notes" hidden></div>
+        <p class="bs-r-foot">Text from your file only. Pictures and slide layout are not saved.</p>
+      </article>
+    </div>
+    <div class="bs-r-nav">
+      <button type="button" id="bs-r-prev" class="bs-pill">‹ Prev</button>
+      <button type="button" id="bs-r-next" class="bs-pill">Next ›</button>
+    </div>
+  </div>
 </div>
 
 <!-- The study engine: the real upload.html (same account, same decks). Hidden until a book is opened. -->
 <div id="bs-engine-host" class="bs-engine-host"></div>
 
-<script src="./bookshelf.js?v=20261203f"></script>
+<script src="./bookshelf.js?v=20261204a"></script>
 </body>
 </html>

@@ -102,9 +102,12 @@
     row('What it is', b.learn && b.cram ? 'Read (Learn) deck + Cram quiz for the same chapter' : b.learn ? 'Read (Learn) deck only, no Cram quiz yet' : 'Cram quiz only, no Read deck');
     if (b.learn) { var n = b.learn.learn.sections.length; row('Read', n + ' sections · ' + doneSections(b) + ' done'); }
     if (b.cram) { var ls = lastScore(b.cram); row('Cram quiz', qn + ' questions' + (ls ? ' · last ' + ls.score + '/' + ls.total : '') + (b.cram.missed && b.cram.missed.length ? ' · ' + b.cram.missed.length + ' missed' : '')); }
+    var sl = slidesOf(b);
+    row('Slide text', sl ? sl.length + ' slides saved (text only, no pictures)' : '');
     row('Source file', sourceName(b.learn || b.cram));
     d.appendChild(rows);
     var go = el('div', 'bs-d-go');
+    if (sl) { var rs = el('button', 'bs-d-btn slides', '📜 Read slides (' + sl.length + ')'); rs.type = 'button'; rs.onclick = function () { openReader(b); }; go.appendChild(rs); }
     function big(cls, text, fn, off) { var x = el('button', 'bs-d-btn ' + cls, text); x.type = 'button'; if (off) x.disabled = true; else x.onclick = fn; go.appendChild(x); return x; }
     if (b.learn) big('read', '📖 Read (Learn)', function () { openBook(b, 'read'); });
     var cb = null;
@@ -375,7 +378,7 @@
     document.body.style.overflow = 'hidden';
     app.hidden = true; study.hidden = false;
     $('bs-study-title').textContent = b.name;
-    loadingEl.hidden = false; loadingEl.textContent = 'Opening your book…';
+    closeReader(); loadingEl.hidden = false; loadingEl.textContent = 'Opening your book…';
     buildScene();
     var tries = 0, t = setInterval(function () {
       if (tok !== openToken) { clearInterval(t); return; }
@@ -394,9 +397,111 @@
     openToken++; active = false;
     host.className = 'bs-engine-host idle';
     study.hidden = true; app.hidden = false; document.body.style.overflow = '';
-    ambStop(); destroyScene();
+    closeReader(); ambStop(); destroyScene();
     renderShelf(); window.scrollTo(0, savedScroll);
   }
+
+  // ---------- Read slides: the slide-by-slide text the app already saves with each deck (deck.src.parts) ----------
+  // Upload & Quiz stores every slide/page as one part starting "--- Slide N ---" (PowerPoint) or "--- Page N ---" (PDF).
+  // Read-only here: nothing is written to the deck. Pictures and layout are not part of the saved text.
+  var MARK = /^--- (Slide|Page) (\d+) ---\n?/;
+  function slidesOfDeck(d) {
+    var parts = d && d.src && Array.isArray(d.src.parts) ? d.src.parts : null;
+    if (!parts || !parts.length) return null;
+    var out = [];
+    parts.forEach(function (p) {
+      var m = typeof p === 'string' && p.match(MARK); if (!m) return;
+      var body = p.slice(m[0].length), notes = '', k = body.indexOf('\n[Notes] ');
+      if (k >= 0) { notes = body.slice(k + 9).trim(); body = body.slice(0, k); }
+      body = body.trim(); if (body === '(no text)') body = '';
+      out.push({ n: parseInt(m[2], 10), unit: m[1], text: body, notes: notes });
+    });
+    return out.length ? out : null;
+  }
+  function slidesOf(b) {
+    var a = slidesOfDeck(b.learn), c = slidesOfDeck(b.cram);
+    if (a && c) return a.length >= c.length ? a : c;
+    return a || c;
+  }
+  var R = { slides: null, i: 0, q: '', key: '' };
+  var readerEl = $('bs-reader');
+  function readKey(b) { return 'xrs-bs-read-' + b.key; }
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function marked(t, q) {
+    var h = esc(t); if (!q) return h;
+    var re = new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    return h.replace(re, function (x) { return '<mark>' + x + '</mark>'; });
+  }
+  function openReader(b) {
+    var slides = slidesOf(b); if (!slides || !isOwner()) return;
+    openToken++; active = true; savedScroll = window.scrollY;
+    document.body.style.overflow = 'hidden';
+    app.hidden = true; study.hidden = false; loadingEl.hidden = true; host.className = 'bs-engine-host idle';
+    $('bs-study-title').textContent = b.name;
+    buildScene();
+    R.slides = slides; R.q = ''; R.key = readKey(b);
+    var last = parseInt(get(R.key), 10);
+    R.i = isFinite(last) && last >= 0 && last < slides.length ? last : 0;
+    var sel = $('bs-r-jump'); sel.textContent = '';
+    slides.forEach(function (s, i) {
+      var o = document.createElement('option'); o.value = i;
+      var first = (s.text.split('\n')[0] || '').slice(0, 40);
+      o.textContent = 'Slide ' + s.n + (first ? ' · ' + first : ''); sel.appendChild(o);
+    });
+    $('bs-r-q').value = ''; $('bs-r-hits').hidden = true; $('bs-r-hits').textContent = '';
+    readerEl.hidden = false;
+    paintSlide(false);
+  }
+  function paintSlide(focus) {
+    var s = R.slides[R.i], n = R.slides.length;
+    $('bs-r-label').textContent = 'Slide ' + s.n + (s.unit === 'Page' ? ' (PDF page ' + s.n + ')' : '');
+    $('bs-r-pos').textContent = (R.i + 1) + ' / ' + n;
+    $('bs-r-text').innerHTML = s.text ? marked(s.text, R.q) : '<span class="bs-r-empty">No text on this slide (it may be a picture).</span>';
+    var nt = $('bs-r-notes');
+    if (s.notes) { nt.hidden = false; nt.innerHTML = '<b>Speaker notes</b><br>' + marked(s.notes, R.q); } else { nt.hidden = true; nt.textContent = ''; }
+    $('bs-r-prev').disabled = R.i === 0; $('bs-r-next').disabled = R.i === n - 1;
+    $('bs-r-jump').value = String(R.i);
+    try { localStorage.setItem(R.key, String(R.i)); } catch (e) {}
+    readerEl.querySelector('.bs-r-scroll').scrollTop = 0;
+    if (focus) $('bs-r-card').focus({ preventScroll: true });
+  }
+  function go(i) { if (!R.slides) return; R.i = Math.max(0, Math.min(R.slides.length - 1, i)); paintSlide(true); }
+  function search(q) {
+    R.q = q.trim(); var box = $('bs-r-hits'); box.textContent = '';
+    if (R.q.length < 2) { box.hidden = true; paintSlide(false); return; }
+    var lq = R.q.toLowerCase(), hits = [];
+    R.slides.forEach(function (s, i) { var all = s.text + '\n' + s.notes, k = all.toLowerCase().indexOf(lq); if (k >= 0) hits.push({ i: i, s: s, k: k, all: all }); });
+    box.hidden = false;
+    box.appendChild(el('div', 'bs-r-hcount', hits.length ? hits.length + (hits.length === 1 ? ' slide matches' : ' slides match') : 'No slides match “' + R.q + '”'));
+    hits.slice(0, 60).forEach(function (h) {
+      var bt = el('button', 'bs-r-hit'); bt.type = 'button';
+      var a = Math.max(0, h.k - 30), snip = (a ? '…' : '') + h.all.slice(a, h.k + R.q.length + 50).replace(/\s+/g, ' ') + '…';
+      bt.innerHTML = '<b>Slide ' + h.s.n + '</b> ' + marked(snip, R.q);
+      bt.onclick = function () { box.hidden = true; go(h.i); };
+      box.appendChild(bt);
+    });
+    paintSlide(false);
+  }
+  function closeReader() { readerEl.hidden = true; R.slides = null; }
+  $('bs-r-prev').onclick = function () { go(R.i - 1); };
+  $('bs-r-next').onclick = function () { go(R.i + 1); };
+  $('bs-r-jump').onchange = function () { go(parseInt(this.value, 10) || 0); };
+  var sT = 0;
+  $('bs-r-q').addEventListener('input', function () { var v = this.value; clearTimeout(sT); sT = setTimeout(function () { search(v); }, 200); });
+  $('bs-r-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(sT); search(this.value); this.blur(); } });
+  document.addEventListener('keydown', function (e) {
+    if (!R.slides || readerEl.hidden || /INPUT|SELECT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
+    if (e.key === 'ArrowRight') go(R.i + 1); else if (e.key === 'ArrowLeft') go(R.i - 1);
+  });
+  // Swipe left/right on the slide to turn pages.
+  (function () {
+    var x0 = null, y0 = 0, card = $('bs-r-card');
+    card.addEventListener('touchstart', function (e) { var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; }, { passive: true });
+    card.addEventListener('touchend', function (e) {
+      if (x0 == null) return; var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(R.i + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+  })();
 
   // ---------- ambiance (opt-in, muted every load, starts only from a tap) ----------
   var ambBtn = $('bs-amb');
@@ -425,7 +530,7 @@
   }
   function lock() {
     openToken++; active = false; openKey = null;
-    ambStop(); destroyScene(); stopEngine();
+    closeReader(); ambStop(); destroyScene(); stopEngine();
     shelves.textContent = ''; statusEl.textContent = ''; $('bs-study-title').textContent = '';
     app.hidden = true; study.hidden = true; document.body.style.overflow = ''; gate.hidden = false;
   }
