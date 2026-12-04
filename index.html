@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261204a -->
+<!-- build:20261204b -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
 <script src="./auth.js?v=9"></script>
@@ -3920,7 +3920,7 @@ document.addEventListener('click', function(e) {
   var focusQuiz = document.getElementById('focus-quiz'), focusControls = document.getElementById('focus-controls');
   var mcBox = mcView.querySelector('.quiz-box');
   var scene = null, video = null, pill = null, ambBtn = null, dock = null, panel = null, mo = null, stillForced = false;
-  var focusBtn = null, ambRow = null, volD = null, playFails = 0;
+  var focusBtn = null, ambRow = null, volD = null, playFails = 0, cardRO = null;
   function volume() {
     var v = parseFloat(get(K.vol));
     return isFinite(v) ? Math.min(1, Math.max(0, v)) : AMBIANCE.volume;
@@ -4002,11 +4002,29 @@ document.addEventListener('click', function(e) {
     if (COZY_DOCK_V2 && dock && !dock.hidden) reserve = dock.offsetHeight + (focus ? 20 : 14);
     var h = Math.max(260, window.innerHeight - top - tb - reserve);
     document.body.style.setProperty('--cz-h', h + 'px');
+    // Dock v2: if a long question makes the card taller than the free space, add room below it so the page can
+    // scroll the whole card above the fixed dock (no padding when the card fits).
+    if (COZY_DOCK_V2) {
+      view.style.paddingBottom = '';
+      var cd = view.querySelector('.cz-card'), dkH = (dock && !dock.hidden) ? dock.offsetHeight : 0;
+      if (cd && dkH) {
+        var dockTop = dock.getBoundingClientRect().top;
+        var over = cd.getBoundingClientRect().bottom - dockTop;
+        if (over > -8) {
+          var need = window.innerHeight + over + 14 - document.documentElement.scrollHeight;   // page must be able to scroll by `over`
+          if (need > 0) view.style.paddingBottom = Math.ceil(need) + 'px';
+        }
+      }
+      if (!cardRO && window.ResizeObserver) {
+        cardRO = new ResizeObserver(function () { var v = document.body.classList.contains('cozy-on') && activeView(); if (v) setHeight(v); });
+        [focusQuiz, mcBox].forEach(function (c) { cardRO.observe(c); });
+      }
+    }
   }
   function clearMarks() {
     document.body.classList.remove('cz-s80', 'cz-s65', 'cz-s50', 'cz-f-light', 'cz-f-medium', 'cz-f-clear', 'cz-focus');
     document.body.style.removeProperty('--cz-h');
-    [quizView, mcView].forEach(function (v) { v.classList.remove('cz-view'); });
+    [quizView, mcView].forEach(function (v) { v.classList.remove('cz-view'); if (COZY_DOCK_V2) v.style.paddingBottom = ''; });
     [focusQuiz, mcBox].forEach(function (c) { c.classList.remove('cz-card'); });
   }
   // ---- Ambiance sound engine (owner only). Muted on every load; starts only from a tap; lazy-loads audio on first start. ----
