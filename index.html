@@ -2,9 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261204f -->
+<!-- build:20261204h -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
+<link rel="icon" href="./logo-preview/favicon.ico?v=20261204h" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="./logo-preview/favicon-32.png?v=20261204h">
+<link rel="icon" type="image/png" sizes="16x16" href="./logo-preview/favicon-16.png?v=20261204h">
+<link rel="apple-touch-icon" href="./logo-preview/apple-touch-icon-180.png?v=20261204h">
 <script src="./auth.js?v=9"></script>
 <script src="./flashcards.js?v=15"></script>
 <script src="./holiday.js?v=20261201a"></script>
@@ -197,6 +201,10 @@
 
   .hdr-top { display:flex; align-items:center; justify-content:space-between; gap:0.6rem; margin-bottom:0.6rem; }
   .hdr-top h1 { margin:0; }
+  .hdr-logo { display:flex; align-items:center; min-width:0; flex:1 1 auto; margin:0; }
+  .hdr-logo img { display:block; height:40px; width:auto; max-width:min(240px, calc(100vw - 8.75rem)); border-radius:8px; }
+  @media (min-width:600px) { .hdr-logo img { height:48px; max-width:300px; } }
+  @media (min-width:900px) { .hdr-logo img { height:56px; max-width:360px; } }
   .pg-big { font-size:2.2rem; font-weight:700; line-height:1.1; }
   .pg-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:0.5rem; text-align:center; }
   .pg-stats .card { margin:0; padding:0.7rem 0.4rem; }
@@ -215,8 +223,8 @@
   #xrs-splash { position:fixed; inset:0; z-index:20000; display:flex; align-items:center; justify-content:center; text-align:center; padding:max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); background:radial-gradient(ellipse at 50% 35%, #16324a 0%, var(--bg) 62%); color:var(--text); cursor:pointer; -webkit-tap-highlight-color:transparent; opacity:1; transition:opacity .45s ease; }
   #xrs-splash.out { opacity:0; pointer-events:none; }
   #xrs-splash .sp-in { max-width:420px; animation:sp-rise .6s ease-out both; }
-  #xrs-splash .sp-logo { width:64px; height:64px; margin:0 auto 1rem; border-radius:18px; background:var(--accent); display:flex; align-items:center; justify-content:center; box-shadow:0 8px 30px rgba(29,155,240,.35); }
-  #xrs-splash .sp-logo svg { width:38px; height:38px; }
+  #xrs-splash .sp-logo { width:64px; height:64px; margin:0 auto 1rem; border-radius:14px; overflow:hidden; background:transparent; display:flex; align-items:center; justify-content:center; box-shadow:0 8px 30px rgba(29,155,240,.35); }
+  #xrs-splash .sp-logo img { width:64px; height:64px; display:block; }
   #xrs-splash .sp-brand { color:var(--accent); font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:.8rem; margin:0 0 .35rem; }
   #xrs-splash h2 { margin:0; font-size:clamp(2rem, 9vw, 2.8rem); line-height:1.1; font-weight:800; }
   #xrs-splash .sp-sub { margin:.6rem 0 0; color:var(--muted); font-size:1.05rem; }
@@ -358,7 +366,7 @@
   var el = document.createElement('div');
   el.id = 'xrs-splash'; el.setAttribute('role', 'presentation');
   el.innerHTML = '<div class="sp-in">' +
-    '<div class="sp-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8 7c-2 1-3 2-3 4"/><path d="M16 7c2 1 3 2 3 4"/><path d="M7 13c-1.5.7-2 1.8-2 3"/><path d="M17 13c1.5.7 2 1.8 2 3"/><path d="M9 10h6M9 14h6"/></svg></div>' +
+    '<div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-rounded.png?v=20261204h" alt="" width="64" height="64"></div>' +
     '<p class="sp-brand">XRaySavvy</p><h2>Study smarter.</h2>' +
     '<p class="sp-sub">Made by current students, for students.</p></div>' +
     '<div class="sp-skip">Tap to skip</div>';
@@ -387,7 +395,7 @@
 <canvas id="confetti-canvas"></canvas>
 
 <header>
-  <div class="hdr-inner"><div class="hdr-top"><h1>Study Smarter</h1><span id="acct-slot"></span></div></div>
+  <div class="hdr-inner"><div class="hdr-top"><h1 class="hdr-logo" aria-label="XRaySavvy"><img src="./logo-preview/xraysavvy-header-navy.png?v=20261204h" alt="XRaySavvy" width="785" height="200"></h1><span id="acct-slot"></span></div></div>
 </header>
 <div id="ref-controls"><div class="ref-inner">
   <input type="search" id="search" placeholder="Search projections, extremities, or CR locations..." autocomplete="off">
