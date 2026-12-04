@@ -36,6 +36,7 @@
   }
   function isLearn(d) { return d.mode === 'learn' && !!d.learn; }
   function stamp(d) { return String(d.updatedAt || d.createdAt || ''); }
+  function stampMs(d) { var t = Date.parse(stamp(d)); return isNaN(t) ? 0 : t; }
 
   // GROUPING RULE (conservative; it never changes any deck, it only decides which two decks share one book):
   //  1. A Learn deck and a Cram deck that point at each other (learn.cramId / cram.learnId, which the app sets itself) share a book.
@@ -66,10 +67,11 @@
       var m = b.learn || b.cram;
       b.key = (b.learn || b.cram).id;
       b.name = String((b.learn && b.learn.name) || (b.cram && b.cram.name) || 'Untitled deck');
-      b.stamp = [b.learn, b.cram].filter(Boolean).map(stamp).sort().pop() || '';
+      b.ms = Math.max.apply(null, [b.learn, b.cram].filter(Boolean).map(stampMs));   // combined book: the newer of its two decks
+      b.stamp = b.ms ? new Date(b.ms).toISOString() : '';
       b.share = m.sourceShareId || null;
     });
-    return books.sort(function (a, b) { return b.stamp.localeCompare(a.stamp); });
+    return books.sort(function (a, b) { return (b.ms - a.ms) || String(a.key).localeCompare(String(b.key)); });   // newest first
   }
   function booksNow() { return buildBooks(readDecks()); }
   function decksOf(b) { return [b.learn, b.cram].filter(Boolean); }
@@ -119,35 +121,64 @@
     return d;
   }
 
-  function spineEl(b, sameCount) {
-    var pal = LEATHERS[hash(sourceName(b.learn || b.cram)) % LEATHERS.length], isOpen = openKey === b.key;
-    var wrap = el('div', 'bs-book' + (isOpen ? ' open' : ''));
+  function dimsOf(b) { return { w: 44 + hash(b.key) % 9, h: 158 + hash(b.key + 'h') % 38 }; }
+  function spineEl(b) {
+    var pal = LEATHERS[hash(sourceName(b.learn || b.cram)) % LEATHERS.length], isOpen = openKey === b.key, dm = dimsOf(b);
+    var wrap = el('div', 'bs-book' + (isOpen ? ' sel' : '')); wrap.setAttribute('data-key', b.key);
     wrap.style.setProperty('--b', pal[0]); wrap.style.setProperty('--g', pal[1]);
-    var w = 91 + hash(b.key) % 9, slack = 100 - w;
-    wrap.style.setProperty('--w', w + '%'); wrap.style.setProperty('--ml', (hash(b.key + 'x') % (slack + 1)) + '%');
+    wrap.style.setProperty('--bw', dm.w + 'px'); wrap.style.setProperty('--bh', dm.h + 'px');
     var btn = el('button', 'bs-spine'); btn.type = 'button';
     btn.setAttribute('aria-expanded', String(isOpen)); btn.setAttribute('aria-controls', 'bs-d-' + b.key);
     btn.setAttribute('aria-label', b.name + ', ' + kindOf(b) + (isOpen ? ', open' : ''));
-    btn.appendChild(el('span', 'bs-sp-edge'));
-    btn.appendChild(el('span', 'bs-sp-title', b.name));
-    btn.appendChild(el('span', 'bs-sp-tag', tagOf(b)));
-    btn.onclick = function () { toggleBook(b.key, wrap); };
+    var tag = el('span', 'bs-sp-tag' + (b.learn && b.cram ? ' two' : ''));
+    if (b.learn && b.cram) { tag.appendChild(el('span', null, 'READ')); tag.appendChild(el('span', null, 'CRAM')); } else tag.textContent = tagOf(b);
+    btn.appendChild(tag);
+    var ttl = el('span', 'bs-sp-title', b.name); ttl.setAttribute('data-full', b.name); btn.appendChild(ttl);
+    btn.onclick = function () { toggleBook(b.key); };
     wrap.appendChild(btn);
-    if (isOpen) wrap.appendChild(detailEl(b, sameCount));
     return wrap;
   }
-  function toggleBook(k, wrap) {
+  function toggleBook(k) {
     openKey = openKey === k ? null : k;
     renderShelf();
     if (openKey) {
-      var e = shelves.querySelector('.bs-book.open'), r = e && e.getBoundingClientRect();
+      var e = shelves.querySelector('.bs-detail'), r = e && e.getBoundingClientRect();
       if (r && (r.top < 70 || r.bottom > window.innerHeight)) {
         var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        window.scrollTo({ top: window.scrollY + r.top - 80, behavior: reduce ? 'auto' : 'smooth' });
+        var dy = r.top - 110;   // card top near the top of the screen, with the board above it still peeking in
+        window.scrollTo({ top: window.scrollY + dy, behavior: reduce ? 'auto' : 'smooth' });
       }
     }
   }
 
+  // Spine titles run top to bottom in up to two columns; the end of the second column gets an ellipsis.
+  // Measured with a canvas so it is exact on every device (CSS line-clamp does not work in vertical text).
+  var measureCtx = null;
+  function fitTitles(root) {
+    if (!(window.CSS && CSS.supports && (CSS.supports('writing-mode', 'vertical-rl') || CSS.supports('-webkit-writing-mode', 'vertical-rl')))) return;
+    measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+    [].forEach.call(root.querySelectorAll('.bs-sp-title'), function (t) {
+      var full = t.getAttribute('data-full') || t.textContent; t.setAttribute('data-full', full);
+      var cs = getComputedStyle(t), len = t.clientHeight - 2;
+      measureCtx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+      var m = function (x) { return measureCtx.measureText(x).width; };
+      function takeLine(text, last) {
+        text = text.replace(/^\s+/, '');
+        if (!text) return ['', ''];
+        if (m(text) <= len) return [text, ''];
+        if (last) { var e = text; while (e.length > 1 && m(e + '\u2026') > len) e = e.slice(0, -1); return [e.replace(/\s+$/, '') + '\u2026', '']; }
+        var cut = text.length; while (cut > 1 && m(text.slice(0, cut)) > len) cut--;
+        var sp = text.lastIndexOf(' ', cut);
+        if (sp > 0 && m(text.slice(0, sp)) <= len && sp > cut * 0.4) cut = sp;
+        return [text.slice(0, cut).replace(/\s+$/, ''), text.slice(cut)];
+      }
+      var l1 = takeLine(full, false), l2 = takeLine(l1[1], true);
+      t.textContent = '';
+      [l1[0], l2[0]].forEach(function (x) { if (x) { var sp = document.createElement('span'); sp.textContent = x; t.appendChild(sp); } });
+    });
+  }
+
+  // Pack books left to right into boards: as many per board as fit, then wrap to the next board (no sideways scrolling).
   function renderShelf() {
     if (!isOwner()) return;
     var books = booksNow(), counts = {};
@@ -161,13 +192,31 @@
       note.appendChild(a); note.appendChild(document.createTextNode(' and each saved deck becomes a book here.'));
       shelves.appendChild(note);
     }
-    var unit = el('div', 'bs-unit'), boards = Math.max(2, Math.ceil(books.length / PER_BOARD));
-    for (var r = 0; r < boards; r++) {
-      var stack = el('div', 'bs-stack');
-      books.slice(r * PER_BOARD, r * PER_BOARD + PER_BOARD).forEach(function (b) { stack.appendChild(spineEl(b, counts[normTitle(b.name)])); });
-      unit.appendChild(stack); unit.appendChild(el('div', 'bs-plank'));
-    }
-    shelves.appendChild(unit);
+    var unit = el('div', 'bs-unit'); shelves.appendChild(unit);
+    var probe = el('div', 'bs-row'); unit.appendChild(probe);
+    var cs = getComputedStyle(probe), avail = probe.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), gap = parseFloat(cs.columnGap) || 5;
+    unit.removeChild(probe);
+    var rowsOf = [], cur = [], used = 0;
+    books.forEach(function (b) {
+      var w = dimsOf(b).w, need = cur.length ? w + gap : w;
+      if (cur.length && used + need > avail) { rowsOf.push(cur); cur = []; used = 0; need = w; }
+      cur.push(b); used += need;
+    });
+    if (cur.length) rowsOf.push(cur);
+    while (rowsOf.length < 2) rowsOf.push([]);
+    rowsOf.forEach(function (list) {
+      var row = el('div', 'bs-row'), hasOpen = false, selEl = null;
+      list.forEach(function (b) { var e = spineEl(b); if (b.key === openKey) { hasOpen = true; selEl = e; } row.appendChild(e); });
+      unit.appendChild(row); unit.appendChild(el('div', 'bs-plank'));
+      if (hasOpen) {
+        var d = detailEl(books.filter(function (b) { return b.key === openKey; })[0], counts[normTitle(books.filter(function (b) { return b.key === openKey; })[0].name)]);
+        unit.appendChild(d);
+        var ur = unit.getBoundingClientRect(), br = selEl.getBoundingClientRect();
+        d.style.setProperty('--cx', Math.round(br.left + br.width / 2 - ur.left - 10) + 'px');   // little pointer under the chosen book
+        d.style.setProperty('--b', selEl.style.getPropertyValue('--b'));
+      }
+    });
+    fitTitles(unit);
     $('bs-count').textContent = books.length ? books.length + (books.length === 1 ? ' book' : ' books') : '';
   }
 
