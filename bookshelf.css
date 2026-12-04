@@ -138,3 +138,29 @@ button{font-family:inherit}
 .bs-r-nav{flex:none;display:flex;gap:.6rem;justify-content:space-between;padding:.55rem max(.8rem,env(safe-area-inset-right)) calc(.6rem + env(safe-area-inset-bottom)) max(.8rem,env(safe-area-inset-left));background:linear-gradient(0deg,rgba(8,10,16,.85),rgba(8,10,16,.35))}
 .bs-r-nav .bs-pill{flex:1;max-width:220px;font-size:.95rem;border-color:rgba(230,236,245,.4);background:rgba(10,14,22,.66);color:#f3f5f7}
 .bs-r-nav .bs-pill:disabled{opacity:.4}
+/* v6: decks listed inside a book, New Learn / New Cram, options sheet */
+.bs-dks{display:flex;flex-direction:column;gap:.45rem;margin-top:.6rem}
+.bs-dk{display:flex;flex-direction:column;gap:.4rem;padding:.5rem .6rem;border-radius:10px;background:rgba(255,255,255,.4);border:1px solid rgba(90,52,20,.3);border-left:5px solid #2f6a4f}
+.bs-dk.cram{border-left-color:#9a5f24}
+.bs-dk-t{font-weight:800;font-size:.9rem;color:#2a1a10;overflow-wrap:anywhere}
+.bs-dk-m{font-size:.78rem;color:#5a3a20}
+.bs-dk-acts{display:flex;gap:.4rem}
+.bs-dk-go{flex:1.4;min-height:44px;border-radius:9px;border:0;background:#2f6a4f;color:#fff;font-weight:800;font-size:.92rem;cursor:pointer}
+.bs-dk.cram .bs-dk-go{background:#9a5f24}
+.bs-dk-go:disabled{opacity:.5}
+.bs-dk-x{flex:1;min-height:44px;border-radius:9px;border:1px solid rgba(90,52,20,.5);background:rgba(255,255,255,.35);color:#3a2514;font-weight:700;font-size:.82rem;cursor:pointer}
+.bs-dk-x.del{border-color:#a3262d;color:#8c1d24}
+.bs-dk-go:focus-visible,.bs-dk-x:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.bs-d-new{display:flex;flex-direction:column;gap:.45rem;margin-top:.7rem;padding-top:.6rem;border-top:1px dashed rgba(90,52,20,.4)}
+.bs-detail .bs-link.small{font-size:.78rem;min-height:40px;margin-top:0;opacity:.85}
+.bs-dlg .bs-lbl{margin:.75rem 0 .35rem;font-size:.85rem;font-weight:800;color:#fff3dc}
+.bs-dlg .bs-hint{margin-top:.35rem;font-size:.8rem;color:#cdbb9a}
+.bs-chips{display:flex;flex-wrap:wrap;gap:.4rem}
+.bs-dlg .bs-chip{min-height:42px;padding:0 .8rem;border-radius:21px;border:1px solid rgba(255,233,194,.4);background:#3b2616;color:#fff3dc;font-weight:700;font-size:.88rem;cursor:pointer}
+.bs-dlg .bs-chip.on{background:var(--accent);border-color:var(--accent);color:#2a1a10}
+.bs-range{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.88rem}
+.bs-dlg input[type=number],.bs-dlg textarea{min-height:44px;padding:.5rem .6rem;border-radius:10px;border:1px solid rgba(255,233,194,.5);background:#1a0f08;color:#fff;font-size:16px;font-family:inherit}
+.bs-range input{width:4.6rem}
+.bs-dlg .bs-cust{width:7rem;margin-top:.45rem}
+.bs-dlg textarea{width:100%;resize:vertical}
+.bs-chip:focus-visible,.bs-dlg input:focus-visible,.bs-dlg textarea:focus-visible{outline:3px solid #fff;outline-offset:2px}
