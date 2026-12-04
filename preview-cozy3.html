@@ -30,6 +30,8 @@
     if (frost !== 'light' && frost !== 'medium' && frost !== 'clear') frost = 'clear';
     document.documentElement.classList.remove('frost-light', 'frost-medium', 'frost-clear');
     document.documentElement.classList.add('frost-' + frost);
+    var focus = localStorage.getItem('xrs-cozy3-focus');
+    if (focus === '1' && theme !== 'plain') document.documentElement.classList.add('focus-mode');
   } catch (e) {}
 })();
 </script>
@@ -122,6 +124,86 @@ body.theme-cozy.scene-rainy .rain{opacity:1;visibility:visible}
   body.theme-cozy .modebar .btn,
   body.theme-cozy .btn,
   body.theme-cozy .feedback{transition:none}
+}
+
+/* ---- Focus mode (preview 3): hide chrome, keep the quiz card + background ---- */
+.focus-toggle{
+  display:none;
+  position:fixed;
+  z-index:20;
+  right:max(12px, env(safe-area-inset-right, 0px));
+  bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);
+  min-width:44px;min-height:44px;
+  padding:0 0.85rem 0 0.7rem;
+  border-radius:999px;
+  border:1px solid rgba(180,198,220,.22);
+  background:rgba(12,16,24,.72);
+  color:var(--text);
+  font:inherit;font-size:0.78rem;font-weight:700;letter-spacing:.01em;
+  font-family:inherit;line-height:1;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 6px 18px rgba(0,0,0,.32);
+  align-items:center;gap:0.4rem;
+  white-space:nowrap;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+  opacity:0.96;
+  transition:opacity 0.35s ease, bottom 0.28s ease, background-color 0.2s ease, transform 0.2s ease;
+}
+body.theme-cozy .focus-toggle{display:inline-flex}
+body.theme-plain .focus-toggle{display:none}
+body.theme-cozy.focus-mode .focus-toggle{
+  opacity:0.82;
+}
+body.theme-cozy.focus-mode .focus-toggle.is-idle{opacity:0.42}
+body.theme-cozy.focus-mode .focus-toggle:hover,
+body.theme-cozy.focus-mode .focus-toggle:focus-visible,
+body.theme-cozy.focus-mode .focus-toggle:active{opacity:1}
+.focus-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.focus-toggle .focus-ic{flex:0 0 auto;display:block}
+body.theme-cozy header,
+body.theme-cozy .preview-bar,
+body.theme-cozy .card-size,
+body.theme-cozy .modebar,
+body.theme-cozy .unlocks{
+  transition:opacity 0.28s ease, visibility 0.28s ease;
+}
+body.theme-cozy .quiz-stage,
+body.theme-cozy main{
+  transition:min-height 0.28s ease, padding-bottom 0.28s ease;
+}
+body.theme-cozy.focus-mode{
+  --size-dock:calc(env(safe-area-inset-bottom, 0px) + 64px);
+}
+body.theme-cozy.focus-mode header,
+body.theme-cozy.focus-mode .preview-bar{
+  opacity:0;visibility:hidden;pointer-events:none;
+  position:absolute;left:0;right:0;height:0;overflow:hidden;margin:0;padding:0;border:0;
+}
+body.theme-cozy.focus-mode .modebar{
+  opacity:0;visibility:hidden;pointer-events:none;
+  height:0;margin:0;overflow:hidden;
+}
+body.theme-cozy.focus-mode .card-size{
+  opacity:0;visibility:hidden;pointer-events:none;
+}
+body.theme-cozy.focus-mode .unlocks{
+  opacity:0;visibility:hidden;pointer-events:none;
+  height:0;margin:0;padding:0;overflow:hidden;border:0;
+}
+body.theme-cozy.focus-mode .quiz-stage{
+  overflow-y:auto;-webkit-overflow-scrolling:touch;
+  scroll-padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 64px);
+}
+@media (prefers-reduced-motion: reduce){
+  body.theme-cozy header,
+  body.theme-cozy .preview-bar,
+  body.theme-cozy .card-size,
+  body.theme-cozy .modebar,
+  body.theme-cozy .unlocks,
+  body.theme-cozy .focus-toggle,
+  body.theme-cozy .quiz-stage,
+  body.theme-cozy main{transition:none}
 }
 
 /* ---- Chrome ---- */
@@ -246,6 +328,7 @@ body.theme-cozy{
   --frost-sat:1.16;
   --frost-bright:0.92;
 }
+@property --cozy-chrome{syntax:"<length>";inherits:true;initial-value:11rem}
 @property --frost-panel{syntax:"<number>";inherits:true;initial-value:0.44}
 @property --frost-opt{syntax:"<number>";inherits:true;initial-value:0.64}
 @property --frost-blur{syntax:"<length>";inherits:true;initial-value:8px}
@@ -332,9 +415,10 @@ body.theme-cozy .quiz-stage{
 }
 body.theme-cozy .card-size{
   position:absolute;
-  left:50%;
+  left:calc(50% - var(--focus-btn-slot, 0px) / 2);
   bottom:0.4rem;
   transform:translateX(-50%);
+  max-width:calc(100vw - 20px - var(--focus-btn-slot, 0px));
   z-index:6;
   display:flex;
   flex-direction:column;
@@ -503,6 +587,7 @@ body.theme-plain{background:var(--bg)}
     b.classList.add('theme-cozy', 'scene-' + (t === 'rainy' ? 'rainy' : 'cabin'));
   }
   if (document.documentElement.classList.contains('still-image')) b.classList.add('still-image');
+  if (document.documentElement.classList.contains('focus-mode')) b.classList.add('focus-mode');
   var size = '65';
   if (document.documentElement.classList.contains('size-50')) size = '50';
   if (document.documentElement.classList.contains('size-80')) size = '80';
@@ -616,6 +701,13 @@ body.theme-plain{background:var(--bg)}
   </div>
 </main>
 
+<button type="button" class="focus-toggle" id="btnFocus" aria-expanded="true" aria-controls="previewChrome" aria-label="Hide options">
+  <svg class="focus-ic" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <path fill="currentColor" d="M9.5 3.25a1.75 1.75 0 0 0 3.45-.75H15v-1h-2.05a1.75 1.75 0 0 0-3.4 0H1v1h8.55c.13.43.52.75 1 .75zm1.75-2.5a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5zM6.5 8.75A1.75 1.75 0 0 0 9.95 8H15V7H9.95a1.75 1.75 0 0 0-3.4 0H1v1h5.55c.13.43.52.75.95.75zM4.75 6.5a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5zm6.7 7.25H15v-1h-3.55a1.75 1.75 0 0 0-3.4 0H1v1h6.05c.13.43.52.75.95.75a1.75 1.75 0 0 0 1.45-.75zM8.75 12.5a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5z"/>
+  </svg>
+  <span class="focus-label">Options</span>
+</button>
+
 <section class="unlocks" id="unlocks">
   <div class="unlock-card">
     <div class="unlock-head">
@@ -692,15 +784,72 @@ body.theme-plain{background:var(--bg)}
   const THEME_KEY = 'xrs-cozy3-theme';
   const STILL_KEY = 'xrs-cozy3-still';
   const FROST_KEY = 'xrs-cozy3-frost';
+  const FOCUS_KEY = 'xrs-cozy3-focus';
   const frostBtns = [...document.querySelectorAll('.frost-sizer [data-frost]')];
+  const btnFocus = document.getElementById('btnFocus');
+  const chromeEls = [document.querySelector('header'), document.querySelector('.preview-bar'), document.querySelector('.card-size'), document.querySelector('.modebar'), document.getElementById('unlocks')].filter(Boolean);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let stillForced = false;
 
   function syncChromeVar() {
+    if (body.classList.contains('focus-mode')) {
+      body.style.setProperty('--cozy-chrome', '0px');
+      return;
+    }
     const header = document.querySelector('header');
     const bar = document.querySelector('.preview-bar');
     const h = (header ? header.offsetHeight : 0) + (bar ? bar.offsetHeight : 0);
-    body.style.setProperty('--cozy-chrome', h + 'px');
+    if (h > 0) body.style.setProperty('--cozy-chrome', h + 'px');
+    if (btnFocus && body.classList.contains('theme-cozy') && !body.classList.contains('focus-mode')) {
+      var bw = btnFocus.getBoundingClientRect().width;
+      if (bw > 0) body.style.setProperty('--focus-btn-slot', Math.round(bw + 16) + 'px');
+    } else {
+      body.style.removeProperty('--focus-btn-slot');
+    }
+  }
+
+  function readStoredFocus() {
+    try { return localStorage.getItem(FOCUS_KEY) === '1'; } catch (e) { return false; }
+  }
+  let focusPref = readStoredFocus();
+  let focusIdleTimer = 0;
+
+  function bumpFocusIdle() {
+    if (btnFocus) btnFocus.classList.remove('is-idle');
+    clearTimeout(focusIdleTimer);
+    if (body.classList.contains('focus-mode')) {
+      focusIdleTimer = setTimeout(function () { if (btnFocus) btnFocus.classList.add('is-idle'); }, 2800);
+    }
+  }
+
+  function applyFocus() {
+    const cozy = body.classList.contains('theme-cozy');
+    const on = !!(cozy && focusPref);
+    body.classList.toggle('focus-mode', on);
+    document.documentElement.classList.toggle('focus-mode', on);
+    chromeEls.forEach(function (el) { el.setAttribute('aria-hidden', on ? 'true' : 'false'); });
+    if (btnFocus) {
+      btnFocus.setAttribute('aria-expanded', on ? 'false' : 'true');
+      btnFocus.setAttribute('aria-label', on ? 'Show options' : 'Hide options');
+      const lab = btnFocus.querySelector('.focus-label');
+      if (lab) lab.textContent = on ? 'Show options' : 'Options';
+      btnFocus.hidden = !cozy;
+    }
+    syncChromeVar();
+    if (on) {
+      const goTop = function () { window.scrollTo(0, 0); };
+      if (reduceMotion.matches) goTop();
+      else { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { goTop(); } }
+    }
+    bumpFocusIdle();
+  }
+
+  function setFocus(on, persist) {
+    focusPref = !!on;
+    if (persist !== false) {
+      try { localStorage.setItem(FOCUS_KEY, focusPref ? '1' : '0'); } catch (e) {}
+    }
+    applyFocus();
   }
 
   function readStoredSize() {
@@ -886,6 +1035,7 @@ body.theme-plain{background:var(--bg)}
     syncChromeVar();
     syncVideoPlayback();
     if (window.__ambApply) window.__ambApply();
+    applyFocus();
   }
   btnPlain.addEventListener('click', function () { setTheme('plain'); });
   btnCozy.addEventListener('click', function () { setTheme(lastScenic); });
@@ -915,6 +1065,11 @@ body.theme-plain{background:var(--bg)}
   setSize(readStoredSize(), false);
   setFrost(readStoredFrost(), false);
   setTheme(readStoredTheme(), false);
+  applyFocus();
+  if (btnFocus) {
+    btnFocus.addEventListener('click', function () { setFocus(!focusPref); });
+    ['pointerdown', 'pointerenter', 'focus'].forEach(function (ev) { btnFocus.addEventListener(ev, bumpFocusIdle); });
+  }
   syncChromeVar();
   syncVideoPlayback();
 
@@ -1085,6 +1240,7 @@ body.theme-plain{background:var(--bg)}
     setSize: setSize,
     setStill: setStill,
     setFrost: setFrost,
+    setFocus: setFocus,
     reset: resetQuiz,
     pick: function (i) { const b = options[i]; if (b) b.click(); },
     pickCorrect: function () { const b = options.find(function (o) { return o.getAttribute('data-ok') === '1'; }); if (b) b.click(); }
