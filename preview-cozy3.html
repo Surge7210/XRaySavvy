@@ -709,7 +709,9 @@ body.theme-plain{background:var(--bg)}
   <span class="focus-label">Hide all tabs</span>
 </button>
 
-<section class="unlocks" id="unlocks">
+<!-- Study themes / Preview of unlocks: markup and tile data are kept, but the box is not shown on this preview.
+     Single switch: set SHOW_STUDY_THEMES to true in the script below (it will un-hide this section). -->
+<section class="unlocks" id="unlocks" hidden>
   <div class="unlock-card">
     <div class="unlock-head">
       <div class="kicker">Study themes</div>
@@ -786,9 +788,17 @@ body.theme-plain{background:var(--bg)}
   const STILL_KEY = 'xrs-cozy3-still';
   const FROST_KEY = 'xrs-cozy3-frost';
   const FOCUS_KEY = 'xrs-cozy3-focus';
+  // Flip to true to show the Study themes / unlocks box again. Do not delete the #unlocks markup.
+  const SHOW_STUDY_THEMES = false;
+  const unlocksEl = document.getElementById('unlocks');
+  if (unlocksEl) {
+    unlocksEl.hidden = !SHOW_STUDY_THEMES;
+    if (!SHOW_STUDY_THEMES) unlocksEl.setAttribute('aria-hidden', 'true');
+  }
   const frostBtns = [...document.querySelectorAll('.frost-sizer [data-frost]')];
   const btnFocus = document.getElementById('btnFocus');
-  const chromeEls = [document.querySelector('header'), document.querySelector('.preview-bar'), document.querySelector('.card-size'), document.querySelector('.modebar'), document.getElementById('unlocks')].filter(Boolean);
+  const chromeEls = [document.querySelector('header'), document.querySelector('.preview-bar'), document.querySelector('.card-size'), document.querySelector('.modebar')].filter(Boolean);
+  if (SHOW_STUDY_THEMES && unlocksEl) chromeEls.push(unlocksEl);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let stillForced = false;
 
