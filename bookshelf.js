@@ -16,9 +16,9 @@
   ];
 
   var $ = function (id) { return document.getElementById(id); };
-  var gate = $('bs-gate'), app = $('bs-app'), shelves = $('bs-shelves'), statusEl = $('bs-status'), editBtn = $('bs-edit');
+  var gate = $('bs-gate'), app = $('bs-app'), shelves = $('bs-shelves'), statusEl = $('bs-status');
   var study = $('bs-study'), host = $('bs-engine-host'), loadingEl = $('bs-loading');
-  var engine = null, engineReady = false, editing = false, active = false, syncTimer = 0, openToken = 0;
+  var engine = null, engineReady = false, active = false, syncTimer = 0, openToken = 0;
   var audio = null, current = null;
 
   function isOwner() { return !!(window.XRS && XRS.user && XRS.user.id === OWNER_ID); }
@@ -74,57 +74,101 @@
   function booksNow() { return buildBooks(readDecks()); }
   function decksOf(b) { return [b.learn, b.cram].filter(Boolean); }
 
-  // ---------- shelf ----------
-  function cols() { var w = window.innerWidth; return w < 480 ? 3 : w < 760 ? 4 : 5; }
+  // ---------- shelf: books lie flat in stacks on wooden boards; tap a spine to open its detail card ----------
+  var PER_BOARD = 7, openKey = null, savedScroll = 0;
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function normTitle(t) { return String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  function kindOf(b) { return b.learn && b.cram ? 'Read + Cram' : b.learn ? 'Read only' : 'Cram only'; }
+  function tagOf(b) { return b.learn && b.cram ? 'READ · CRAM' : b.learn ? 'READ' : 'CRAM'; }
+  function fmtDate(iso) {
+    var t = Date.parse(iso || ''); if (isNaN(t)) return '';
+    var d = new Date(t), o = { month: 'short', day: 'numeric' };
+    if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+    try { return d.toLocaleDateString(undefined, o); } catch (e) { return d.toDateString(); }
+  }
+  function doneSections(b) { return b.learn.learn.sections.filter(function (s) { return s.status === 'done'; }).length; }
+  function lastScore(d) { var a = d && d.attempts; return a && a.length ? a[a.length - 1] : null; }
 
-  function bookEl(b) {
-    var pal = LEATHERS[hash(sourceName(b.learn || b.cram)) % LEATHERS.length];
-    var wrap = el('div', 'bs-book');
+  function detailEl(b, sameCount) {
+    var d = el('div', 'bs-detail'); d.id = 'bs-d-' + b.key; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Details for ' + b.name);
+    d.appendChild(el('h3', 'bs-d-title', b.name));
+    var qn = b.cram ? b.cram.questions.length : 0;
+    d.appendChild(el('div', 'bs-d-sub', [kindOf(b), qn ? qn + ' questions' : '', fmtDate(b.stamp) ? 'updated ' + fmtDate(b.stamp) : ''].filter(Boolean).join(' · ')));
+    if (sameCount > 1) d.appendChild(el('div', 'bs-d-note', sameCount === 2 ? 'Another book has this same name.' : (sameCount - 1) + ' other books have this same name.'));
+    var rows = el('dl', 'bs-d-rows');
+    function row(k, v) { if (!v) return; rows.appendChild(el('dt', null, k)); rows.appendChild(el('dd', null, v)); }
+    row('What it is', b.learn && b.cram ? 'Read (Learn) deck + Cram quiz for the same chapter' : b.learn ? 'Read (Learn) deck only, no Cram quiz yet' : 'Cram quiz only, no Read deck');
+    if (b.learn) { var n = b.learn.learn.sections.length; row('Read', n + ' sections · ' + doneSections(b) + ' done'); }
+    if (b.cram) { var ls = lastScore(b.cram); row('Cram quiz', qn + ' questions' + (ls ? ' · last ' + ls.score + '/' + ls.total : '') + (b.cram.missed && b.cram.missed.length ? ' · ' + b.cram.missed.length + ' missed' : '')); }
+    row('Source file', sourceName(b.learn || b.cram));
+    d.appendChild(rows);
+    var go = el('div', 'bs-d-go');
+    function big(cls, text, fn, off) { var x = el('button', 'bs-d-btn ' + cls, text); x.type = 'button'; if (off) x.disabled = true; else x.onclick = fn; go.appendChild(x); return x; }
+    if (b.learn) big('read', '📖 Read (Learn)', function () { openBook(b, 'read'); });
+    var cb = null;
+    if (b.cram) {
+      cb = big('cram', '⚡ Cram quiz', function () { openBook(b, 'cram'); }, !qn);
+      if (engineReady && qn && cramSessionFor(b.cram)) cb.textContent = '⚡ Resume Cram quiz';
+    }
+    d.appendChild(go);
+    var more = el('button', 'bs-link', 'More study options'); more.type = 'button'; more.onclick = function () { openBook(b, 'modes'); }; d.appendChild(more);
+    var ed = el('div', 'bs-d-edit');
+    var rn = el('button', 'bs-d-small', '✎ Rename'); rn.type = 'button'; rn.onclick = function () { renameDialog(b); };
+    var dl = el('button', 'bs-d-small del', '🗑 Delete'); dl.type = 'button'; dl.onclick = function () { deleteDialog(b); };
+    ed.appendChild(rn); ed.appendChild(dl); d.appendChild(ed);
+    return d;
+  }
+
+  function spineEl(b, sameCount) {
+    var pal = LEATHERS[hash(sourceName(b.learn || b.cram)) % LEATHERS.length], isOpen = openKey === b.key;
+    var wrap = el('div', 'bs-book' + (isOpen ? ' open' : ''));
     wrap.style.setProperty('--b', pal[0]); wrap.style.setProperty('--g', pal[1]);
-    wrap.style.setProperty('--h', (146 + (hash(b.key) % 5) * 5) + 'px');
-    var both = b.learn && b.cram;
-    var btn = el('button', 'bs-book-btn'); btn.type = 'button';
-    btn.setAttribute('aria-label', 'Open book: ' + b.name + (both ? ' (Read or Cram quiz)' : b.learn ? ' (Read)' : ' (Cram quiz)'));
-    var c = el('span', 'bs-cover');
-    c.appendChild(el('span', 'bs-ribbon'));
-    c.appendChild(el('span', 'bs-type', both ? 'Read · Cram' : b.learn ? 'Read' : 'Cram'));
-    c.appendChild(el('span', 'bs-title', b.name));
-    var parts = [];
-    if (b.learn) parts.push(b.learn.learn.sections.length + ' sections');
-    if (b.cram) parts.push(b.cram.questions.length + ' q');
-    c.appendChild(el('span', 'bs-meta', parts.join(' · ')));
-    btn.appendChild(c);
-    btn.onclick = function () { if (!editing) tapBook(b.key); };
+    var w = 91 + hash(b.key) % 9, slack = 100 - w;
+    wrap.style.setProperty('--w', w + '%'); wrap.style.setProperty('--ml', (hash(b.key + 'x') % (slack + 1)) + '%');
+    var btn = el('button', 'bs-spine'); btn.type = 'button';
+    btn.setAttribute('aria-expanded', String(isOpen)); btn.setAttribute('aria-controls', 'bs-d-' + b.key);
+    btn.setAttribute('aria-label', b.name + ', ' + kindOf(b) + (isOpen ? ', open' : ''));
+    btn.appendChild(el('span', 'bs-sp-edge'));
+    btn.appendChild(el('span', 'bs-sp-title', b.name));
+    btn.appendChild(el('span', 'bs-sp-tag', tagOf(b)));
+    btn.onclick = function () { toggleBook(b.key, wrap); };
     wrap.appendChild(btn);
-    var tools = el('div', 'bs-tools');
-    var r = el('button', 'bs-tool', '✎'); r.type = 'button'; r.setAttribute('aria-label', 'Rename ' + b.name);
-    r.onclick = function () { renameDialog(b); };
-    var x = el('button', 'bs-tool del', '🗑'); x.type = 'button'; x.setAttribute('aria-label', 'Delete ' + b.name);
-    x.onclick = function () { deleteDialog(b); };
-    tools.appendChild(r); tools.appendChild(x); wrap.appendChild(tools);
+    if (isOpen) wrap.appendChild(detailEl(b, sameCount));
     return wrap;
+  }
+  function toggleBook(k, wrap) {
+    openKey = openKey === k ? null : k;
+    renderShelf();
+    if (openKey) {
+      var e = shelves.querySelector('.bs-book.open'), r = e && e.getBoundingClientRect();
+      if (r && (r.top < 70 || r.bottom > window.innerHeight)) {
+        var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: window.scrollY + r.top - 80, behavior: reduce ? 'auto' : 'smooth' });
+      }
+    }
   }
 
   function renderShelf() {
     if (!isOwner()) return;
-    var decks = booksNow(), n = cols(), rows = Math.max(2, Math.ceil(decks.length / n));
+    var books = booksNow(), counts = {};
+    books.forEach(function (b) { var k = normTitle(b.name); counts[k] = (counts[k] || 0) + 1; });
+    if (openKey && !books.some(function (b) { return b.key === openKey; })) openKey = null;
     shelves.textContent = '';
-    if (!decks.length) {
+    if (!books.length) {
       var note = el('div', 'bs-empty-note');
       note.appendChild(document.createTextNode('Your shelf is empty. Upload notes in '));
       var a = el('a', null, 'Upload & Quiz'); a.href = './upload.html';
       note.appendChild(a); note.appendChild(document.createTextNode(' and each saved deck becomes a book here.'));
       shelves.appendChild(note);
     }
-    var unit = el('div', 'bs-unit');
-    for (var r = 0; r < rows; r++) {
-      var row = el('div', 'bs-row'); row.style.setProperty('--cols', n);
-      decks.slice(r * n, r * n + n).forEach(function (d) { row.appendChild(bookEl(d)); });
-      unit.appendChild(row); unit.appendChild(el('div', 'bs-plank'));
+    var unit = el('div', 'bs-unit'), boards = Math.max(2, Math.ceil(books.length / PER_BOARD));
+    for (var r = 0; r < boards; r++) {
+      var stack = el('div', 'bs-stack');
+      books.slice(r * PER_BOARD, r * PER_BOARD + PER_BOARD).forEach(function (b) { stack.appendChild(spineEl(b, counts[normTitle(b.name)])); });
+      unit.appendChild(stack); unit.appendChild(el('div', 'bs-plank'));
     }
     shelves.appendChild(unit);
-    editBtn.hidden = !decks.length;
+    $('bs-count').textContent = books.length ? books.length + (books.length === 1 ? ' book' : ' books') : '';
   }
 
   // ---------- the engine (hidden upload.html) ----------
@@ -258,39 +302,8 @@
     });
   }
 
-  // ---------- tapping a book ----------
-  // Single-mode book: goes straight in. Combined book: a small chooser first (Read or Cram quiz).
-  function byKey(k) { return booksNow().filter(function (x) { return x.key === k; })[0]; }
-  function tapBook(k) {
-    var b = byKey(k); if (!b || !engineReady) return;
-    if (b.learn && !b.cram) return openBook(b, 'read');
-    if (b.cram && !b.learn) return openBook(b, 'cram');
-    chooser(b);
-  }
+  // ---------- study helpers ----------
   function cramSessionFor(d) { try { return !!evalIn('(function(i){var x=DeckStore._readAll().filter(function(d){return d.id===i})[0];return !!(x&&CramSave.load(x));})')(d.id); } catch (e) { return false; } }
-  function chooser(b) {
-    dialog(function (box, close) {
-      box.setAttribute('aria-label', 'Choose how to study');
-      box.appendChild(el('h2', null, b.name));
-      box.appendChild(el('p', null, 'How do you want to study this book?'));
-      var done = b.learn.learn.sections.filter(function (s) { return s.status === 'done'; }).length, n = b.learn.learn.sections.length;
-      var resume = cramSessionFor(b.cram), nq = b.cram.questions.length;
-      var last = b.cram.attempts && b.cram.attempts.length ? b.cram.attempts[b.cram.attempts.length - 1] : null;
-      function choice(cls, title, sub, fn, off) {
-        var x = el('button', 'bs-choice ' + cls); x.type = 'button';
-        x.appendChild(el('span', 'bs-choice-t', title)); x.appendChild(el('span', 'bs-choice-s', sub));
-        if (off) x.disabled = true; else x.onclick = function () { close(); fn(); };
-        box.appendChild(x);
-      }
-      choice('read', '📖 Read (Learn)', done >= n ? 'All ' + n + ' sections done. Review any section.' : done + ' of ' + n + ' sections done. Pick up where you left off.', function () { openBook(b, 'read'); });
-      choice('cram', '⚡ Cram quiz', (resume ? 'Resume your quiz. ' : '') + nq + ' questions' + (last ? ' · last ' + last.score + '/' + last.total : ''), function () { openBook(b, 'cram'); }, !nq);
-      var more = el('button', 'bs-link', 'More study options'); more.type = 'button';
-      more.onclick = function () { close(); openBook(b, 'modes'); };
-      box.appendChild(more);
-      var acts = el('div', 'bs-acts'), cancel = el('button', null, 'Cancel'); cancel.type = 'button'; cancel.onclick = close; acts.appendChild(cancel); box.appendChild(acts);
-    });
-  }
-
   // ---------- moonlit cabin study view ----------
   function buildScene() {
     var sc = $('bs-scene');
@@ -309,7 +322,7 @@
   function openBook(b, mode) {
     if (!isOwner() || !engine) return;
     var tok = ++openToken, deck = mode === 'cram' ? b.cram : (mode === 'read' ? b.learn : (b.learn || b.cram));
-    active = true;
+    active = true; savedScroll = window.scrollY;
     document.body.style.overflow = 'hidden';
     app.hidden = true; study.hidden = false;
     $('bs-study-title').textContent = b.name;
@@ -333,7 +346,7 @@
     host.className = 'bs-engine-host idle';
     study.hidden = true; app.hidden = false; document.body.style.overflow = '';
     ambStop(); destroyScene();
-    renderShelf(); window.scrollTo(0, 0);
+    renderShelf(); window.scrollTo(0, savedScroll);
   }
 
   // ---------- ambiance (opt-in, muted every load, starts only from a tap) ----------
@@ -362,19 +375,13 @@
     renderShelf(); startEngine();
   }
   function lock() {
-    openToken++; active = false; editing = false; document.body.classList.remove('bs-editing');
+    openToken++; active = false; openKey = null;
     ambStop(); destroyScene(); stopEngine();
     shelves.textContent = ''; statusEl.textContent = ''; $('bs-study-title').textContent = '';
     app.hidden = true; study.hidden = true; document.body.style.overflow = ''; gate.hidden = false;
   }
   function evaluate() { if (isOwner()) { if (!engine) unlock(); } else lock(); }
 
-  editBtn.onclick = function () {
-    editing = !editing;
-    document.body.classList.toggle('bs-editing', editing);
-    editBtn.setAttribute('aria-pressed', String(editing));
-    editBtn.textContent = editing ? '✓ Done' : '✎ Edit books';
-  };
   $('bs-back').onclick = closeBook;
   var rt = 0; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (!active) renderShelf(); }, 150); });
 

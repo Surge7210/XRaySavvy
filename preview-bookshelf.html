@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261203d -->
+<!-- build:20261203e -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Private preview of the My Room bookshelf. Not part of the live site.">
 <title>My Room bookshelf (preview)</title>
-<link rel="stylesheet" href="./bookshelf.css?v=20261203d">
+<link rel="stylesheet" href="./bookshelf.css?v=20261203e">
 <script src="./auth.js?v=9"></script>
 </head>
 <body>
@@ -28,12 +28,12 @@
         <div class="bs-kicker">My Room · private preview</div>
         <h1>My Bookshelf</h1>
       </div>
-      <button type="button" id="bs-edit" class="bs-pill" aria-pressed="false">✎ Edit books</button>
+      <div id="bs-count" class="bs-count"></div>
     </div>
     <div id="bs-status" class="bs-status" role="status" aria-live="polite"></div>
   </header>
   <main id="bs-shelves" class="bs-shelves" aria-label="Your study books"></main>
-  <p class="bs-foot">A book with both a Read (Learn) deck and a Cram quiz for the same chapter is shown once. Rename changes only the title. Delete works like My Decks and can't be undone.</p>
+  <p class="bs-foot">Tap a book to open it. A book with both a Read (Learn) deck and a Cram quiz for the same chapter is shown once. Rename changes only the title. Delete works like My Decks and can't be undone.</p>
 </div>
 
 <!-- Cabin study view: the existing Upload &amp; Quiz screens run in the frame, on top of the cabin scene. -->
@@ -50,6 +50,6 @@
 <!-- The study engine: the real upload.html (same account, same decks). Hidden until a book is opened. -->
 <div id="bs-engine-host" class="bs-engine-host"></div>
 
-<script src="./bookshelf.js?v=20261203d"></script>
+<script src="./bookshelf.js?v=20261203e"></script>
 </body>
 </html>
