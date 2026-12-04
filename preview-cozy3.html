@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Private preview of a cozy quiz background (live night-cabin video + ambiance) for XRaySavvy. Not part of the live quiz.">
 <title>Cozy background preview 3 (live video) – XRaySavvy</title>
-<link rel="preload" as="image" href="./assets/bg-cabin-live-moon-poster.jpg">
+<link rel="preload" as="image" href="./assets/bg-cabin-live-moon2-poster.jpg">
 <script>
 (function () {
   try {
@@ -602,9 +602,9 @@ body.theme-plain{background:var(--bg)}
 </script>
 
 <div class="scene scene-cabin" id="sceneCabin" aria-hidden="true">
-  <img class="scene-poster" id="cabinImg" src="./assets/bg-cabin-live-moon-poster.jpg" alt="" width="768" height="1152" decoding="async">
+  <img class="scene-poster" id="cabinImg" src="./assets/bg-cabin-live-moon2-poster.jpg" alt="" width="768" height="1152" decoding="async">
   <video class="scene-video" id="cabinVideo" muted loop playsinline autoplay preload="none" disablepictureinpicture disableremoteplayback
-         poster="./assets/bg-cabin-live-moon-poster.jpg" aria-hidden="true" tabindex="-1"></video>
+         poster="./assets/bg-cabin-live-moon2-poster.jpg" aria-hidden="true" tabindex="-1"></video>
   <div class="scene-cabin-overlay"></div>
 </div>
 <div class="scene scene-rainy" id="sceneRainy" aria-hidden="true">
@@ -719,7 +719,7 @@ body.theme-plain{background:var(--bg)}
     </div>
     <div class="tiles">
       <figure class="tile tile-unlocked" data-scene="cabin" role="button" tabindex="0" aria-label="Cozy cabin — moonlit night, unlocked">
-        <img class="tile-art cabin-art" src="./assets/bg-cabin-live-moon-poster.jpg" alt="">
+        <img class="tile-art cabin-art" src="./assets/bg-cabin-live-moon2-poster.jpg" alt="">
         <span class="status-pill using-pill">Using</span>
         <figcaption><span class="name">Cozy cabin — night</span></figcaption>
       </figure>
@@ -977,14 +977,14 @@ body.theme-plain{background:var(--bg)}
   }
 
   // The video gets its sources only the first time motion is actually wanted (never in Still / reduced motion / saveData).
-  const CABIN_VIDEO_V = '20261203v';
+  const CABIN_VIDEO_V = '20261203w';
   let cabinSrcSet = false, playFails = 0;
   function ensureCabinSource() {
     if (cabinSrcSet || !cabinVideo) return;
     cabinSrcSet = true;
     cabinVideo.muted = true; cabinVideo.defaultMuted = true; cabinVideo.setAttribute('muted', '');
     cabinVideo.playsInline = true; cabinVideo.setAttribute('playsinline', ''); cabinVideo.setAttribute('webkit-playsinline', '');
-    [['./assets/bg-cabin-live-moon.mp4', 'video/mp4; codecs="avc1.4d4028"'], ['./assets/bg-cabin-live-moon.webm', 'video/webm; codecs="vp9"']].forEach(function (p) {
+    [['./assets/bg-cabin-live-moon2.mp4', 'video/mp4; codecs="avc1.4d4028"'], ['./assets/bg-cabin-live-moon2.webm', 'video/webm; codecs="vp9"']].forEach(function (p) {
       const s = document.createElement('source'); s.src = p[0] + '?v=' + CABIN_VIDEO_V; s.type = p[1]; cabinVideo.appendChild(s);
     });
     cabinVideo.preload = 'auto';
