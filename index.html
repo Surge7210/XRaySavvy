@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261203f -->
+<!-- build:20261204a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
 <script src="./auth.js?v=9"></script>
@@ -252,6 +252,8 @@
   #cozy-scene .cz-cabin picture { display:contents; }
   #cozy-scene .cz-poster { opacity:1; }
   #cozy-scene.still video { opacity:0; visibility:hidden; }
+  #cozy-scene .cz-vid { opacity:0; transition:opacity .35s ease; }
+  #cozy-scene:not(.still) .cz-vid.on { opacity:1; }
   #cozy-scene .cz-cabin-ov { position:absolute; inset:0; background:linear-gradient(180deg, rgba(6,8,12,.50) 0%, rgba(6,8,12,.16) 14%, transparent 28%), radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 46%, rgba(0,0,0,.34) 100%); }
   #cozy-scene .cz-photo { position:absolute; inset:0; background-color:#0b0d10; background-repeat:no-repeat; background-position:center; background-size:cover; }
   #cozy-scene .cz-photo::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(6,8,12,.42) 0%, rgba(6,8,12,.12) 16%, rgba(6,8,12,0) 28%), radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 42%, rgba(0,0,0,.32) 100%); }
@@ -282,17 +284,40 @@
   body.cozy-on .cz-view #mc-options button, body.cozy-on .cz-view .fmc-opt { font-size:var(--cz-opt) !important; padding:0.6rem 0.8rem !important; min-height:44px; text-shadow:0 1px 2px rgba(0,0,0,.6); }
   body.cozy-on .cz-view .quiz-actions button { min-height:44px; }
   body.cozy-on .cz-view #progress { color:#c3ccd5 !important; text-shadow:0 1px 2px rgba(0,0,0,.7); }
-  #cozy-dock { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(70px + env(safe-area-inset-bottom)); z-index:60; display:flex; gap:8px; align-items:center; }
-  #cozy-dock[hidden] { display:none; }
+  /* Old one-row dock styles (kept, unused while COZY_DOCK_V2 is true): */
+  #cozy-dock:not(.v2) { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(70px + env(safe-area-inset-bottom)); z-index:60; display:flex; gap:8px; align-items:center; }
+  #cozy-dock[hidden] { display:none !important; }
   #cozy-pill, #cozy-amb { min-height:40px; padding:0 0.85rem; border-radius:999px; border:1px solid rgba(230,236,245,.35); background:rgba(10,14,22,.62); color:#e7e9ea; font:inherit; font-size:0.82rem; font-weight:600; cursor:pointer; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
   #cozy-amb[hidden] { display:none; }
   #cozy-pill[aria-pressed="false"], #cozy-amb[aria-pressed="false"] { color:var(--muted); }
   #cozy-amb[aria-pressed="true"] { border-color:var(--accent); color:#fff; }
+  /* Dock v2 (from preview-cozy3): row 1 = Ambiance On/Off + volume, row 2 = Cozy settings + Hide all tabs. */
+  #cozy-dock.v2 { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(72px + env(safe-area-inset-bottom)); z-index:60; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+  #cozy-dock.v2 .cz-drow { display:flex; align-items:center; gap:8px; }
+  #cozy-dock.v2 .cz-drow[hidden] { display:none; }
+  #cozy-dock.v2 .cz-drow-amb { padding:0 0.55rem 0 0; border-radius:999px; background:rgba(10,14,22,.62); border:1px solid rgba(230,236,245,.18); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+  #cozy-dock.v2 #cozy-amb { display:inline-flex; align-items:center; gap:0.36rem; min-height:44px; min-width:44px; padding:0 0.8rem 0 0.62rem; border:1.5px solid rgba(180,198,220,.42); background:transparent; color:#c9d4de; font-size:0.78rem; font-weight:700; white-space:nowrap; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  #cozy-dock.v2 #cozy-amb[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #cozy-dock.v2 #cozy-amb svg { display:block; flex:0 0 auto; }
+  #cozy-dock.v2 #cozy-amb .cz-hint { font-size:0.62rem; font-weight:600; opacity:.9; }
+  #cozy-dock.v2 #cozy-amb .cz-hint[hidden] { display:none; }
+  #cozy-dock.v2 #cozy-vol-d { width:96px; height:44px; margin:0; accent-color:var(--accent); background:transparent; }
+  #cozy-dock.v2 .cz-drow-amb.is-off #cozy-vol-d { opacity:0.42; }
+  #cozy-dock.v2 #cozy-pill, #cozy-dock.v2 #cozy-focus { min-height:44px; }
+  #cozy-focus { display:inline-flex; align-items:center; gap:0.4rem; min-height:44px; padding:0 0.75rem 0 0.6rem; border-radius:999px; border:1px solid rgba(230,236,245,.35); background:rgba(10,14,22,.72); color:#e7e9ea; font:inherit; font-size:0.8rem; font-weight:700; white-space:nowrap; cursor:pointer; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); box-shadow:0 6px 18px rgba(0,0,0,.32); -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  #cozy-focus svg { display:block; flex:0 0 auto; }
+  #cozy-focus:focus-visible, #cozy-amb:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  /* Focus mode ("Hide all tabs"): owner only, only while the cozy scene is showing. Background + quiz card stay. */
+  body.cozy-on.cz-focus header, body.cozy-on.cz-focus #ref-controls, body.cozy-on.cz-focus #quiz-mode-bar, body.cozy-on.cz-focus .bottom-tabs { display:none !important; }
+  body.cozy-on.cz-focus #cozy-dock.v2 { bottom:calc(12px + env(safe-area-inset-bottom)); }
+  body.cozy-on.cz-focus #cozy-dock.v2 .cz-drow-amb, body.cozy-on.cz-focus #cozy-dock.v2 #cozy-pill, body.cozy-on.cz-focus #cozy-panel { display:none !important; }
+  body.cozy-on.cz-focus #cozy-focus { opacity:.82; }
+  body.cozy-on.cz-focus #cozy-focus:hover, body.cozy-on.cz-focus #cozy-focus:active, body.cozy-on.cz-focus #cozy-focus:focus-visible { opacity:1; }
   #cozy-panel .cz-vol { display:flex; align-items:center; gap:0.6rem; }
   #cozy-panel .cz-vol input[type=range] { flex:1; min-width:0; height:40px; accent-color:var(--accent); }
   #cozy-panel .cz-note { color:#aab6c2; font-size:0.72rem; line-height:1.35; margin-top:0.35rem; }
-  #cozy-panel { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(118px + env(safe-area-inset-bottom)); z-index:61; width:min(300px, calc(100vw - 20px)); padding:0.75rem; border-radius:14px; border:1px solid rgba(230,236,245,.3); background:rgba(14,19,27,.94); color:#e7e9ea; box-shadow:0 14px 34px rgba(0,0,0,.5); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); font-size:0.82rem; }
-  #cozy-panel { max-height:calc(100vh - 190px); overflow-y:auto; overscroll-behavior:contain; }
+  #cozy-panel { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(172px + env(safe-area-inset-bottom)); z-index:61; width:min(300px, calc(100vw - 20px)); padding:0.75rem; border-radius:14px; border:1px solid rgba(230,236,245,.3); background:rgba(14,19,27,.94); color:#e7e9ea; box-shadow:0 14px 34px rgba(0,0,0,.5); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); font-size:0.82rem; }
+  #cozy-panel { max-height:calc(100vh - 244px); overflow-y:auto; overscroll-behavior:contain; }
   #cozy-panel[hidden] { display:none; }
   #cozy-panel .cz-row { margin:0 0 0.6rem; }
   #cozy-panel .cz-row:last-child { margin-bottom:0; }
@@ -3873,7 +3898,7 @@ document.addEventListener('click', function(e) {
   // ---- AMBIANCE SOUND CONFIG: to change the sound, replace the files in /assets (same names) and bump `v`, or edit paths here. ----
   // Each scene has one loopable file per format (ogg preferred, mp3 fallback). Nothing is downloaded until the owner taps "Add ambiance".
   var AMBIANCE = {
-    v: '20261203f',
+    v: '20261204a',
     volume: 0.35,          // default slider position (0..1); remembered after the owner changes it
     fadeSeconds: 1.5,      // crossfade when the scene changes
     tracks: {
@@ -3881,7 +3906,12 @@ document.addEventListener('click', function(e) {
       rainy: { ogg: './assets/ambiance-rainy-loop.ogg', mp3: './assets/ambiance-rainy-loop.mp3' }
     }
   };
-  var K = { on: 'xrs-cozy-live-on', scene: 'xrs-cozy-live-scene', size: 'xrs-cozy-live-size', frost: 'xrs-cozy-live-frost', still: 'xrs-cozy-live-still', amb: 'xrs-cozy-live-amb', vol: 'xrs-cozy-live-vol' };
+  var K = { on: 'xrs-cozy-live-on', scene: 'xrs-cozy-live-scene', size: 'xrs-cozy-live-size', frost: 'xrs-cozy-live-frost', still: 'xrs-cozy-live-still', amb: 'xrs-cozy-live-amb', vol: 'xrs-cozy-live-vol', focus: 'xrs-cozy-live-focus' };
+  // Switches (keep-code rule: old behaviour stays in the file, turned off here).
+  var CABIN_VIDEO = true;        // true: Cabin = Grok Imagine live video (moon2) with poster; false: old still image bg-cabin-night
+  var CABIN_VIDEO_V = '20261204a';
+  var SHOW_SEE_THROUGH = false;  // false: See-through row hidden and the card is always Clear (stored frost is ignored)
+  var COZY_DOCK_V2 = true;       // true: Ambiance On/Off + volume and "Hide all tabs" in the dock; false: old one-row dock
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function isOwner() { return !!(window.XRS && XRS.user && XRS.user.id === COZY_OWNER_ID); }
@@ -3890,6 +3920,7 @@ document.addEventListener('click', function(e) {
   var focusQuiz = document.getElementById('focus-quiz'), focusControls = document.getElementById('focus-controls');
   var mcBox = mcView.querySelector('.quiz-box');
   var scene = null, video = null, pill = null, ambBtn = null, dock = null, panel = null, mo = null, stillForced = false;
+  var focusBtn = null, ambRow = null, volD = null, playFails = 0;
   function volume() {
     var v = parseFloat(get(K.vol));
     return isFinite(v) ? Math.min(1, Math.max(0, v)) : AMBIANCE.volume;
@@ -3900,10 +3931,11 @@ document.addEventListener('click', function(e) {
       on: get(K.on) !== '0',
       scene: sc === 'rainy' ? 'rainy' : 'cabin',
       size: sz === '80' || sz === '50' ? sz : '65',
-      frost: fr === 'light' || fr === 'medium' ? fr : 'clear',
+      frost: SHOW_SEE_THROUGH && (fr === 'light' || fr === 'medium') ? fr : 'clear',
       still: st === '1' ? true : st === '0' ? false : !!(navigator.connection && navigator.connection.saveData),
       amb: get(K.amb) === '1',
-      vol: volume()
+      vol: volume(),
+      focus: get(K.focus) === '1'
     };
   }
   function activeView() {
@@ -3915,15 +3947,37 @@ document.addEventListener('click', function(e) {
     if (scene) return;
     scene = document.createElement('div');
     scene.id = 'cozy-scene'; scene.setAttribute('aria-hidden', 'true');
-    scene.innerHTML = '<div class="cz-cabin"><picture><source type="image/webp"><img class="cz-poster" alt="" width="1152" height="1728" decoding="async"></picture><div class="cz-cabin-ov"></div></div><div class="cz-rainy"><div class="cz-photo"></div><div class="cz-rain"></div></div>';
+    scene.innerHTML = '<div class="cz-cabin"><picture><source type="image/webp"><img class="cz-poster" alt="" width="' + (CABIN_VIDEO ? 768 : 1152) + '" height="' + (CABIN_VIDEO ? 1152 : 1728) + '" decoding="async"></picture>' +
+      (CABIN_VIDEO ? '<video class="cz-vid" muted loop playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>' : '') +
+      '<div class="cz-cabin-ov"></div></div><div class="cz-rainy"><div class="cz-photo"></div><div class="cz-rain"></div></div>';
+    if (CABIN_VIDEO) {
+      video = scene.querySelector('.cz-vid');
+      video.muted = true; video.defaultMuted = true; video.playsInline = true;
+      video.addEventListener('playing', function () { video && video.classList.add('on'); playFails = 0; });
+      video.addEventListener('error', function () { video && video.classList.remove('on'); }, true);
+    }
     var rain = scene.querySelector('.cz-rain'), h = '';
     for (var i = 0; i < 22; i++) h += '<span style="left:' + (3 + i * 4.4).toFixed(1) + '%;animation-duration:' + (1.1 + (i * 37 % 50) / 100).toFixed(2) + 's;animation-delay:-' + ((i * 53 % 140) / 100).toFixed(2) + 's;height:' + (14 + i * 7 % 10) + 'px"></span>';
     rain.innerHTML = h;
     document.body.insertBefore(scene, document.body.firstChild);
   }
   function ensureSceneAssets(p, still) {
-    if (p.scene === 'cabin') {
-      // Night cabin is a still image now (no video). Sources are set only after the owner check, and only while Cabin is selected.
+    if (p.scene === 'cabin' && CABIN_VIDEO) {
+      // Live cabin video (moon2). Poster first; the video only gets sources once motion is wanted
+      // (never in Still / reduced motion / saveData), and only after the owner check.
+      var poster2 = scene.querySelector('.cz-poster');
+      if (!poster2.getAttribute('src')) {
+        scene.querySelector('.cz-cabin source').srcset = './assets/bg-cabin-live-moon2-poster.webp?v=' + CABIN_VIDEO_V;
+        poster2.src = './assets/bg-cabin-live-moon2-poster.jpg?v=' + CABIN_VIDEO_V;
+      }
+      if (!still && video && !video.querySelector('source')) {
+        [['./assets/bg-cabin-live-moon2.mp4', 'video/mp4; codecs="avc1.4d4028"'], ['./assets/bg-cabin-live-moon2.webm', 'video/webm; codecs="vp9"']].forEach(function (a) {
+          var s = document.createElement('source'); s.src = a[0] + '?v=' + CABIN_VIDEO_V; s.type = a[1]; video.appendChild(s);
+        });
+        video.preload = 'auto'; video.load();
+      }
+    } else if (p.scene === 'cabin') {
+      // Old still-image cabin (used when CABIN_VIDEO is false).
       var poster = scene.querySelector('.cz-poster');
       if (!poster.getAttribute('src')) {
         scene.querySelector('.cz-cabin source').srcset = './assets/bg-cabin-night.webp';
@@ -3942,12 +3996,15 @@ document.addEventListener('click', function(e) {
   function setHeight(view) {
     var top = view.getBoundingClientRect().top + window.scrollY;
     var tabs = document.querySelector('.bottom-tabs');
-    var tb = tabs ? tabs.offsetHeight : 64;
-    var h = Math.max(260, window.innerHeight - top - tb - 60);
+    var focus = document.body.classList.contains('cz-focus');
+    var tb = focus ? 0 : (tabs ? tabs.offsetHeight : 64);
+    var reserve = 60;
+    if (COZY_DOCK_V2 && dock && !dock.hidden) reserve = dock.offsetHeight + (focus ? 20 : 14);
+    var h = Math.max(260, window.innerHeight - top - tb - reserve);
     document.body.style.setProperty('--cz-h', h + 'px');
   }
   function clearMarks() {
-    document.body.classList.remove('cz-s80', 'cz-s65', 'cz-s50', 'cz-f-light', 'cz-f-medium', 'cz-f-clear');
+    document.body.classList.remove('cz-s80', 'cz-s65', 'cz-s50', 'cz-f-light', 'cz-f-medium', 'cz-f-clear', 'cz-focus');
     document.body.style.removeProperty('--cz-h');
     [quizView, mcView].forEach(function (v) { v.classList.remove('cz-view'); });
     [focusQuiz, mcBox].forEach(function (c) { c.classList.remove('cz-card'); });
@@ -3986,7 +4043,12 @@ document.addEventListener('click', function(e) {
     if (amb.cur) { try { amb.cur.src.stop(); } catch (e) {} amb.cur = null; }
     if (amb.ctx) { try { amb.ctx.close(); } catch (e) {} amb.ctx = null; amb.master = null; }
   }
-  function ambFail() { amb.session = false; ambMark(null); apply(); }
+  function ambFail() {
+    if (!COZY_DOCK_V2) { amb.session = false; ambMark(null); apply(); return; }
+    // Keep the owner's "On" choice; iOS may need one more tap to resume (next tap anywhere resumes).
+    if (amb.session) amb.needsGesture = true;
+    ambMark(null); paintAmb();
+  }
   function ambElPlay(sc) {
     if (!amb.el || amb.elScene !== sc) {
       if (amb.el) { try { amb.el.pause(); } catch (e) {} }
@@ -4037,7 +4099,7 @@ document.addEventListener('click', function(e) {
     if (amb.fallbackOnly || !amb.ctx) ambElPlay(sc); else ambCommit();
   }
   function ambStart() {   // must run synchronously inside a tap
-    put(K.amb, '1'); amb.session = true;
+    put(K.amb, '1'); amb.session = true; amb.needsGesture = false;
     var AC = window.AudioContext || window.webkitAudioContext;
     if (AC && !amb.fallbackOnly) {
       try {
@@ -4049,31 +4111,49 @@ document.addEventListener('click', function(e) {
     } else amb.fallbackOnly = true;
     apply();
   }
-  function ambStop() { put(K.amb, '0'); amb.session = false; ambPause(); apply(); }
+  function ambStop() { put(K.amb, '0'); amb.session = false; amb.needsGesture = false; ambPause(); apply(); }
   function ambSetVolume(v) {
     put(K.vol, String(v));
-    if (amb.ctx && amb.master && amb.desired) amb.master.gain.setTargetAtTime(ambGain(), amb.ctx.currentTime, 0.05);
+    if (amb.ctx && amb.master && amb.desired) { var n = amb.ctx.currentTime; try { amb.master.gain.cancelScheduledValues(n); amb.master.gain.setValueAtTime(ambGain(), n); } catch (e) {} }
     if (amb.el) amb.el.volume = Math.min(1, v);
   }
   function ambDestroy() {
-    amb.session = false; amb.desired = null; clearTimeout(amb.susT);
+    amb.session = false; amb.needsGesture = false; amb.desired = null; clearTimeout(amb.susT);
     if (amb.el) { try { amb.el.pause(); amb.el.removeAttribute('src'); amb.el.load(); } catch (e) {} amb.el = null; amb.elScene = null; }
     if (amb.ctx) { try { amb.ctx.close(); } catch (e) {} amb.ctx = null; amb.master = null; amb.cur = null; amb.bufs = {}; amb.loading = {}; }
   }
   function ambLabel(p) { return amb.session ? '♪ Ambiance on' : p.amb ? '♪ Resume ambiance' : '♪ Add ambiance'; }
   var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function paintAmb() {
+    if (!COZY_DOCK_V2 || !ambBtn) return;
+    var on = !!amb.session, pend = on && !!amb.needsGesture, lbl = on ? 'Ambiance: On' : 'Ambiance: Off';
+    var l = ambBtn.querySelector('.cz-albl'); if (l) l.textContent = lbl;
+    var h = ambBtn.querySelector('.cz-hint'); if (h) h.hidden = !pend;
+    ambBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    ambBtn.setAttribute('aria-label', pend ? 'Ambiance: On, tap to resume' : lbl);
+    ambBtn.title = on ? 'Ambiance is on. Tap to turn off.' : 'Turn the ambiance sound on. It starts Off each visit.';
+    if (ambRow) ambRow.classList.toggle('is-off', !on);
+  }
+  function paintFocus(on) {
+    if (!focusBtn) return;
+    var t = on ? 'Show tabs' : 'Hide all tabs';
+    var l = focusBtn.querySelector('.cz-flbl'); if (l) l.textContent = t;
+    focusBtn.setAttribute('aria-label', t); focusBtn.title = t;
+    focusBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
 
   function apply() {
     var owner = isOwner(), view = owner ? activeView() : null, p = pref();
-    if (!owner) { if (!mo && !scene && !pill) return; document.body.classList.remove('cozy-on'); clearMarks(); if (mo) mo.takeRecords(); destroyScene(); ambDestroy(); if (dock) { dock.remove(); dock = null; pill = null; ambBtn = null; } if (panel) { panel.remove(); panel = null; } return; }
+    if (!owner) { if (!mo && !scene && !pill) return; document.body.classList.remove('cozy-on'); clearMarks(); if (mo) mo.takeRecords(); destroyScene(); ambDestroy(); if (dock) { dock.remove(); dock = null; pill = null; ambBtn = null; focusBtn = null; ambRow = null; volD = null; } document.body.classList.remove('cz-focus'); if (panel) { panel.remove(); panel = null; } return; }
     if (!mo) wire();
     ensureControls(p);
     dock.hidden = !view;
     ambBtn.hidden = !p.on;
+    if (COZY_DOCK_V2) { ambBtn.hidden = false; if (ambRow) ambRow.hidden = !p.on; if (focusBtn) focusBtn.hidden = !p.on; }
     if (!view) panel.hidden = true;
     var b = document.body;
     if (!view || !p.on) {
-      b.classList.remove('cozy-on'); clearMarks();
+      b.classList.remove('cozy-on'); clearMarks(); paintFocus(false);
       if (!p.on) destroyScene(); else if (video) video.pause();
       mo.takeRecords();
       ambSync(false);
@@ -4084,6 +4164,8 @@ document.addEventListener('click', function(e) {
     scene.className = 'sc-' + p.scene + (still ? ' still' : '');
     clearMarks();
     b.classList.add('cozy-on', 'cz-s' + p.size, 'cz-f-' + p.frost);
+    if (COZY_DOCK_V2 && p.focus) { b.classList.add('cz-focus'); panel.hidden = true; }
+    paintFocus(COZY_DOCK_V2 && p.focus);
     view.classList.add('cz-view');
     (view === mcView ? mcBox : focusQuiz).classList.add('cz-card');
     setHeight(view);
@@ -4091,7 +4173,11 @@ document.addEventListener('click', function(e) {
     ambSync(true, p.scene);
     if (video) {
       if (p.scene !== 'cabin' || still || document.hidden) video.pause();
-      else { var pr = video.play(); if (pr && pr.catch) pr.catch(function () { stillForced = true; apply(); }); }
+      else if (video.paused) {
+        var pr = video.play();
+        // Autoplay refused (e.g. iOS Low Power Mode): keep the poster, retry on the next tap; after 3 refusals stay Still until a tap.
+        if (pr && pr.catch) pr.catch(function () { playFails++; if (playFails >= 3 && !stillForced) { stillForced = true; apply(); } });
+      }
     }
   }
   function seg(label, key, opts, cur, dep) {
@@ -4108,7 +4194,38 @@ document.addEventListener('click', function(e) {
       ambBtn.onclick = function (e) { e.stopPropagation(); if (amb.session) ambStop(); else ambStart(); };
       dock = document.createElement('div');
       dock.id = 'cozy-dock'; dock.hidden = true;
-      dock.appendChild(ambBtn); dock.appendChild(pill);
+      if (COZY_DOCK_V2) {
+        dock.className = 'v2';
+        ambBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3.5 6.15v3.7A1.35 1.35 0 0 0 4.85 11.2h1.8l2.78 2.28A.6.6 0 0 0 10.4 13V3a.6.6 0 0 0-.97-.48L6.65 4.8h-1.8A1.35 1.35 0 0 0 3.5 6.15z"/><path fill="currentColor" d="M11.15 5.2a.55.55 0 0 0-.78.78 2 2 0 0 1 0 2.84.55.55 0 1 0 .78.78 3.1 3.1 0 0 0 0-4.4z"/><path fill="currentColor" d="M12.55 3.7a.55.55 0 1 0-.78.78 4.15 4.15 0 0 1 0 6.04.55.55 0 1 0 .78.78 5.25 5.25 0 0 0 0-7.6z"/></svg><span class="cz-albl">Ambiance: Off</span><span class="cz-hint" hidden>tap to resume</span>';
+        ambBtn.onclick = function (e) { e.stopPropagation(); if (amb.ignoreClick) { amb.ignoreClick = false; return; } if (amb.session) ambStop(); else ambStart(); };
+        volD = document.createElement('input');
+        volD.type = 'range'; volD.id = 'cozy-vol-d'; volD.min = '0'; volD.max = '1'; volD.step = '0.05'; volD.value = String(volume());
+        volD.setAttribute('aria-label', 'Ambiance volume');
+        volD.addEventListener('input', function () { ambSetVolume(parseFloat(volD.value)); });
+        volD.addEventListener('click', function (e) { e.stopPropagation(); });
+        ambRow = document.createElement('div'); ambRow.className = 'cz-drow cz-drow-amb is-off';
+        ambRow.appendChild(ambBtn); ambRow.appendChild(volD);
+        focusBtn = document.createElement('button');
+        focusBtn.id = 'cozy-focus'; focusBtn.type = 'button';
+        focusBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M1 2h8.55a1.75 1.75 0 0 1 3.4 0H15v1h-2.05a1.75 1.75 0 0 1-3.4 0H1zm0 5.5h5.55a1.75 1.75 0 0 1 3.4 0H15v1H9.95a1.75 1.75 0 0 1-3.4 0H1zm0 5.5h7.05a1.75 1.75 0 0 1 3.4 0H15v1h-3.55a1.75 1.75 0 0 1-3.4 0H1z"/></svg><span class="cz-flbl">Hide all tabs</span>';
+        focusBtn.onclick = function (e) { e.stopPropagation(); put(K.focus, get(K.focus) === '1' ? '0' : '1'); if (panel) panel.hidden = true; apply(); if (get(K.focus) === '1') try { window.scrollTo(0, 0); } catch (e2) {} };
+        var row2 = document.createElement('div'); row2.className = 'cz-drow cz-drow-main';
+        row2.appendChild(pill); row2.appendChild(focusBtn);
+        dock.appendChild(ambRow); dock.appendChild(row2);
+        // iOS may refuse to resume audio/video without a tap: the next tap anywhere resumes (and keeps "On").
+        document.addEventListener('pointerdown', function (e) {
+          if (amb.session && amb.needsGesture) { if (ambBtn && ambBtn.contains(e.target)) amb.ignoreClick = true; ambStart(); }
+        }, true);
+        ['touchend', 'click'].forEach(function (ev) {
+          document.addEventListener(ev, function () {
+            if (!isOwner() || !video || !scene) return;
+            if (stillForced && !(pref().still) && !reduce.matches) { stillForced = false; playFails = 0; apply(); return; }
+            if (document.body.classList.contains('cozy-on') && video.paused && /sc-cabin/.test(scene.className) && !/still/.test(scene.className)) apply();
+          }, { passive: true });
+        });
+      } else {
+        dock.appendChild(ambBtn); dock.appendChild(pill);
+      }
       document.body.appendChild(dock);
       panel = document.createElement('div');
       panel.id = 'cozy-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Cozy background');
@@ -4125,9 +4242,12 @@ document.addEventListener('click', function(e) {
       document.body.appendChild(panel);
       document.addEventListener('click', function (e) { if (panel && !panel.hidden && e.target !== pill) { panel.hidden = true; pill.setAttribute('aria-expanded', 'false'); } });
     }
-    ambBtn.textContent = ambLabel(p);
-    ambBtn.setAttribute('aria-pressed', String(amb.session));
-    ambBtn.setAttribute('aria-label', amb.session ? 'Ambiance sound is on. Tap to mute' : 'Add ambiance sound');
+    if (COZY_DOCK_V2) { paintAmb(); if (ambRow) ambRow.hidden = !p.on; if (focusBtn) focusBtn.hidden = !p.on; }
+    else {
+      ambBtn.textContent = ambLabel(p);
+      ambBtn.setAttribute('aria-pressed', String(amb.session));
+      ambBtn.setAttribute('aria-label', amb.session ? 'Ambiance sound is on. Tap to mute' : 'Add ambiance sound');
+    }
     pill.textContent = p.on ? 'Cozy ✓' : 'Cozy off';
     pill.setAttribute('aria-pressed', String(p.on));
     pill.setAttribute('aria-label', 'Cozy background settings (' + (p.on ? 'on' : 'off') + ')');
@@ -4135,12 +4255,13 @@ document.addEventListener('click', function(e) {
     panel.innerHTML =
       seg('Cozy background', 'on', [['1', 'On'], ['0', 'Off']], p.on ? '1' : '0') +
       seg('Scene', 'scene', [['cabin', 'Cabin'], ['rainy', 'Rainy']], p.scene, true) +
-      (p.scene === 'rainy' ? seg('Motion', 'still', [['0', 'Moving'], ['1', 'Still image']], p.still ? '1' : '0', true) : '') +
+      ((p.scene === 'rainy' || (CABIN_VIDEO && COZY_DOCK_V2)) ? seg('Motion', 'still', [['0', 'Moving'], ['1', 'Still']], p.still ? '1' : '0', true) : '') +
       seg('Card size', 'size', [['80', '80%'], ['65', '65%'], ['50', '50%']], p.size, true) +
-      seg('See-through', 'frost', [['light', 'Light'], ['medium', 'Medium'], ['clear', 'Clear']], p.frost, true) +
+      (SHOW_SEE_THROUGH ? seg('See-through', 'frost', [['light', 'Light'], ['medium', 'Medium'], ['clear', 'Clear']], p.frost, true) : '') +
+      (COZY_DOCK_V2 ? '<div class="cz-row cz-dep"><div class="cz-note">Ambiance starts Off each visit; use the Ambiance button.' + (isIOS ? ' On iPhone, the silent switch also mutes it.' : '') + '</div></div>' :
       seg('Ambiance sound', 'amb', [['1', amb.session ? 'On' : p.amb ? 'Resume' : 'Add'], ['0', 'Mute']], amb.session ? '1' : '0', true) +
       '<div class="cz-row cz-dep"><div class="cz-lab">Volume</div><div class="cz-vol"><input type="range" id="cozy-vol" min="0" max="1" step="0.05" value="' + p.vol + '" aria-label="Ambiance volume"></div>' +
-      '<div class="cz-note">Starts muted each visit; tap to turn on.' + (isIOS ? ' On iPhone, the silent switch also mutes it.' : '') + '</div></div>';
+      '<div class="cz-note">Starts muted each visit; tap to turn on.' + (isIOS ? ' On iPhone, the silent switch also mutes it.' : '') + '</div></div>');
   }
   function wire() {
     mo = new MutationObserver(function () { apply(); });
