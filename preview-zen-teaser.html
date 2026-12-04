@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Study Zen teaser preview – XRaySavvy</title>
+</head>
+<body style="margin:0;background:#0f1419;color:#e7e9ea;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+<p id="zen-boot" style="padding:1.2rem;text-align:center">Loading preview…</p>
+<script>
+(async function () {
+  try {
+    var r = await fetch('./index.html?v=20261204f', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var html = await r.text();
+    html = html.replace('<head>', '<head>\n<meta name="robots" content="noindex, nofollow">\n<script>window.__STUDY_ZEN_TEASER_PREVIEW=true;<\/script>');
+    html = html.replace('<title>X-Ray Projections</title>', '<title>Study Zen teaser preview – XRaySavvy</title>');
+    document.open();
+    document.write(html);
+    document.close();
+  } catch (e) {
+    var el = document.getElementById('zen-boot');
+    if (el) el.textContent = 'Could not load the preview.';
+  }
+})();
+</script>
+</body>
+</html>

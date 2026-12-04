@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261204e -->
+<!-- build:20261204f -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
 <script src="./auth.js?v=9"></script>
@@ -331,10 +331,17 @@
   #cozy-bg:focus-visible, #cozy-bgmenu button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   #quiz-mode-bar #quiz-back { flex:0 1 auto; white-space:nowrap; }
   #quiz-mode-bar #quiz-mode-name { flex:0 1 auto; white-space:nowrap; }
-  #cozy-bgmenu { position:fixed; z-index:70; width:200px; padding:6px; border-radius:14px; border:1px solid rgba(230,236,245,.3); background:rgba(14,19,27,.96); box-shadow:0 14px 34px rgba(0,0,0,.5); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); display:flex; flex-direction:column; gap:4px; }
+  #cozy-bgmenu { position:fixed; z-index:70; width:min(240px, calc(100vw - 16px)); padding:6px; border-radius:14px; border:1px solid rgba(230,236,245,.3); background:rgba(14,19,27,.96); box-shadow:0 14px 34px rgba(0,0,0,.5); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); display:flex; flex-direction:column; gap:4px; }
   #cozy-bgmenu[hidden] { display:none; }
   #cozy-bgmenu button { min-height:44px; border-radius:10px; border:1px solid var(--border); background:#1a2332; color:#e7e9ea; font:inherit; font-size:0.9rem; font-weight:600; text-align:left; padding:0 0.8rem; cursor:pointer; }
   #cozy-bgmenu button[aria-checked="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #cozy-bgmenu button.cz-locked { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:0.12rem; min-height:52px; padding:0.4rem 0.75rem; background:rgba(26,35,50,.7); color:#d5dde4; }
+  #cozy-bgmenu button.cz-locked .cz-lockrow { display:inline-flex; align-items:center; gap:0.4rem; font-weight:700; }
+  #cozy-bgmenu button.cz-locked .cz-lockrow svg { flex:0 0 auto; display:block; }
+  #cozy-bgmenu button.cz-locked .cz-locksub { font-size:0.72rem; font-weight:650; color:var(--muted); }
+  #cozy-bgmenu .cz-locknote { margin:2px 6px 4px; font-size:0.72rem; line-height:1.35; color:var(--muted); }
+  #xrs-sheet .cz-zen-note { margin:0 0 0.75rem; font-size:0.88rem; line-height:1.4; color:var(--muted); }
+  #zen-teaser-banner { position:relative; z-index:5; margin:0; padding:0.35rem 0.85rem; font-size:0.75rem; line-height:1.3; color:#aab6c2; background:rgba(29,155,240,.12); border-bottom:1px solid rgba(29,155,240,.28); text-align:center; }
 </style>
 </head>
 <body>
@@ -3916,9 +3923,14 @@ document.addEventListener('click', function(e) {
     }
   };
   var K = { on: 'xrs-cozy-live-on', scene: 'xrs-cozy-live-scene', size: 'xrs-cozy-live-size', frost: 'xrs-cozy-live-frost', still: 'xrs-cozy-live-still', amb: 'xrs-cozy-live-amb', vol: 'xrs-cozy-live-vol', focus: 'xrs-cozy-live-focus', bg: 'xrs-cozy-live-bg', bgUid: 'xrs-cozy-live-bg-uid', bgDirty: 'xrs-cozy-live-bg-dirty' };
-  // Who may see the Background chooser. false = owner account only (same id gate as before).
-  // ROLLOUT: set COZY_ALL_REGISTERED = true to offer it to every signed-in (registered) user. Nothing else changes.
+  // Who may use Study Zen (the Background chooser unlocks it). false = owner account only (same id gate as before).
+  // ROLLOUT — flip these two together:
+  //   COZY_ALL_REGISTERED = true  → every signed-in user gets Classic / Study Zen
+  //   STUDY_ZEN_TEASER = true     → signed-out visitors see the locked "Registered users only" teaser
+  // Do not turn on STUDY_ZEN_TEASER alone: registered non-owners would still not get Study Zen, and must not see a "registered only" lock.
   var COZY_ALL_REGISTERED = false;
+  var STUDY_ZEN_TEASER = false;
+  if (window.__STUDY_ZEN_TEASER_PREVIEW) STUDY_ZEN_TEASER = true;   // preview-zen-teaser.html only
   var BG_META_KEY = 'xrs_bg';   // Supabase auth user_metadata key that carries the choice between devices ('classic' | 'cozy')
   // Switches (keep-code rule: old behaviour stays in the file, turned off here).
   var CABIN_VIDEO = true;        // true: Cabin = Grok Imagine live video (moon2) with poster; false: old still image bg-cabin-night
@@ -3935,7 +3947,7 @@ document.addEventListener('click', function(e) {
   var scene = null, video = null, pill = null, ambBtn = null, dock = null, panel = null, mo = null, stillForced = false;
   var focusBtn = null, ambRow = null, volD = null, playFails = 0, cardRO = null;
   var bgBtn = null, bgMenu = null, bgSyncedFor = null, globalsWired = false;
-  // Background choice: Classic (default for everyone) or Cozy Cabin. Local mirror applies instantly; the account copy follows the user between devices.
+  // Background choice: Classic (default) or Study Zen (stored as 'cozy'). Local mirror applies instantly; the account copy follows the user between devices.
   function bgLocal() { return (get(K.bg) === 'cozy' && XRS.user && get(K.bgUid) === XRS.user.id) ? 'cozy' : 'classic'; }
   function saveBgToAccount(v, uid) {
     if (!window.XRS || !XRS.client) return Promise.resolve(false);
@@ -4220,7 +4232,25 @@ document.addEventListener('click', function(e) {
     if (bgBtn) { bgBtn.remove(); bgBtn = null; }
     if (bgMenu) { bgMenu.remove(); bgMenu = null; }
   }
-  function ensureBgUi(p) {
+  var LOCK_SVG = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 1.5A3.5 3.5 0 0 0 4.5 5v1.5H4A1.5 1.5 0 0 0 2.5 8v5A1.5 1.5 0 0 0 4 14.5h8A1.5 1.5 0 0 0 13.5 13V8A1.5 1.5 0 0 0 12 6.5h-.5V5A3.5 3.5 0 0 0 8 1.5zm2 5H6V5a2 2 0 1 1 4 0z"/></svg>';
+  function showZenTeaser() { return !!(STUDY_ZEN_TEASER && !(window.XRS && XRS.user && XRS.user.id)); }
+  function openZenSignup() {
+    if (bgMenu) bgMenu.hidden = true;
+    if (bgBtn) bgBtn.setAttribute('aria-expanded', 'false');
+    if (window.XRS && XRS.openAuth) XRS.openAuth('signup');
+    else if (window.XRS && XRS.openSheet) XRS.openSheet('signup');
+    else { alert('Login is not available right now. Check your connection and reload.'); return; }
+    setTimeout(function () {
+      var sheet = document.getElementById('xrs-sheet');
+      if (!sheet || sheet.querySelector('.cz-zen-note')) return;
+      var n = document.createElement('p');
+      n.className = 'cz-zen-note';
+      n.textContent = 'Study Zen is for registered students. Sign up free to unlock it.';
+      var top = sheet.querySelector('.xrs-top');
+      sheet.insertBefore(n, top && top.nextSibling ? top.nextSibling : sheet.firstChild);
+    }, 0);
+  }
+  function ensureBgUi(p, teaser) {
     var bar = document.getElementById('quiz-mode-bar'); if (!bar) return;
     if (!bgBtn) {
       bgBtn = document.createElement('button');
@@ -4237,12 +4267,27 @@ document.addEventListener('click', function(e) {
       bar.insertBefore(bgBtn, document.getElementById('quiz-mode-name'));
       bgMenu = document.createElement('div');
       bgMenu.id = 'cozy-bgmenu'; bgMenu.hidden = true; bgMenu.setAttribute('role', 'menu'); bgMenu.setAttribute('aria-label', 'Background');
-      bgMenu.innerHTML = '<button type="button" role="menuitemradio" data-bg="classic">Classic</button><button type="button" role="menuitemradio" data-bg="cozy">Cozy Cabin</button>';
-      bgMenu.onclick = function (e) { e.stopPropagation(); var t = e.target.closest('button[data-bg]'); if (t) { bgBtn.setAttribute('aria-expanded', 'false'); setBg(t.getAttribute('data-bg')); } };
+      bgMenu.onclick = function (e) {
+        e.stopPropagation();
+        var t = e.target.closest('button[data-bg]'); if (!t) return;
+        bgBtn.setAttribute('aria-expanded', 'false');
+        if (t.getAttribute('data-bg') === 'locked') openZenSignup();
+        else setBg(t.getAttribute('data-bg'));
+      };
       document.body.appendChild(bgMenu);
     }
-    bgBtn.setAttribute('aria-label', 'Background: ' + (p.on ? 'Cozy Cabin' : 'Classic') + '. Change');
-    [].forEach.call(bgMenu.querySelectorAll('button[data-bg]'), function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-bg') === (p.on ? 'cozy' : 'classic'))); });
+    if (teaser) {
+      bgMenu.innerHTML = '<button type="button" role="menuitemradio" data-bg="classic">Classic</button>' +
+        '<button type="button" role="menuitem" data-bg="locked" class="cz-locked" aria-label="Study Zen, locked. Registered users only. Opens sign up.">' +
+        '<span class="cz-lockrow">' + LOCK_SVG + 'Study Zen</span><span class="cz-locksub">Registered users only</span></button>' +
+        '<p class="cz-locknote">Study Zen is for registered students. Sign up free to unlock it.</p>';
+      bgBtn.setAttribute('aria-label', 'Background: Classic. Study Zen is for registered users.');
+      var cl = bgMenu.querySelector('button[data-bg=classic]'); if (cl) cl.setAttribute('aria-checked', 'true');
+    } else {
+      bgMenu.innerHTML = '<button type="button" role="menuitemradio" data-bg="classic">Classic</button><button type="button" role="menuitemradio" data-bg="cozy">Study Zen</button>';
+      bgBtn.setAttribute('aria-label', 'Background: ' + (p.on ? 'Study Zen' : 'Classic') + '. Change');
+      [].forEach.call(bgMenu.querySelectorAll('button[data-bg]'), function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-bg') === (p.on ? 'cozy' : 'classic'))); });
+    }
     if (!bgBtn.offsetParent) { bgMenu.hidden = true; bgBtn.setAttribute('aria-expanded', 'false'); }
   }
   function wireGlobals() {
@@ -4265,11 +4310,17 @@ document.addEventListener('click', function(e) {
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bgMenu && !bgMenu.hidden) { bgMenu.hidden = true; if (bgBtn) { bgBtn.setAttribute('aria-expanded', 'false'); bgBtn.focus(); } } });
   }
   function apply() {
-    var owner = isOwner();
-    if (!owner) { if (!mo && !scene && !pill && !bgBtn) return; teardownCozy(); removeBgUi(); bgSyncedFor = null; return; }
+    var owner = isOwner(), teaser = showZenTeaser();
+    if (!owner && !teaser) { if (!mo && !scene && !pill && !bgBtn) return; teardownCozy(); removeBgUi(); bgSyncedFor = null; return; }
+    if (teaser) {
+      wireGlobals();
+      ensureBgUi({ on: false }, true);
+      if (scene || dock || panel || amb.ctx || amb.el || document.body.classList.contains('cozy-on')) teardownCozy();
+      return;
+    }
     var p = pref();
     wireGlobals();
-    ensureBgUi(p);
+    ensureBgUi(p, false);
     syncBgFromAccount();
     if (!p.on) {   // Classic (default): make sure nothing of the cabin exists
       if (scene || dock || panel || amb.ctx || amb.el || document.body.classList.contains('cozy-on')) teardownCozy();
@@ -4348,7 +4399,7 @@ document.addEventListener('click', function(e) {
       }
       document.body.appendChild(dock);
       panel = document.createElement('div');
-      panel.id = 'cozy-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Cozy background');
+      panel.id = 'cozy-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Study Zen settings');
       panel.onclick = function (e) {
         e.stopPropagation();
         var t = e.target.closest('button[data-k]'); if (!t) return;
@@ -4373,7 +4424,7 @@ document.addEventListener('click', function(e) {
     pill.setAttribute('aria-label', 'Cozy background settings (' + (p.on ? 'on' : 'off') + ')');
     panel.classList.toggle('cz-off', !p.on);
     panel.innerHTML =
-      seg('Background', 'bg', [['classic', 'Classic'], ['cozy', 'Cozy Cabin']], p.on ? 'cozy' : 'classic') +
+      seg('Background', 'bg', [['classic', 'Classic'], ['cozy', 'Study Zen']], p.on ? 'cozy' : 'classic') +
       seg('Scene', 'scene', [['cabin', 'Cabin'], ['rainy', 'Rainy']], p.scene, true) +
       ((p.scene === 'rainy' || (CABIN_VIDEO && COZY_DOCK_V2)) ? seg('Motion', 'still', [['0', 'Moving'], ['1', 'Still']], p.still ? '1' : '0', true) : '') +
       seg('Card size', 'size', [['80', '80%'], ['65', '65%'], ['50', '50%']], p.size, true) +
@@ -4391,6 +4442,12 @@ document.addEventListener('click', function(e) {
     window.addEventListener('pagehide', function () { ambPause(); });
     window.addEventListener('pageshow', function (e) { if (e.persisted) apply(); });
     if (reduce.addEventListener) reduce.addEventListener('change', apply);
+  }
+  if (window.__STUDY_ZEN_TEASER_PREVIEW && !document.getElementById('zen-teaser-banner')) {
+    var ban = document.createElement('div');
+    ban.id = 'zen-teaser-banner';
+    ban.textContent = 'Preview of the signed-out Study Zen teaser — not the live site.';
+    document.body.insertBefore(ban, document.body.firstChild);
   }
   if (window.XRS && XRS.on) XRS.on(apply);
   apply();
