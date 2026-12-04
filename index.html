@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261204j -->
+<!-- build:20261204k -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
 <link rel="icon" href="./logo-preview/favicon.ico?v=20261204h" sizes="any">
@@ -1911,6 +1911,7 @@ const CELEBRATION = 'confetti'; // 'bats', 'confetti' or 'fireworks' — Hallowe
 const HOLIDAY_THEME = 'auto'; // 'auto' | 'on' | 'off' — auto uses Dec 1–31 (local date) holiday confetti + sleigh
 window.HOLIDAY_THEME = HOLIDAY_THEME;
 function launchConfetti() {
+  if (window.XRSZen && XRSZen.quietCelebrations()) return;   // Study Zen: Confetti & Santa streak Off
   if (CELEBRATION === 'bats') launchBats();
   else if (CELEBRATION === 'fireworks') launchFireworks();
   else launchConfettiPop();
@@ -3812,6 +3813,6 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261204j"></script>
+<script src="./study-zen.js?v=20261204k"></script>
 </body>
 </html>
