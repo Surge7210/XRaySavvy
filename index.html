@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261204b -->
+<!-- build:20261204c -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
 <script src="./auth.js?v=9"></script>
@@ -4008,11 +4008,16 @@ document.addEventListener('click', function(e) {
       view.style.paddingBottom = '';
       var cd = view.querySelector('.cz-card'), dkH = (dock && !dock.hidden) ? dock.offsetHeight : 0;
       if (cd && dkH) {
-        var dockTop = dock.getBoundingClientRect().top;
-        var over = cd.getBoundingClientRect().bottom - dockTop;
+        var dockTop = dock.getBoundingClientRect().top;   // fixed: viewport position
+        var over = cd.getBoundingClientRect().bottom + window.scrollY - dockTop;   // card bottom in page coords vs dock at scroll 0
         if (over > -8) {
-          var need = window.innerHeight + over + 14 - document.documentElement.scrollHeight;   // page must be able to scroll by `over`
-          if (need > 0) view.style.paddingBottom = Math.ceil(need) + 'px';
+          // The page must be able to scroll by `over` + a small gap. Padding can be partly absorbed by min-height, so top up until it is.
+          var pb = 0, req = window.innerHeight + over + 14;
+          for (var k = 0; k < 4; k++) {
+            var need = req - document.documentElement.scrollHeight;
+            if (need <= 0.5) break;
+            pb += Math.ceil(need); view.style.paddingBottom = pb + 'px';
+          }
         }
       }
       if (!cardRO && window.ResizeObserver) {
