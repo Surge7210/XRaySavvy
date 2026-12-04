@@ -86,6 +86,37 @@ body.still-image .scene-cabin .scene-video{opacity:0;visibility:hidden}
   pointer-events:none;
 }
 
+
+/* ---- Night-cabin motion (preview): fire glow, snowfall outside, twinkling stars, lake shimmer ----
+   Everything lives in .cabin-fx, a box that is sized and placed EXACTLY like the object-fit:cover image
+   (container units + the same --cabin-x/--cabin-y focal point), so percent coordinates inside it are image coordinates. */
+.scene-cabin{container-type:size;--cabin-x:.04;--cabin-y:.5;--cabin-pos:calc(var(--cabin-x) * 100%) calc(var(--cabin-y) * 100%)}
+.cabin-fx{
+  --fx-w:max(100cqw, calc(100cqh * 0.6666667));
+  --fx-h:calc(var(--fx-w) * 1.5);
+  position:absolute;pointer-events:none;
+  width:var(--fx-w);height:var(--fx-h);
+  left:calc((100cqw - var(--fx-w)) * var(--cabin-x));
+  top:calc((100cqh - var(--fx-h)) * var(--cabin-y));
+}
+.cabin-fx>*{position:absolute;pointer-events:none}
+.fx-glow,.fx-glow2,.fx-spill{mix-blend-mode:screen;opacity:0;will-change:opacity,transform}
+/* hearth centre = (6.5%, 68%) of the image */
+.fx-glow{left:-9%;top:56%;width:31%;height:24%;
+  background:radial-gradient(ellipse at 50% 50%,rgba(255,176,84,.50) 0%,rgba(255,128,40,.26) 30%,rgba(210,80,14,.09) 56%,rgba(0,0,0,0) 74%)}
+.fx-glow2{left:-22%;top:46%;width:57%;height:44%;
+  background:radial-gradient(ellipse at 50% 50%,rgba(255,120,40,.17) 0%,rgba(230,90,20,.07) 42%,rgba(0,0,0,0) 72%)}
+/* faint warm spill onto the wall / sill / book */
+.fx-spill{left:-24%;top:62%;width:98%;height:26%;
+  background:radial-gradient(ellipse at 50% 50%,rgba(255,150,70,.14) 0%,rgba(255,130,50,.06) 45%,rgba(0,0,0,0) 74%)}
+.fx-sky{left:39%;top:0;width:59%;height:74%;display:block}
+body:not(.still-image) .scene-cabin.fx-on .fx-glow,
+body:not(.still-image) .scene-cabin.fx-on .fx-glow2,
+body:not(.still-image) .scene-cabin.fx-on .fx-spill{opacity:1}
+body.still-image .cabin-fx,body.theme-plain .cabin-fx{display:none}
+body.still-image .rain{display:none}
+@media (prefers-reduced-motion: reduce){.cabin-fx{display:none}}
+
 /* Light rain: rainy theme only, transform-only */
 .rain{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden;opacity:0;visibility:hidden}
 body.theme-cozy.scene-rainy .rain{opacity:1;visibility:visible}
@@ -512,6 +543,12 @@ body.theme-plain{background:var(--bg)}
     <source srcset="./assets/bg-cabin-night.webp" type="image/webp">
     <img class="scene-poster" id="cabinImg" src="./assets/bg-cabin-night.jpg" alt="" width="1152" height="1728" decoding="async">
   </picture>
+  <div class="cabin-fx" id="cabinFx" aria-hidden="true">
+    <div class="fx-spill" id="fxSpill"></div>
+    <div class="fx-glow2" id="fxGlow2"></div>
+    <div class="fx-glow" id="fxGlow"></div>
+    <canvas class="fx-sky" id="fxSky"></canvas>
+  </div>
   <div class="scene-cabin-overlay"></div>
 </div>
 <div class="scene scene-rainy" id="sceneRainy" aria-hidden="true">
@@ -598,6 +635,13 @@ body.theme-plain{background:var(--bg)}
         <button type="button" data-frost="clear" aria-pressed="false">Clear</button>
       </div>
     </div>
+    <div class="card-size-row">
+      <span class="card-size-label" id="motionLabel">Motion</span>
+      <div class="sizer motion-sizer" role="group" aria-labelledby="motionLabel">
+        <button type="button" data-motion="0" aria-pressed="true">Moving</button>
+        <button type="button" data-motion="1" aria-pressed="false">Still</button>
+      </div>
+    </div>
   </div>
   </div>
 </main>
@@ -671,6 +715,7 @@ body.theme-plain{background:var(--bg)}
   const options = [...document.querySelectorAll('.mc-opt')];
   const sizeBtns = [...document.querySelectorAll('.sizer [data-size]')];
   const btnStill = document.getElementById('btnStill');
+  const motionBtns = [...document.querySelectorAll('[data-motion]')];
   const cabinVideo = document.getElementById('cabinVideo');
   const sceneTiles = [...document.querySelectorAll('.tile-unlocked[data-scene]')];
   const SIZE_KEY = 'xrs-cozy2-card-size';
@@ -778,6 +823,13 @@ body.theme-plain{background:var(--bg)}
     const still = wantsStill();
     body.classList.toggle('still-image', still);
     document.documentElement.classList.toggle('still-image', still);
+    motionBtns.forEach(function (b) {
+      const isStill = b.getAttribute('data-motion') === '1';
+      b.setAttribute('aria-pressed', (isStill === (stillPref || reduceMotion.matches)) ? 'true' : 'false');
+      b.disabled = reduceMotion.matches;
+      b.title = reduceMotion.matches ? 'Still because your system prefers reduced motion' : '';
+    });
+    if (window.__fxSync) window.__fxSync();
     if (btnStill) {
       btnStill.setAttribute('aria-pressed', stillPref || reduceMotion.matches ? 'true' : 'false');
       btnStill.disabled = reduceMotion.matches;
@@ -845,6 +897,9 @@ body.theme-plain{background:var(--bg)}
   if (btnStill) {
     btnStill.addEventListener('click', function () { setStill(!stillPref); });
   }
+  motionBtns.forEach(function (b) {
+    b.addEventListener('click', function () { setStill(b.getAttribute('data-motion') === '1'); });
+  });
   sceneTiles.forEach(function (tile) {
     function choose() { setTheme(tile.getAttribute('data-scene')); }
     tile.addEventListener('click', choose);
@@ -865,9 +920,9 @@ body.theme-plain{background:var(--bg)}
   // ---- Ambiance sound (preview). Muted until tapped; audio is only fetched after the tap. ----
   // To swap sounds: replace the files in /assets (same names) and bump `v`.
   const AMBIANCE = {
-    v: '20261203c', volume: 0.35, fadeSeconds: 1.5,
+    v: '20261203f', volume: 0.35, fadeSeconds: 1.5,
     tracks: {
-      cabin: { ogg: './assets/ambiance-fire2-loop.ogg', mp3: './assets/ambiance-fire2-loop.mp3' },
+      cabin: { ogg: './assets/ambiance-fire6-loop.ogg', mp3: './assets/ambiance-fire6-loop.mp3' },
       rainy: { ogg: './assets/ambiance-rainy-loop.ogg', mp3: './assets/ambiance-rainy-loop.mp3' }
     }
   };
@@ -1033,6 +1088,119 @@ body.theme-plain{background:var(--bg)}
     pick: function (i) { const b = options[i]; if (b) b.click(); },
     pickCorrect: function () { const b = options.find(function (o) { return o.getAttribute('data-ok') === '1'; }); if (b) b.click(); }
   };
+})();
+</script>
+
+<script>
+// ---- Night-cabin motion engine (preview). One capped rAF loop (~30 fps): fire flicker, snow, star twinkle, lake shimmer.
+// Runs only while: tab visible + cozy cabin scene shown + not "Still" (Still is also forced by prefers-reduced-motion / saveData).
+(function () {
+  var fx = document.getElementById('cabinFx'), cv = document.getElementById('fxSky');
+  var glow = document.getElementById('fxGlow'), glow2 = document.getElementById('fxGlow2'), spill = document.getElementById('fxSpill');
+  var sceneEl = document.getElementById('sceneCabin');
+  if (!fx || !cv || !cv.getContext) return;
+  var ctx = cv.getContext('2d');
+  // canvas box = image-% rectangle (CV_L..CV_R, 0..CV_B); all art coordinates below are IMAGE percentages
+  var CV_L = 39, CV_W = 59, CV_H = 74;
+  var OUTDOORS = [[40,0.5],[97,0.5],[97,73],[85.5,73],[85,67.5],[83.5,65.8],[64.5,65.8],[63.5,68],[61,70.5],[60,66.5],[40,63]];   // window/outdoor region only
+  var LAKE = [[53,50.5],[60,47],[70,46.8],[78,47.5],[88,49],[97,50.5],[97,57],[90,58.5],[86,60.5],[80,61.5],[72,62],[66,61.5],[60,60],[54,57]];
+  var STARS = [[91.5,2.3],[86.3,1.4],[60.9,6.3],[70.9,2.6],[52.9,4.8],[52.6,15.8],[66.3,9.8],[81.3,2.0],[72.8,10.7],[64.6,2.0],[94.3,12.6],[75.2,6.3],[61.2,12.4],[65.8,5.3],[71.3,18.6],[90.7,20.5],[64.8,22.0],[85.0,6.9],[55.6,20.3],[71.2,22.7],[83.9,20.7],[48.2,6.3],[76.3,21.3],[95.2,7.6],[77.2,15.8],[42.4,22.0]];
+  var FLAKES = 52, FPS = 30;
+  function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  var R = rng(20261203);
+  var flakes = [], stars = [], streaks = [];
+  for (var i = 0; i < 70; i++) {
+    var depth = R();                                                   // 0 far .. 1 near
+    flakes.push({ u: R(), v: R(), r: 0.85 + depth * 1.55, sp: 8 + depth * 24, a: 0.32 + depth * 0.58, ph: R() * 6.28, fq: 0.25 + R() * 0.5, am: 3 + R() * 8 });
+  }
+  STARS.forEach(function (p) { stars.push({ x: p[0], y: p[1], ph: R() * 6.28, w: 0.35 + R() * 0.65, r: 0.9 + R() * 0.7, big: R() < 0.25 }); });
+  for (i = 0; i < 16; i++) streaks.push({ x: 64 + R() * 29, y: 50.8 + R() * 8.4, len: 1.4 + R() * 4.2, ph: R() * 6.28, w: 0.18 + R() * 0.42, dr: 0.6 + R() * 1.4 });
+  var cw = 0, ch = 0, dpr = 1, k = 1, running = false, raf = 0, last = 0, t = 0, nFlakes = FLAKES;
+  var jitter = 0, jTarget = 0, jNext = 0, avgMs = 0, nFrames = 0, degraded = false, lowStreak = 0;
+  function px(xp) { return (xp - CV_L) / CV_W * cw; }
+  function py(yp) { return yp / CV_H * ch; }
+  function size() {
+    var w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    cw = Math.round(w * dpr); ch = Math.round(h * dpr); k = w / 330 * dpr;   // 330 css px = reference canvas width (390px phone)
+    if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch;
+  }
+  function poly(P) { ctx.beginPath(); for (var j = 0; j < P.length; j++) { var X = px(P[j][0]), Y = py(P[j][1]); if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); } ctx.closePath(); }
+  function flicker(dt) {
+    // slow pulses (1-3 s) + quick randomised jitter, kept to roughly +-8% light
+    jNext -= dt; if (jNext <= 0) { jTarget = (Math.random() - 0.5) * 0.09; jNext = 0.05 + Math.random() * 0.11; }
+    jitter += (jTarget - jitter) * Math.min(1, dt * 16);
+    var slow = 0.032 * Math.sin(t * 2 * Math.PI / 2.7) + 0.022 * Math.sin(t * 2 * Math.PI / 1.35 + 1.1) + 0.012 * Math.sin(t * 2 * Math.PI / 0.62 + 2.3);
+    var f = Math.max(0.88, Math.min(1.1, 1 + slow + jitter));
+    glow.style.opacity = (0.9 * f).toFixed(3); glow.style.transform = 'scale(' + (1 + (f - 1) * 0.35).toFixed(4) + ')';
+    glow2.style.opacity = (0.9 * (1 + (f - 1) * 0.7)).toFixed(3);
+    spill.style.opacity = (0.9 * (1 + (f - 1) * 0.9)).toFixed(3);
+  }
+  function draw(dt) {
+    ctx.clearRect(0, 0, cw, ch);
+    // stars (sky only; the canvas never covers the room)
+    ctx.globalCompositeOperation = 'source-over';
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i], tw = 0.5 + 0.5 * Math.sin(t * s.w * 1.6 + s.ph); tw = tw * tw;
+      var X = px(s.x), Y = py(s.y), a = 0.12 + 0.62 * tw, r = s.r * k;
+      ctx.fillStyle = 'rgba(205,224,255,' + (a * 0.28).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(X, Y, r * 2.1, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(244,248,255,' + a.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(X, Y, r * 0.75, 0, 6.2832); ctx.fill();
+      if (s.big && tw > 0.35) { ctx.strokeStyle = 'rgba(230,240,255,' + (a * 0.5).toFixed(3) + ')'; ctx.lineWidth = Math.max(1, k * 0.6); ctx.beginPath(); ctx.moveTo(X - r * 3.2, Y); ctx.lineTo(X + r * 3.2, Y); ctx.moveTo(X, Y - r * 3.2); ctx.lineTo(X, Y + r * 3.2); ctx.stroke(); }
+    }
+    // lake shimmer: soft, slow, clipped to the water
+    ctx.save(); poly(LAKE); ctx.clip(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (i = 0; i < streaks.length; i++) {
+      var q = streaks[i], p = 0.5 + 0.5 * Math.sin(t * q.w + q.ph), al = 0.02 + 0.11 * p * p;
+      var cx = px(q.x + Math.sin(t * 0.17 * q.dr + q.ph) * 1.1), cy = py(q.y), hl = q.len / CV_W * cw * 0.5;
+      ctx.strokeStyle = 'rgba(176,206,255,' + al.toFixed(3) + ')'; ctx.lineWidth = Math.max(1, k * (0.9 + p * 0.5));
+      ctx.beginPath(); ctx.moveTo(cx - hl, cy); ctx.lineTo(cx + hl, cy); ctx.stroke();
+    }
+    ctx.restore();
+    // snow: only inside the outdoor polygon, so it never falls across the room, hearth, mug or book
+    ctx.save(); poly(OUTDOORS); ctx.clip(); ctx.globalCompositeOperation = 'source-over';
+    var wind = 3.5 + 2.5 * Math.sin(t * 0.13);
+    for (i = 0; i < nFlakes; i++) {
+      var f = flakes[i];
+      f.v += f.sp * dt / (ch / dpr) ; if (f.v > 0.78) { f.v = -0.02; f.u = Math.random(); }
+      f.u += (wind * (0.4 + f.r * 0.3) + Math.sin(t * f.fq + f.ph) * f.am) * dt / (cw / dpr);
+      if (f.u > 1.02) f.u = -0.02; else if (f.u < -0.02) f.u = 1.02;
+      ctx.fillStyle = 'rgba(236,243,255,' + f.a.toFixed(3) + ')';
+      var fx2 = f.u * cw, fy = f.v * ch, rr = f.r * k;
+      if (rr < 1.1) ctx.fillRect(fx2, fy, rr * 1.5, rr * 1.5); else { ctx.beginPath(); ctx.arc(fx2, fy, rr, 0, 6.2832); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+  function tick(ts) {
+    if (!running) return;
+    raf = requestAnimationFrame(tick);
+    if (ts - last < 1000 / FPS - 2) return;
+    var dt = Math.min(0.1, (ts - last) / 1000); if (!last) dt = 1 / FPS; last = ts; t += dt;
+    var t0 = performance.now();
+    flicker(dt); draw(dt);
+    var ms = performance.now() - t0; avgMs = avgMs ? avgMs * 0.95 + ms * 0.05 : ms; nFrames++;
+    // auto-degrade for slow devices: fewer flakes and 20 fps if the work per frame stays high
+    if (!degraded && nFrames > 90) { if (avgMs > 6) lowStreak++; else lowStreak = 0; if (lowStreak > 60) { degraded = true; FPS = 20; nFlakes = 26; } }
+    window.__cozyFx.frames = nFrames; window.__cozyFx.avgMs = +avgMs.toFixed(2); window.__cozyFx.fps = FPS; window.__cozyFx.degraded = degraded;
+  }
+  function wanted() {
+    var b = document.body;
+    return !document.hidden && b.classList.contains('theme-cozy') && b.classList.contains('scene-cabin') && !b.classList.contains('still-image') &&
+      !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  function sync() {
+    var on = wanted();
+    sceneEl.classList.toggle('fx-on', on);
+    window.__cozyFx.active = on;
+    if (on && !running) { size(); running = true; last = 0; raf = requestAnimationFrame(tick); }
+    else if (!on && running) { running = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, cw, ch); }
+    if (!on) { glow.style.opacity = ''; glow2.style.opacity = ''; spill.style.opacity = ''; glow.style.transform = ''; }
+  }
+  window.__cozyFx = { active: false, frames: 0, avgMs: 0, fps: FPS, degraded: false };
+  window.__fxSync = sync;
+  window.addEventListener('resize', function () { if (running) size(); });
+  if (window.ResizeObserver) new ResizeObserver(function () { if (running) size(); }).observe(cv);
+  document.addEventListener('visibilitychange', sync);
+  sync();
 })();
 </script>
 </body>
