@@ -7,8 +7,9 @@
   var OWNER_ID = 'd08e9b9c-3e14-45f5-8ad0-44df864ff0ee'; // same public, non-secret id index.html uses for the cozy trial
   var DECKS_KEY = 'xraysavvy.decks.v1';
   var VOL_KEY = 'xrs-cozy-live-vol';
-  var AMBIANCE = { v: '20261203b', ogg: './assets/ambiance-cabin-loop.ogg', mp3: './assets/ambiance-cabin-loop.mp3' };
-  var POSTER = './assets/bg-cabin-poster.jpg';
+  // Moonlit night cabin + its fire loop: same asset paths as preview-cozy2.html (commit 8b36f7e, on main).
+  var AMBIANCE = { v: '20261203c', ogg: './assets/ambiance-fire2-loop.ogg', mp3: './assets/ambiance-fire2-loop.mp3' };
+  var NIGHT = { webp: './assets/bg-cabin-night.webp', jpg: './assets/bg-cabin-night.jpg' };
   var LEATHERS = [
     ['#7a2e2a', '#e6c27a'], ['#2f5d4a', '#e8d39a'], ['#2b4560', '#e6c27a'], ['#5b3a5e', '#efd9a0'],
     ['#9a5f24', '#fbe3a8'], ['#2f5f66', '#f0dca4'], ['#5d6030', '#f2e2a8']
@@ -18,7 +19,7 @@
   var gate = $('bs-gate'), app = $('bs-app'), shelves = $('bs-shelves'), statusEl = $('bs-status'), editBtn = $('bs-edit');
   var study = $('bs-study'), host = $('bs-engine-host'), loadingEl = $('bs-loading');
   var engine = null, engineReady = false, editing = false, active = false, syncTimer = 0, openToken = 0;
-  var sceneVideo = null, audio = null;
+  var audio = null, current = null;
 
   function isOwner() { return !!(window.XRS && XRS.user && XRS.user.id === OWNER_ID); }
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -27,48 +28,87 @@
   function readDecks() {
     var v; try { v = JSON.parse(get(DECKS_KEY) || '[]'); } catch (e) { v = []; }
     if (!Array.isArray(v)) return [];
-    return v.filter(function (d) { return d && d.id && Array.isArray(d.questions) && !d.demo; })
-      .sort(function (a, b) { return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')); });
+    return v.filter(function (d) { return d && d.id && Array.isArray(d.questions) && !d.demo; });
   }
   function hash(s) { var h = 0; s = String(s || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
   function sourceName(d) {
-    var s = (d.src && d.src.fileName) || (d.source && (d.source.fileName || d.source.name)) || d.sourceTitle || d.name || '';
-    return String(s);
+    return String((d.src && d.src.fileName) || (d.source && (d.source.fileName || d.source.name)) || d.sourceTitle || '');
   }
   function isLearn(d) { return d.mode === 'learn' && !!d.learn; }
+  function stamp(d) { return String(d.updatedAt || d.createdAt || ''); }
+
+  // GROUPING RULE (conservative; it never changes any deck, it only decides which two decks share one book):
+  //  1. A Learn deck and a Cram deck that point at each other (learn.cramId / cram.learnId, which the app sets itself) share a book.
+  //  2. Leftovers pair up only when they have the same source file name AND that file has exactly one unpaired Learn deck and
+  //     exactly one unpaired Cram deck. Anything ambiguous stays a single-mode book.
+  //  Decks from a saved shared link only pair with decks from the same link. A book never holds more than one Learn and one Cram.
+  function sameShare(a, b) { return String(a.sourceShareId || '') === String(b.sourceShareId || ''); }
+  function buildBooks(decks) {
+    var learns = decks.filter(isLearn), crams = decks.filter(function (d) { return !isLearn(d); });
+    var used = {}, books = [], loose = [];
+    learns.forEach(function (L) {
+      var c = L.cramId && crams.filter(function (x) { return x.id === L.cramId && !used[x.id] && sameShare(L, x); })[0];
+      if (!c) c = crams.filter(function (x) { return !used[x.id] && x.learnId === L.id && sameShare(L, x); }).sort(function (a, b) { return stamp(b).localeCompare(stamp(a)); })[0];
+      if (c) { used[c.id] = 1; books.push({ learn: L, cram: c }); } else loose.push(L);
+    });
+    var restC = crams.filter(function (x) { return !used[x.id]; });
+    var bySrc = {};
+    function slot(d, k) { var n = sourceName(d).trim().toLowerCase(); if (!n) return; (bySrc[n] = bySrc[n] || { l: [], c: [] })[k].push(d); }
+    loose.forEach(function (d) { slot(d, 'l'); }); restC.forEach(function (d) { slot(d, 'c'); });
+    var paired = {};
+    Object.keys(bySrc).forEach(function (n) {
+      var g = bySrc[n];
+      if (g.l.length === 1 && g.c.length === 1 && sameShare(g.l[0], g.c[0])) { books.push({ learn: g.l[0], cram: g.c[0] }); paired[g.l[0].id] = paired[g.c[0].id] = 1; }
+    });
+    loose.forEach(function (d) { if (!paired[d.id]) books.push({ learn: d, cram: null }); });
+    restC.forEach(function (d) { if (!paired[d.id]) books.push({ learn: null, cram: d }); });
+    books.forEach(function (b) {
+      var m = b.learn || b.cram;
+      b.key = (b.learn || b.cram).id;
+      b.name = String((b.learn && b.learn.name) || (b.cram && b.cram.name) || 'Untitled deck');
+      b.stamp = [b.learn, b.cram].filter(Boolean).map(stamp).sort().pop() || '';
+      b.share = m.sourceShareId || null;
+    });
+    return books.sort(function (a, b) { return b.stamp.localeCompare(a.stamp); });
+  }
+  function booksNow() { return buildBooks(readDecks()); }
+  function decksOf(b) { return [b.learn, b.cram].filter(Boolean); }
 
   // ---------- shelf ----------
   function cols() { var w = window.innerWidth; return w < 480 ? 3 : w < 760 ? 4 : 5; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
-  function bookEl(d) {
-    var learn = isLearn(d), pal = LEATHERS[hash(sourceName(d)) % LEATHERS.length];
+  function bookEl(b) {
+    var pal = LEATHERS[hash(sourceName(b.learn || b.cram)) % LEATHERS.length];
     var wrap = el('div', 'bs-book');
     wrap.style.setProperty('--b', pal[0]); wrap.style.setProperty('--g', pal[1]);
-    wrap.style.setProperty('--h', (146 + (hash(d.id) % 5) * 5) + 'px');
-    var name = String(d.name || 'Untitled deck');
-    var b = el('button', 'bs-book-btn'); b.type = 'button'; b.setAttribute('aria-label', 'Open book: ' + name);
+    wrap.style.setProperty('--h', (146 + (hash(b.key) % 5) * 5) + 'px');
+    var both = b.learn && b.cram;
+    var btn = el('button', 'bs-book-btn'); btn.type = 'button';
+    btn.setAttribute('aria-label', 'Open book: ' + b.name + (both ? ' (Read or Cram quiz)' : b.learn ? ' (Read)' : ' (Cram quiz)'));
     var c = el('span', 'bs-cover');
     c.appendChild(el('span', 'bs-ribbon'));
-    c.appendChild(el('span', 'bs-type', learn ? 'Learn' : 'Cram'));
-    c.appendChild(el('span', 'bs-title', name));
-    var n = d.questions.length, meta = learn ? (d.learn.sections ? d.learn.sections.length + ' sections' : '') : '';
-    c.appendChild(el('span', 'bs-meta', (meta ? meta + ' · ' : '') + n + ' q'));
-    b.appendChild(c);
-    b.onclick = function () { if (!editing) openBook(d.id); };
-    wrap.appendChild(b);
+    c.appendChild(el('span', 'bs-type', both ? 'Read · Cram' : b.learn ? 'Read' : 'Cram'));
+    c.appendChild(el('span', 'bs-title', b.name));
+    var parts = [];
+    if (b.learn) parts.push(b.learn.learn.sections.length + ' sections');
+    if (b.cram) parts.push(b.cram.questions.length + ' q');
+    c.appendChild(el('span', 'bs-meta', parts.join(' · ')));
+    btn.appendChild(c);
+    btn.onclick = function () { if (!editing) tapBook(b.key); };
+    wrap.appendChild(btn);
     var tools = el('div', 'bs-tools');
-    var r = el('button', 'bs-tool', '✎'); r.type = 'button'; r.setAttribute('aria-label', 'Rename ' + name);
-    r.onclick = function () { renameDialog(d); };
-    var x = el('button', 'bs-tool del', '🗑'); x.type = 'button'; x.setAttribute('aria-label', 'Delete ' + name);
-    x.onclick = function () { deleteDialog(d); };
+    var r = el('button', 'bs-tool', '✎'); r.type = 'button'; r.setAttribute('aria-label', 'Rename ' + b.name);
+    r.onclick = function () { renameDialog(b); };
+    var x = el('button', 'bs-tool del', '🗑'); x.type = 'button'; x.setAttribute('aria-label', 'Delete ' + b.name);
+    x.onclick = function () { deleteDialog(b); };
     tools.appendChild(r); tools.appendChild(x); wrap.appendChild(tools);
     return wrap;
   }
 
   function renderShelf() {
     if (!isOwner()) return;
-    var decks = readDecks(), n = cols(), rows = Math.max(2, Math.ceil(decks.length / n));
+    var decks = booksNow(), n = cols(), rows = Math.max(2, Math.ceil(decks.length / n));
     shelves.textContent = '';
     if (!decks.length) {
       var note = el('div', 'bs-empty-note');
@@ -149,110 +189,140 @@
     document.body.appendChild(ov);
     return close;
   }
-  function renameDialog(d) {
+  function renameDialog(b) {
+    var both = b.learn && b.cram;
     dialog(function (box, close) {
-      var h = el('h2', null, 'Rename book'); box.appendChild(h);
+      box.appendChild(el('h2', null, 'Rename book'));
       box.setAttribute('aria-label', 'Rename book');
-      var p = el('p', null, 'Only the title changes. Your questions, progress and notes stay exactly as they are.'); box.appendChild(p);
-      var inp = el('input'); inp.type = 'text'; inp.maxLength = 120; inp.value = String(d.name || ''); inp.setAttribute('aria-label', 'Book title'); box.appendChild(inp);
+      box.appendChild(el('p', null, (both ? 'The title changes on both the Read (Learn) deck and the Cram quiz. ' : 'Only the title changes. ') + 'Your questions, progress and notes stay exactly as they are.'));
+      var inp = el('input'); inp.type = 'text'; inp.maxLength = 120; inp.value = b.name; inp.setAttribute('aria-label', 'Book title'); box.appendChild(inp);
       var msg = el('div', 'bs-msg'); box.appendChild(msg);
       var acts = el('div', 'bs-acts'), cancel = el('button', null, 'Cancel'), save = el('button', 'go', 'Save');
       cancel.type = 'button'; save.type = 'button'; cancel.onclick = close;
       save.onclick = function () {
         var name = inp.value.replace(/\s+/g, ' ').trim().slice(0, 120);
         if (!name) { msg.textContent = 'Give the book a title.'; return; }
-        if (name === d.name) { close(); return; }
+        if (decksOf(b).every(function (d) { return d.name === name; })) { close(); return; }
         save.disabled = true;
-        doRename(d, name).then(function () { close(); renderShelf(); }, function () { save.disabled = false; msg.textContent = 'Could not rename. Try again.'; });
+        doRename(b, name).then(function () { close(); renderShelf(); }, function () { save.disabled = false; msg.textContent = 'Could not rename. Try again.'; });
       };
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
       acts.appendChild(cancel); acts.appendChild(save); box.appendChild(acts);
       setTimeout(function () { inp.focus(); inp.select(); }, 30);
     });
   }
-  function backupJson(d) {
-    return JSON.stringify({ app: 'XRaySavvy', version: 1, exportedAt: new Date().toISOString(), decks: [d] }, null, 2);
+  function backupJson(b) {
+    return JSON.stringify({ app: 'XRaySavvy', version: 1, exportedAt: new Date().toISOString(), decks: decksOf(b) }, null, 2);
   }
-  function deleteDialog(d) {
+  function deleteDialog(b) {
+    var both = b.learn && b.cram;
     dialog(function (box, close) {
       box.setAttribute('aria-label', 'Delete book');
       box.appendChild(el('h2', null, 'Delete this book?'));
-      var p = el('p'); p.appendChild(document.createTextNode('“')); p.appendChild(el('span', 'bs-name', d.name || 'Untitled deck')); p.appendChild(document.createTextNode('” will be removed from this device and from your account.'));
+      var p = el('p'); p.appendChild(document.createTextNode('“')); p.appendChild(el('span', 'bs-name', b.name)); p.appendChild(document.createTextNode('” will be removed from this device and from your account' + (both ? ', both the Read (Learn) deck and the Cram quiz.' : '.')));
       box.appendChild(p);
-      box.appendChild(el('p', null, 'This works like Delete in My Decks and can\u2019t be undone. Your original file is not touched.' + (d.sourceShareId ? ' It is a saved shared link, so the Learn and Cram copies of it are removed together. The original stays with whoever shared it.' : '')));
+      box.appendChild(el('p', null, 'This works like Delete in My Decks and can\u2019t be undone. Your original file is not touched.' + (b.share ? ' It is a saved shared link; the original stays with whoever shared it.' : '') + ' Tap Download backup first if you might want it back.'));
       var msg = el('div', 'bs-msg'); box.appendChild(msg);
       var acts = el('div', 'bs-acts');
       var bk = el('button', null, 'Download backup'), keep = el('button', 'go', 'Keep it'), del = el('button', 'danger', 'Delete');
       bk.type = keep.type = del.type = 'button';
       bk.onclick = function () {
-        var a = document.createElement('a'), u = URL.createObjectURL(new Blob([backupJson(d)], { type: 'application/json' }));
+        var a = document.createElement('a'), u = URL.createObjectURL(new Blob([backupJson(b)], { type: 'application/json' }));
         a.href = u; a.download = 'xraysavvy-book-backup-' + new Date().toISOString().slice(0, 10) + '.json';
         document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
-        msg.textContent = 'Backup saved. On iPhone choose “Save to Files”. You can restore it with Import in My Decks.';
+        msg.textContent = 'Backup saved' + (both ? ' (both decks)' : '') + '. On iPhone choose “Save to Files”. Restore it with Import in My Decks.';
       };
       keep.onclick = close;
       del.onclick = function () {
         del.disabled = true;
-        doDelete(d).then(function () { close(); renderShelf(); }, function () { del.disabled = false; msg.textContent = 'Could not delete. Try again.'; });
+        doDelete(b).then(function () { close(); renderShelf(); }, function () { del.disabled = false; msg.textContent = 'Could not delete. Try again.'; });
       };
       acts.appendChild(bk); acts.appendChild(keep); acts.appendChild(del); box.appendChild(acts);
       setTimeout(function () { keep.focus(); }, 30);
     });
   }
 
-  // ---------- rename / delete: the same calls My Decks makes ----------
+  // ---------- rename / delete: the same calls My Decks makes, once per deck (or once per saved shared link) ----------
   function needEngine() { return engineReady && engineOk() ? Promise.resolve() : Promise.reject(new Error('engine not ready')); }
-  function doRename(d, name) {
+  function seq(list, fn) { return list.reduce(function (p, x) { return p.then(function () { return fn(x); }); }, Promise.resolve()); }
+  function doRename(b, name) {
     return needEngine().then(function () {
-      if (d.sourceShareId) return evalIn('(function(s,n){return XRS.savedShares.rename(s,n)})')(d.sourceShareId, name);
-      return evalIn('(function(i,n){return DeckStore.rename(i,n)})')(d.id, name);
+      if (b.share) return evalIn('(function(s,n){return XRS.savedShares.rename(s,n)})')(b.share, name);   // renames the Learn and Cram copies of that link together
+      return seq(decksOf(b), function (d) { return evalIn('(function(i,n){return DeckStore.rename(i,n)})')(d.id, name); });
     });
   }
-  function doDelete(d) {
+  function doDelete(b) {
     return needEngine().then(function () {
-      if (d.sourceShareId) return evalIn('(function(s){return XRS.savedShares.remove(s)})')(d.sourceShareId);
-      return evalIn('(function(i){return DeckStore.remove(i)})')(d.id);
+      if (b.share) return evalIn('(function(s){return XRS.savedShares.remove(s)})')(b.share);
+      return seq(decksOf(b), function (d) { return evalIn('(function(i){return DeckStore.remove(i)})')(d.id); });
     });
   }
 
-  // ---------- cabin study view ----------
-  function stillMode() {
-    return !!((window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (navigator.connection && navigator.connection.saveData));
+  // ---------- tapping a book ----------
+  // Single-mode book: goes straight in. Combined book: a small chooser first (Read or Cram quiz).
+  function byKey(k) { return booksNow().filter(function (x) { return x.key === k; })[0]; }
+  function tapBook(k) {
+    var b = byKey(k); if (!b || !engineReady) return;
+    if (b.learn && !b.cram) return openBook(b, 'read');
+    if (b.cram && !b.learn) return openBook(b, 'cram');
+    chooser(b);
   }
+  function cramSessionFor(d) { try { return !!evalIn('(function(i){var x=DeckStore._readAll().filter(function(d){return d.id===i})[0];return !!(x&&CramSave.load(x));})')(d.id); } catch (e) { return false; } }
+  function chooser(b) {
+    dialog(function (box, close) {
+      box.setAttribute('aria-label', 'Choose how to study');
+      box.appendChild(el('h2', null, b.name));
+      box.appendChild(el('p', null, 'How do you want to study this book?'));
+      var done = b.learn.learn.sections.filter(function (s) { return s.status === 'done'; }).length, n = b.learn.learn.sections.length;
+      var resume = cramSessionFor(b.cram), nq = b.cram.questions.length;
+      var last = b.cram.attempts && b.cram.attempts.length ? b.cram.attempts[b.cram.attempts.length - 1] : null;
+      function choice(cls, title, sub, fn, off) {
+        var x = el('button', 'bs-choice ' + cls); x.type = 'button';
+        x.appendChild(el('span', 'bs-choice-t', title)); x.appendChild(el('span', 'bs-choice-s', sub));
+        if (off) x.disabled = true; else x.onclick = function () { close(); fn(); };
+        box.appendChild(x);
+      }
+      choice('read', '📖 Read (Learn)', done >= n ? 'All ' + n + ' sections done. Review any section.' : done + ' of ' + n + ' sections done. Pick up where you left off.', function () { openBook(b, 'read'); });
+      choice('cram', '⚡ Cram quiz', (resume ? 'Resume your quiz. ' : '') + nq + ' questions' + (last ? ' · last ' + last.score + '/' + last.total : ''), function () { openBook(b, 'cram'); }, !nq);
+      var more = el('button', 'bs-link', 'More study options'); more.type = 'button';
+      more.onclick = function () { close(); openBook(b, 'modes'); };
+      box.appendChild(more);
+      var acts = el('div', 'bs-acts'), cancel = el('button', null, 'Cancel'); cancel.type = 'button'; cancel.onclick = close; acts.appendChild(cancel); box.appendChild(acts);
+    });
+  }
+
+  // ---------- moonlit cabin study view ----------
   function buildScene() {
-    var sc = $('bs-scene'), poster = sc.querySelector('.bs-poster');
-    if (!poster.getAttribute('src')) poster.src = POSTER;
-    if (stillMode()) { sc.classList.add('still'); return; }
-    if (!sceneVideo) {
-      sceneVideo = document.createElement('video');
-      sceneVideo.muted = true; sceneVideo.loop = true; sceneVideo.playsInline = true; sceneVideo.autoplay = true;
-      sceneVideo.setAttribute('muted', ''); sceneVideo.setAttribute('playsinline', ''); sceneVideo.preload = 'metadata'; sceneVideo.poster = POSTER;
-      sceneVideo.innerHTML = '<source src="./assets/bg-cabin-loop.mp4" type="video/mp4"><source src="./assets/bg-cabin-loop.webm" type="video/webm">';
-      sc.insertBefore(sceneVideo, poster);
-      var pr = sceneVideo.play(); if (pr && pr.catch) pr.catch(function () {});
-    }
+    var sc = $('bs-scene');
+    if (sc.querySelector('picture')) return;
+    var pic = document.createElement('picture'), src = document.createElement('source'), img = document.createElement('img');
+    src.srcset = NIGHT.webp; src.type = 'image/webp';
+    img.className = 'bs-poster'; img.alt = ''; img.src = NIGHT.jpg; img.width = 1152; img.height = 1728; img.decoding = 'async';
+    pic.appendChild(src); pic.appendChild(img); sc.insertBefore(pic, sc.firstChild);
   }
-  function destroyScene() {
-    if (sceneVideo) { try { sceneVideo.pause(); sceneVideo.removeAttribute('src'); sceneVideo.innerHTML = ''; sceneVideo.load(); } catch (e) {} sceneVideo.remove(); sceneVideo = null; }
-  }
-  function openBook(id) {
+  function destroyScene() { var p = $('bs-scene').querySelector('picture'); if (p) p.remove(); }
+  var OPEN = {
+    read: '(function(i){return DeckStore.get(i).then(function(x){if(!x||!x.learn)return false;L={deck:x,pending:{}};var o=x.learn.sections.findIndex(function(z){return z.status!=="done"});openLearn(x,o>=0?o:x.learn.current);return true;});})',
+    cram: '(function(i){return DeckStore.get(i).then(function(x){if(!x||!x.questions||!x.questions.length)return false;var s=CramSave.load(x);if(s)resumeQuiz(x,s);else startQuiz(x,null,"all",null,true);return true;});})',
+    modes: '(function(i){return DeckStore.get(i).then(function(x){if(!x)return false;return Promise.resolve(openModes(x)).then(function(){return true;});});})'
+  };
+  function openBook(b, mode) {
     if (!isOwner() || !engine) return;
-    var tok = ++openToken;
+    var tok = ++openToken, deck = mode === 'cram' ? b.cram : (mode === 'read' ? b.learn : (b.learn || b.cram));
     active = true;
     document.body.style.overflow = 'hidden';
     app.hidden = true; study.hidden = false;
-    var d = readDecks().filter(function (x) { return x.id === id; })[0];
-    $('bs-study-title').textContent = d ? d.name : '';
+    $('bs-study-title').textContent = b.name;
     loadingEl.hidden = false; loadingEl.textContent = 'Opening your book…';
     buildScene();
     var tries = 0, t = setInterval(function () {
       if (tok !== openToken) { clearInterval(t); return; }
       if (engineReady && engineOk()) {
         clearInterval(t);
-        var go = evalIn('(function(i){return DeckStore.get(i).then(function(d){if(!d)return false;return Promise.resolve(openModes(d)).then(function(){return true;});});})')(id);
+        var go = evalIn(OPEN[mode])(deck.id);
         go.then(function (ok) {
           if (tok !== openToken) return;
-          if (!ok) { loadingEl.textContent = 'That book isn\u2019t on this device yet. Go back and try again in a moment.'; return; }
+          if (!ok) { loadingEl.textContent = 'That book isn\u2019t ready on this device yet. Go back and try again in a moment.'; return; }
           loadingEl.hidden = true; host.className = 'bs-engine-host live';
         }, function () { if (tok === openToken) loadingEl.textContent = 'Could not open that book.'; });
       } else if (++tries > 100) { clearInterval(t); loadingEl.textContent = 'Could not start the study view. Go back and try again.'; }
