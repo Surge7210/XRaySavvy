@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261203a -->
+<!-- build:20261203b -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>X-Ray Projections</title>
 <script src="./auth.js?v=9"></script>
@@ -282,9 +282,17 @@
   body.cozy-on .cz-view #mc-options button, body.cozy-on .cz-view .fmc-opt { font-size:var(--cz-opt) !important; padding:0.6rem 0.8rem !important; min-height:44px; text-shadow:0 1px 2px rgba(0,0,0,.6); }
   body.cozy-on .cz-view .quiz-actions button { min-height:44px; }
   body.cozy-on .cz-view #progress { color:#c3ccd5 !important; text-shadow:0 1px 2px rgba(0,0,0,.7); }
-  #cozy-pill { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(70px + env(safe-area-inset-bottom)); z-index:60; min-height:40px; padding:0 0.85rem; border-radius:999px; border:1px solid rgba(230,236,245,.35); background:rgba(10,14,22,.62); color:#e7e9ea; font:inherit; font-size:0.82rem; font-weight:600; cursor:pointer; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
-  #cozy-pill[aria-pressed="false"] { color:var(--muted); }
+  #cozy-dock { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(70px + env(safe-area-inset-bottom)); z-index:60; display:flex; gap:8px; align-items:center; }
+  #cozy-dock[hidden] { display:none; }
+  #cozy-pill, #cozy-amb { min-height:40px; padding:0 0.85rem; border-radius:999px; border:1px solid rgba(230,236,245,.35); background:rgba(10,14,22,.62); color:#e7e9ea; font:inherit; font-size:0.82rem; font-weight:600; cursor:pointer; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+  #cozy-amb[hidden] { display:none; }
+  #cozy-pill[aria-pressed="false"], #cozy-amb[aria-pressed="false"] { color:var(--muted); }
+  #cozy-amb[aria-pressed="true"] { border-color:var(--accent); color:#fff; }
+  #cozy-panel .cz-vol { display:flex; align-items:center; gap:0.6rem; }
+  #cozy-panel .cz-vol input[type=range] { flex:1; min-width:0; height:40px; accent-color:var(--accent); }
+  #cozy-panel .cz-note { color:#aab6c2; font-size:0.72rem; line-height:1.35; margin-top:0.35rem; }
   #cozy-panel { position:fixed; right:max(10px, env(safe-area-inset-right)); bottom:calc(118px + env(safe-area-inset-bottom)); z-index:61; width:min(300px, calc(100vw - 20px)); padding:0.75rem; border-radius:14px; border:1px solid rgba(230,236,245,.3); background:rgba(14,19,27,.94); color:#e7e9ea; box-shadow:0 14px 34px rgba(0,0,0,.5); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); font-size:0.82rem; }
+  #cozy-panel { max-height:calc(100vh - 190px); overflow-y:auto; overscroll-behavior:contain; }
   #cozy-panel[hidden] { display:none; }
   #cozy-panel .cz-row { margin:0 0 0.6rem; }
   #cozy-panel .cz-row:last-child { margin-bottom:0; }
@@ -3862,7 +3870,18 @@ document.addEventListener('click', function(e) {
 // no video/image requests, no class changes. Assets are created only after the owner check passes.
 (function () {
   var COZY_OWNER_ID = 'd08e9b9c-3e14-45f5-8ad0-44df864ff0ee';
-  var K = { on: 'xrs-cozy-live-on', scene: 'xrs-cozy-live-scene', size: 'xrs-cozy-live-size', frost: 'xrs-cozy-live-frost', still: 'xrs-cozy-live-still' };
+  // ---- AMBIANCE SOUND CONFIG: to change the sound, replace the files in /assets (same names) and bump `v`, or edit paths here. ----
+  // Each scene has one loopable file per format (ogg preferred, mp3 fallback). Nothing is downloaded until the owner taps "Add ambiance".
+  var AMBIANCE = {
+    v: '20261203b',
+    volume: 0.35,          // default slider position (0..1); remembered after the owner changes it
+    fadeSeconds: 1.5,      // crossfade when the scene changes
+    tracks: {
+      cabin: { ogg: './assets/ambiance-cabin-loop.ogg', mp3: './assets/ambiance-cabin-loop.mp3' },
+      rainy: { ogg: './assets/ambiance-rainy-loop.ogg', mp3: './assets/ambiance-rainy-loop.mp3' }
+    }
+  };
+  var K = { on: 'xrs-cozy-live-on', scene: 'xrs-cozy-live-scene', size: 'xrs-cozy-live-size', frost: 'xrs-cozy-live-frost', still: 'xrs-cozy-live-still', amb: 'xrs-cozy-live-amb', vol: 'xrs-cozy-live-vol' };
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function isOwner() { return !!(window.XRS && XRS.user && XRS.user.id === COZY_OWNER_ID); }
@@ -3870,7 +3889,11 @@ document.addEventListener('click', function(e) {
   var quizView = document.getElementById('quiz-view'), mcView = document.getElementById('mc-view');
   var focusQuiz = document.getElementById('focus-quiz'), focusControls = document.getElementById('focus-controls');
   var mcBox = mcView.querySelector('.quiz-box');
-  var scene = null, video = null, pill = null, panel = null, mo = null, stillForced = false;
+  var scene = null, video = null, pill = null, ambBtn = null, dock = null, panel = null, mo = null, stillForced = false;
+  function volume() {
+    var v = parseFloat(get(K.vol));
+    return isFinite(v) ? Math.min(1, Math.max(0, v)) : AMBIANCE.volume;
+  }
   function pref() {
     var sc = get(K.scene), sz = get(K.size), fr = get(K.frost), st = get(K.still);
     return {
@@ -3878,7 +3901,9 @@ document.addEventListener('click', function(e) {
       scene: sc === 'rainy' ? 'rainy' : 'cabin',
       size: sz === '80' || sz === '50' ? sz : '65',
       frost: fr === 'light' || fr === 'medium' ? fr : 'clear',
-      still: st === '1' ? true : st === '0' ? false : !!(navigator.connection && navigator.connection.saveData)
+      still: st === '1' ? true : st === '0' ? false : !!(navigator.connection && navigator.connection.saveData),
+      amb: get(K.amb) === '1',
+      vol: volume()
     };
   }
   function activeView() {
@@ -3931,18 +3956,131 @@ document.addEventListener('click', function(e) {
     [quizView, mcView].forEach(function (v) { v.classList.remove('cz-view'); });
     [focusQuiz, mcBox].forEach(function (c) { c.classList.remove('cz-card'); });
   }
+  // ---- Ambiance sound engine (owner only). Muted on every load; starts only from a tap; lazy-loads audio on first start. ----
+  // Web Audio (looping AudioBufferSourceNode = gapless) with an <audio loop> fallback.
+  var amb = { ctx: null, master: null, bufs: {}, loading: {}, cur: null, el: null, elScene: null, session: false, fallbackOnly: false, desired: null, susT: 0, ext: null };
+  function ambExt() {
+    if (!amb.ext) {
+      var a = document.createElement('audio');
+      amb.ext = (a.canPlayType && /^(maybe|probably)$/.test(a.canPlayType('audio/ogg; codecs="vorbis"'))) ? 'ogg' : 'mp3';
+    }
+    return amb.ext;
+  }
+  function ambUrl(sc, ext) { return AMBIANCE.tracks[sc][ext] + '?v=' + AMBIANCE.v; }
+  function ambGain() { return Math.min(2, volume() * 2); }   // slider 0..1 -> gain 0..2 (files are mastered quiet, about -25 LUFS)
+  function ambMark(t) { if (dock) dock.setAttribute('data-amb-track', t || 'none'); }
+  function ambDecode(ctx, data) {
+    return new Promise(function (res, rej) { var r = ctx.decodeAudioData(data, res, rej); if (r && r.then) r.then(res, rej); });
+  }
+  function ambFetch(sc, ext) {
+    return fetch(ambUrl(sc, ext)).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(function (ab) { return ambDecode(amb.ctx, ab); });
+  }
+  function ambLoad(sc) {
+    if (amb.bufs[sc]) return Promise.resolve(amb.bufs[sc]);
+    if (amb.loading[sc]) return amb.loading[sc];
+    var first = ambExt(), other = first === 'ogg' ? 'mp3' : 'ogg';
+    amb.loading[sc] = ambFetch(sc, first).catch(function () { return ambFetch(sc, other); })
+      .then(function (b) { amb.bufs[sc] = b; delete amb.loading[sc]; return b; });
+    amb.loading[sc].catch(function () { delete amb.loading[sc]; });
+    return amb.loading[sc];
+  }
+  function ambToFallback() {
+    amb.fallbackOnly = true;
+    if (amb.cur) { try { amb.cur.src.stop(); } catch (e) {} amb.cur = null; }
+    if (amb.ctx) { try { amb.ctx.close(); } catch (e) {} amb.ctx = null; amb.master = null; }
+  }
+  function ambFail() { amb.session = false; ambMark(null); apply(); }
+  function ambElPlay(sc) {
+    if (!amb.el || amb.elScene !== sc) {
+      if (amb.el) { try { amb.el.pause(); } catch (e) {} }
+      var a = new Audio(); a.loop = true; a.preload = 'auto'; a.src = ambUrl(sc, ambExt());
+      amb.el = a; amb.elScene = sc;
+    }
+    amb.el.volume = Math.min(1, volume());
+    var pr = amb.el.play(); if (pr && pr.catch) pr.catch(ambFail);
+    ambMark(sc);
+  }
+  function ambCommit() {
+    var sc = amb.desired, c = amb.ctx;
+    if (!sc || !c || !amb.master) return;
+    if (!amb.bufs[sc]) { ambLoad(sc).then(ambCommit, function () { if (amb.session) { ambToFallback(); ambSync(true, sc); } }); return; }
+    clearTimeout(amb.susT);
+    var go = function () {
+      if (amb.desired !== sc || !amb.ctx) return;
+      if (amb.ctx.state !== 'running') { ambFail(); return; }
+      var now = amb.ctx.currentTime, fd = AMBIANCE.fadeSeconds;
+      if (!amb.cur || amb.cur.scene !== sc) {
+        var src = amb.ctx.createBufferSource(), g = amb.ctx.createGain();
+        src.buffer = amb.bufs[sc]; src.loop = true; src.loopStart = 0; src.loopEnd = amb.bufs[sc].duration;
+        g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + fd);
+        src.connect(g); g.connect(amb.master); src.start(0);
+        var old = amb.cur;
+        if (old) { try { old.g.gain.cancelScheduledValues(now); old.g.gain.setValueAtTime(old.g.gain.value, now); old.g.gain.linearRampToValueAtTime(0, now + fd); old.src.stop(now + fd + 0.1); } catch (e) {} }
+        amb.cur = { scene: sc, src: src, g: g };
+      }
+      amb.master.gain.setTargetAtTime(ambGain(), now, 0.35);
+      ambMark(sc);
+    };
+    if (c.state !== 'running') { var rp = c.resume(); if (rp && rp.then) rp.then(go, ambFail); else go(); } else go();
+  }
+  function ambPause() {
+    amb.desired = null;
+    if (amb.el) { try { amb.el.pause(); } catch (e) {} }
+    var c = amb.ctx;
+    if (c && c.state === 'running') {
+      try { amb.master.gain.setTargetAtTime(0, c.currentTime, 0.12); } catch (e) {}
+      clearTimeout(amb.susT);
+      amb.susT = setTimeout(function () { if (!amb.desired && amb.ctx && amb.ctx.state === 'running') { try { amb.ctx.suspend(); } catch (e) {} } }, 700);
+    }
+    ambMark(null);
+  }
+  function ambSync(showing, sc) {
+    if (!amb.session || !showing || document.hidden) { if (amb.desired || amb.el || amb.ctx) ambPause(); return; }
+    amb.desired = sc;
+    if (amb.fallbackOnly || !amb.ctx) ambElPlay(sc); else ambCommit();
+  }
+  function ambStart() {   // must run synchronously inside a tap
+    put(K.amb, '1'); amb.session = true;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC && !amb.fallbackOnly) {
+      try {
+        if (!amb.ctx) { amb.ctx = new AC(); amb.master = amb.ctx.createGain(); amb.master.gain.value = 0; amb.master.connect(amb.ctx.destination); }
+        var r = amb.ctx.resume(); if (r && r.catch) r.catch(function () {});
+        var ub = amb.ctx.createBuffer(1, 1, 22050), us = amb.ctx.createBufferSource();   // silent blip: unlocks audio on iOS
+        us.buffer = ub; us.connect(amb.ctx.destination); us.start(0);
+      } catch (e) { ambToFallback(); }
+    } else amb.fallbackOnly = true;
+    apply();
+  }
+  function ambStop() { put(K.amb, '0'); amb.session = false; ambPause(); apply(); }
+  function ambSetVolume(v) {
+    put(K.vol, String(v));
+    if (amb.ctx && amb.master && amb.desired) amb.master.gain.setTargetAtTime(ambGain(), amb.ctx.currentTime, 0.05);
+    if (amb.el) amb.el.volume = Math.min(1, v);
+  }
+  function ambDestroy() {
+    amb.session = false; amb.desired = null; clearTimeout(amb.susT);
+    if (amb.el) { try { amb.el.pause(); amb.el.removeAttribute('src'); amb.el.load(); } catch (e) {} amb.el = null; amb.elScene = null; }
+    if (amb.ctx) { try { amb.ctx.close(); } catch (e) {} amb.ctx = null; amb.master = null; amb.cur = null; amb.bufs = {}; amb.loading = {}; }
+  }
+  function ambLabel(p) { return amb.session ? '♪ Ambiance on' : p.amb ? '♪ Resume ambiance' : '♪ Add ambiance'; }
+  var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
   function apply() {
     var owner = isOwner(), view = owner ? activeView() : null, p = pref();
-    if (!owner) { if (!mo && !scene && !pill) return; document.body.classList.remove('cozy-on'); clearMarks(); if (mo) mo.takeRecords(); destroyScene(); if (pill) { pill.remove(); pill = null; } if (panel) { panel.remove(); panel = null; } return; }
+    if (!owner) { if (!mo && !scene && !pill) return; document.body.classList.remove('cozy-on'); clearMarks(); if (mo) mo.takeRecords(); destroyScene(); ambDestroy(); if (dock) { dock.remove(); dock = null; pill = null; ambBtn = null; } if (panel) { panel.remove(); panel = null; } return; }
     if (!mo) wire();
     ensureControls(p);
-    pill.hidden = !view;
+    dock.hidden = !view;
+    ambBtn.hidden = !p.on;
     if (!view) panel.hidden = true;
     var b = document.body;
     if (!view || !p.on) {
       b.classList.remove('cozy-on'); clearMarks();
       if (!p.on) destroyScene(); else if (video) video.pause();
       mo.takeRecords();
+      ambSync(false);
       return;
     }
     var still = p.still || stillForced || reduce.matches;
@@ -3954,6 +4092,7 @@ document.addEventListener('click', function(e) {
     (view === mcView ? mcBox : focusQuiz).classList.add('cz-card');
     setHeight(view);
     mo.takeRecords();
+    ambSync(true, p.scene);
     if (video) {
       if (p.scene !== 'cabin' || still || document.hidden) video.pause();
       else { var pr = video.play(); if (pr && pr.catch) pr.catch(function () { stillForced = true; apply(); }); }
@@ -3968,20 +4107,31 @@ document.addEventListener('click', function(e) {
       pill = document.createElement('button');
       pill.id = 'cozy-pill'; pill.type = 'button'; pill.setAttribute('aria-haspopup', 'true'); pill.setAttribute('aria-controls', 'cozy-panel');
       pill.onclick = function (e) { e.stopPropagation(); panel.hidden = !panel.hidden; pill.setAttribute('aria-expanded', String(!panel.hidden)); };
-      document.body.appendChild(pill);
+      ambBtn = document.createElement('button');
+      ambBtn.id = 'cozy-amb'; ambBtn.type = 'button';
+      ambBtn.onclick = function (e) { e.stopPropagation(); if (amb.session) ambStop(); else ambStart(); };
+      dock = document.createElement('div');
+      dock.id = 'cozy-dock'; dock.hidden = true;
+      dock.appendChild(ambBtn); dock.appendChild(pill);
+      document.body.appendChild(dock);
       panel = document.createElement('div');
       panel.id = 'cozy-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Cozy background');
       panel.onclick = function (e) {
         e.stopPropagation();
         var t = e.target.closest('button[data-k]'); if (!t) return;
         var k = t.getAttribute('data-k'), v = t.getAttribute('data-v');
+        if (k === 'amb') { if (v === '1') { if (!amb.session) ambStart(); } else if (amb.session || get(K.amb) === '1') ambStop(); return; }
         put(K[k], v);
         if (k === 'still' && v === '0') stillForced = false;
         apply();
       };
+      panel.addEventListener('input', function (e) { if (e.target && e.target.id === 'cozy-vol') ambSetVolume(parseFloat(e.target.value)); });
       document.body.appendChild(panel);
       document.addEventListener('click', function (e) { if (panel && !panel.hidden && e.target !== pill) { panel.hidden = true; pill.setAttribute('aria-expanded', 'false'); } });
     }
+    ambBtn.textContent = ambLabel(p);
+    ambBtn.setAttribute('aria-pressed', String(amb.session));
+    ambBtn.setAttribute('aria-label', amb.session ? 'Ambiance sound is on. Tap to mute' : 'Add ambiance sound');
     pill.textContent = p.on ? 'Cozy ✓' : 'Cozy off';
     pill.setAttribute('aria-pressed', String(p.on));
     pill.setAttribute('aria-label', 'Cozy background settings (' + (p.on ? 'on' : 'off') + ')');
@@ -3991,13 +4141,18 @@ document.addEventListener('click', function(e) {
       seg('Scene', 'scene', [['cabin', 'Cabin'], ['rainy', 'Rainy']], p.scene, true) +
       seg('Motion', 'still', [['0', 'Moving'], ['1', 'Still image']], p.still ? '1' : '0', true) +
       seg('Card size', 'size', [['80', '80%'], ['65', '65%'], ['50', '50%']], p.size, true) +
-      seg('See-through', 'frost', [['light', 'Light'], ['medium', 'Medium'], ['clear', 'Clear']], p.frost, true);
+      seg('See-through', 'frost', [['light', 'Light'], ['medium', 'Medium'], ['clear', 'Clear']], p.frost, true) +
+      seg('Ambiance sound', 'amb', [['1', amb.session ? 'On' : p.amb ? 'Resume' : 'Add'], ['0', 'Mute']], amb.session ? '1' : '0', true) +
+      '<div class="cz-row cz-dep"><div class="cz-lab">Volume</div><div class="cz-vol"><input type="range" id="cozy-vol" min="0" max="1" step="0.05" value="' + p.vol + '" aria-label="Ambiance volume"></div>' +
+      '<div class="cz-note">Starts muted each visit; tap to turn on.' + (isIOS ? ' On iPhone, the silent switch also mutes it.' : '') + '</div></div>';
   }
   function wire() {
     mo = new MutationObserver(function () { apply(); });
     [quizView, mcView, focusQuiz, focusControls].forEach(function (el) { mo.observe(el, { attributes: true, attributeFilter: ['class'] }); });
     window.addEventListener('resize', function () { var v = document.body.classList.contains('cozy-on') && activeView(); if (v) setHeight(v); });
-    document.addEventListener('visibilitychange', function () { if (document.hidden) { if (video) video.pause(); } else apply(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) { if (video) video.pause(); ambPause(); } else apply(); });
+    window.addEventListener('pagehide', function () { ambPause(); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) apply(); });
     if (reduce.addEventListener) reduce.addEventListener('change', apply);
   }
   if (window.XRS && XRS.on) XRS.on(apply);
