@@ -110,6 +110,8 @@ body.still-image .scene-cabin .scene-video{opacity:0;visibility:hidden}
 .fx-spill{left:-24%;top:62%;width:98%;height:26%;
   background:radial-gradient(ellipse at 50% 50%,rgba(255,150,70,.14) 0%,rgba(255,130,50,.06) 45%,rgba(0,0,0,0) 74%)}
 .fx-sky{left:39%;top:0;width:59%;height:74%;display:block}
+/* flame canvas = image-% box x 0..19, y 52..80 around the firebox; additive flames blend with the painted ones */
+.fx-fire{left:0;top:52%;width:19%;height:28%;display:block;mix-blend-mode:screen}
 body:not(.still-image) .scene-cabin.fx-on .fx-glow,
 body:not(.still-image) .scene-cabin.fx-on .fx-glow2,
 body:not(.still-image) .scene-cabin.fx-on .fx-spill{opacity:1}
@@ -547,6 +549,7 @@ body.theme-plain{background:var(--bg)}
     <div class="fx-spill" id="fxSpill"></div>
     <div class="fx-glow2" id="fxGlow2"></div>
     <div class="fx-glow" id="fxGlow"></div>
+    <canvas class="fx-fire" id="fxFire"></canvas>
     <canvas class="fx-sky" id="fxSky"></canvas>
   </div>
   <div class="scene-cabin-overlay"></div>
@@ -1092,63 +1095,184 @@ body.theme-plain{background:var(--bg)}
 </script>
 
 <script>
-// ---- Night-cabin motion engine (preview). One capped rAF loop (~30 fps): fire flicker, snow, star twinkle, lake shimmer.
-// Runs only while: tab visible + cozy cabin scene shown + not "Still" (Still is also forced by prefers-reduced-motion / saveData).
+// ---- Night-cabin motion engine (preview). One capped rAF loop (~30 fps): living fire (flame tongues, wisps, embers), fire-light flicker,
+// snow outside, star twinkle, lake shimmer. Runs only while: tab visible + cozy cabin scene shown + not "Still"
+// (Still is also forced by prefers-reduced-motion / saveData). No assets: flame sprites are generated in code.
 (function () {
-  var fx = document.getElementById('cabinFx'), cv = document.getElementById('fxSky');
+  var fxBox = document.getElementById('cabinFx'), cv = document.getElementById('fxSky'), fcv = document.getElementById('fxFire');
   var glow = document.getElementById('fxGlow'), glow2 = document.getElementById('fxGlow2'), spill = document.getElementById('fxSpill');
   var sceneEl = document.getElementById('sceneCabin');
-  if (!fx || !cv || !cv.getContext) return;
-  var ctx = cv.getContext('2d');
-  // canvas box = image-% rectangle (CV_L..CV_R, 0..CV_B); all art coordinates below are IMAGE percentages
+  if (!fxBox || !cv || !cv.getContext || !fcv || !fcv.getContext) return;
+  var ctx = cv.getContext('2d'), fctx = fcv.getContext('2d');
+  // ---------- sky canvas geometry (image %) ----------
   var CV_L = 39, CV_W = 59, CV_H = 74;
-  var OUTDOORS = [[40,0.5],[97,0.5],[97,73],[85.5,73],[85,67.5],[83.5,65.8],[64.5,65.8],[63.5,68],[61,70.5],[60,66.5],[40,63]];   // window/outdoor region only
+  var OUTDOORS = [[40,0.5],[97,0.5],[97,73],[85.5,73],[85,67.5],[83.5,65.8],[64.5,65.8],[63.5,68],[61,70.5],[60,66.5],[40,63]];
   var LAKE = [[53,50.5],[60,47],[70,46.8],[78,47.5],[88,49],[97,50.5],[97,57],[90,58.5],[86,60.5],[80,61.5],[72,62],[66,61.5],[60,60],[54,57]];
   var STARS = [[91.5,2.3],[86.3,1.4],[60.9,6.3],[70.9,2.6],[52.9,4.8],[52.6,15.8],[66.3,9.8],[81.3,2.0],[72.8,10.7],[64.6,2.0],[94.3,12.6],[75.2,6.3],[61.2,12.4],[65.8,5.3],[71.3,18.6],[90.7,20.5],[64.8,22.0],[85.0,6.9],[55.6,20.3],[71.2,22.7],[83.9,20.7],[48.2,6.3],[76.3,21.3],[95.2,7.6],[77.2,15.8],[42.4,22.0]];
-  var FLAKES = 52, FPS = 30;
+  // ---------- fire canvas geometry (image %) ----------
+  var FL = 0, FW = 19, FT = 52, FH = 28;
+  // flames live in the firebox opening, BEHIND the front log: top = arch, bottom = log ridge
+  var FLAME_CLIP = [[0,57.6],[4,56.2],[8,56.8],[12,58.6],[15,61.2],[15.3,71],[13,75],[10,71.8],[7.4,69.7],[3,72.3],[0,74.2]];
+  var EMBER_CLIP = [[0,57],[4,55.6],[8,56.2],[12,58],[15,60.5],[15.3,74],[13,77],[0,77.5]];
+  var RIDGE = [[0,74],[3,72],[7.4,69.6],[10,71.6],[13,75],[15.3,75]];
+  var FLAKES = 90, FPS = 30, TONGUES_MAX = 30, WISPS_MAX = 28, EMBERS_MAX = 46;
   function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   var R = rng(20261203);
-  var flakes = [], stars = [], streaks = [];
-  for (var i = 0; i < 70; i++) {
-    var depth = R();                                                   // 0 far .. 1 near
+  var flakes = [], stars = [], streaks = [], bokeh = [];
+  var i, depth;
+  for (i = 0; i < 70; i++) {          // original flakes first (same random sequence as before) ...
+    depth = R();
     flakes.push({ u: R(), v: R(), r: 0.85 + depth * 1.55, sp: 8 + depth * 24, a: 0.32 + depth * 0.58, ph: R() * 6.28, fq: 0.25 + R() * 0.5, am: 3 + R() * 8 });
   }
   STARS.forEach(function (p) { stars.push({ x: p[0], y: p[1], ph: R() * 6.28, w: 0.35 + R() * 0.65, r: 0.9 + R() * 0.7, big: R() < 0.25 }); });
   for (i = 0; i < 16; i++) streaks.push({ x: 64 + R() * 29, y: 50.8 + R() * 8.4, len: 1.4 + R() * 4.2, ph: R() * 6.28, w: 0.18 + R() * 0.42, dr: 0.6 + R() * 1.4 });
-  var cw = 0, ch = 0, dpr = 1, k = 1, running = false, raf = 0, last = 0, t = 0, nFlakes = FLAKES;
+  for (i = 0; i < 30; i++) {          // ... then the extra flakes (same fall speed / drift model)
+    depth = R();
+    flakes.push({ u: R(), v: R(), r: 0.85 + depth * 1.55, sp: 8 + depth * 24, a: 0.32 + depth * 0.58, ph: R() * 6.28, fq: 0.25 + R() * 0.5, am: 3 + R() * 8 });
+  }
+  for (i = 0; i < 7; i++) bokeh.push({ u: R(), v: R() * 0.7, r: 3.0 + R() * 1.8, sp: 22 + R() * 10, a: 0.13 + R() * 0.13, ph: R() * 6.28, fq: 0.2 + R() * 0.3, am: 4 + R() * 6 });
+  // ---------- generated sprites (soft, no filters; Safari-safe) ----------
+  function smooth(a, b, x) { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }
+  function pal(h) {   // heat 0..1 -> colour: deep red -> orange -> amber -> pale yellow
+    h = Math.max(0, Math.min(1, h));
+    var st = [[0, 150, 22, 6], [0.30, 226, 70, 14], [0.62, 255, 146, 40], [1, 255, 228, 150]], j = 0; while (j < 2 && h > st[j + 1][0]) j++;
+    var t = (h - st[j][0]) / (st[j + 1][0] - st[j][0]);
+    return [st[j][1] + (st[j + 1][1] - st[j][1]) * t, st[j][2] + (st[j + 1][2] - st[j][2]) * t, st[j][3] + (st[j + 1][3] - st[j][3]) * t];
+  }
+  function mkCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  var FLAME_W = 44, FLAME_H = 112, tongueSprites = [];   // [variant][stage 0..3]
+  [{ lean: 0.10, wid: 0.46, pw: 1.0 }, { lean: -0.12, wid: 0.40, pw: 1.15 }, { lean: 0.04, wid: 0.52, pw: 0.85 }].forEach(function (V) {
+    var row = [];
+    [0, -0.17, -0.34, -0.52].forEach(function (off) {
+      var c = mkCanvas(FLAME_W, FLAME_H), cx = c.getContext('2d'), im = cx.createImageData(FLAME_W, FLAME_H), d = im.data;
+      for (var py = 0; py < FLAME_H; py++) {
+        var y = py / (FLAME_H - 1);                                  // 0 tip .. 1 base
+        var xc = 0.5 + V.lean * Math.pow(1 - y, 1.8);               // tip leans
+        var hw = V.wid * Math.pow(y, 0.95) * (0.55 + 0.45 * smooth(0, 0.4, y)) + 0.03;
+        var env = smooth(0, 0.16, y) * (1 - smooth(0.84, 1, y));
+        for (var px = 0; px < FLAME_W; px++) {
+          var dx = (px / (FLAME_W - 1) - xc) / hw, dens = Math.exp(-dx * dx * 2.4 * V.pw) * env;
+          var col = pal(0.12 + y * 0.78 + (1 - Math.min(1, Math.abs(dx))) * 0.22 + off), k = (py * FLAME_W + px) * 4;
+          d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = Math.round(255 * Math.min(1, dens));
+        }
+      }
+      cx.putImageData(im, 0, 0); row.push(c);
+    });
+    tongueSprites.push(row);
+  });
+  var emberSprites = [];
+  [[255, 236, 170], [255, 160, 60], [214, 70, 18]].forEach(function (col) {
+    var c = mkCanvas(24, 24), cx = c.getContext('2d'), g = cx.createRadialGradient(12, 12, 0, 12, 12, 12);
+    g.addColorStop(0, 'rgba(' + col.join(',') + ',1)'); g.addColorStop(0.28, 'rgba(' + col.join(',') + ',0.8)'); g.addColorStop(1, 'rgba(' + col.join(',') + ',0)');
+    cx.fillStyle = g; cx.fillRect(0, 0, 24, 24); emberSprites.push(c);
+  });
+  var softSprite = (function () { var c = mkCanvas(32, 32), cx = c.getContext('2d'), g = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, 'rgba(240,246,255,0.9)'); g.addColorStop(0.45, 'rgba(236,243,255,0.4)'); g.addColorStop(1, 'rgba(236,243,255,0)'); cx.fillStyle = g; cx.fillRect(0, 0, 32, 32); return c; })();
+  // ---------- state ----------
+  var cw = 0, ch = 0, dpr = 1, k = 1, fcw = 0, fch = 0, uX = 1, uY = 1;
+  var running = false, raf = 0, last = 0, t = 0, nFlakes = FLAKES, tMax = TONGUES_MAX, wMax = WISPS_MAX, eMax = EMBERS_MAX;
   var jitter = 0, jTarget = 0, jNext = 0, avgMs = 0, nFrames = 0, degraded = false, lowStreak = 0;
+  var tongues = [], wisps = [], embers = [], emitT = 0, emitW = 0, emitE = 0, flare = 0, nextFlare = 1.6, inten = 1;
   function px(xp) { return (xp - CV_L) / CV_W * cw; }
   function py(yp) { return yp / CV_H * ch; }
+  function fxp(xp) { return (xp - FL) / FW * fcw; }
+  function fyp(yp) { return (yp - FT) / FH * fch; }
   function size() {
     var w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
     dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    cw = Math.round(w * dpr); ch = Math.round(h * dpr); k = w / 330 * dpr;   // 330 css px = reference canvas width (390px phone)
+    cw = Math.round(w * dpr); ch = Math.round(h * dpr); k = w / 330 * dpr;
     if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch;
+    var fw = fcv.clientWidth, fh = fcv.clientHeight;
+    if (fw && fh) { fcw = Math.round(fw * dpr); fch = Math.round(fh * dpr); if (fcv.width !== fcw) fcv.width = fcw; if (fcv.height !== fch) fcv.height = fch; uX = fcw / FW; uY = fch / FH; }
   }
-  function poly(P) { ctx.beginPath(); for (var j = 0; j < P.length; j++) { var X = px(P[j][0]), Y = py(P[j][1]); if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); } ctx.closePath(); }
+  function polyOn(c, P, X, Y) { c.beginPath(); for (var j = 0; j < P.length; j++) { var a = X(P[j][0]), b = Y(P[j][1]); if (j) c.lineTo(a, b); else c.moveTo(a, b); } c.closePath(); }
+  function ridge(x) { for (var j = 0; j < RIDGE.length - 1; j++) { var a = RIDGE[j], b = RIDGE[j + 1]; if (x <= b[0]) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); } return RIDGE[RIDGE.length - 1][1]; }
+  function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) / 0.7; }
+  // ---------- fire ----------
+  function spawnTongue(big) {
+    var x = Math.max(3.2, Math.min(10.8, 6.6 + gauss() * 2.0)), life = 0.5 + Math.random() * 0.65;
+    tongues.push({ x: x, y: ridge(x) + 0.9, age: 0, life: life, h: (5.2 + Math.random() * 3.6) * (big ? 1.45 : 1), w: 1.7 + Math.random() * 1.3, v: (Math.random() * 3) | 0,
+      sw: 0.5 + Math.random() * 0.9, sf: 2 + Math.random() * 3.2, sp: Math.random() * 6.28, lean: gauss() * 0.14, a: 0.30 + Math.random() * 0.22 });
+  }
+  function spawnWisp(big) {
+    var x = Math.max(3.6, Math.min(10.4, 6.6 + gauss() * 1.8));
+    wisps.push({ x: x, y: ridge(x) - 2.2 - Math.random() * 2.5, age: 0, life: 0.65 + Math.random() * 0.8, rise: (4.5 + Math.random() * 5.5) * (big ? 1.4 : 1), h: 2.6 + Math.random() * 2.2, w: 1.0 + Math.random() * 1.0,
+      v: (Math.random() * 3) | 0, sw: 0.5 + Math.random() * 1.2, sf: 2.5 + Math.random() * 3, sp: Math.random() * 6.28, a: 0.22 + Math.random() * 0.2 });
+  }
+  function spawnEmber(burst) {
+    var x = 4.6 + Math.random() * 5.8;
+    embers.push({ x: x, y: ridge(x) - 0.5 - Math.random() * 1.5, vx: (Math.random() - 0.5) * 2.6, vy: -(3.2 + Math.random() * 5.6) * (burst ? 1.25 : 1), age: 0, life: 0.9 + Math.random() * 1.5, r: 0.55 + Math.random() * 0.6, fl: Math.random() * 6.28 });
+  }
+  function fireStep(dt) {
+    // irregular intensity: slow breathing + gusts, plus an occasional bigger flare with a small burst of sparks (crackle-like)
+    nextFlare -= dt; if (nextFlare <= 0) { flare = 1; nextFlare = 2.2 + Math.random() * 3.6; var n = 4 + (Math.random() * 4 | 0); for (var q = 0; q < n; q++) { if (tongues.length < tMax + 8) spawnTongue(true); } for (q = 0; q < 7 + (Math.random() * 6 | 0); q++) if (embers.length < eMax) spawnEmber(true); for (q = 0; q < 3; q++) if (wisps.length < wMax) spawnWisp(true); }
+    flare *= Math.exp(-dt / 0.55);
+    inten = 1 + 0.15 * Math.sin(t * 2 * Math.PI / 2.9) + 0.11 * Math.sin(t * 2 * Math.PI / 1.7 + 1.0) + 0.07 * Math.sin(t * 2 * Math.PI / 0.83 + 2.1) + 0.5 * flare;
+    emitT += dt * 15 * inten * (tMax / TONGUES_MAX); while (emitT >= 1) { emitT -= 1; if (tongues.length < tMax) spawnTongue(false); }
+    emitW += dt * 9 * inten * (wMax / WISPS_MAX); while (emitW >= 1) { emitW -= 1; if (wisps.length < wMax) spawnWisp(false); }
+    emitE += dt * (5 + 4 * flare) * (eMax / EMBERS_MAX); while (emitE >= 1) { emitE -= 1; if (embers.length < eMax) spawnEmber(false); }
+    var j;
+    for (j = tongues.length - 1; j >= 0; j--) { var p = tongues[j]; p.age += dt; if (p.age >= p.life) tongues.splice(j, 1); }
+    for (j = wisps.length - 1; j >= 0; j--) { p = wisps[j]; p.age += dt; if (p.age >= p.life) wisps.splice(j, 1); }
+    for (j = embers.length - 1; j >= 0; j--) { p = embers[j]; p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy *= Math.exp(-0.5 * dt); p.vx += Math.sin(t * 5 + p.fl) * 0.9 * dt; if (p.age >= p.life) embers.splice(j, 1); }
+  }
+  function drawFire() {
+    fctx.clearRect(0, 0, fcw, fch);
+    fctx.globalCompositeOperation = 'lighter';
+    fctx.save(); polyOn(fctx, FLAME_CLIP, fxp, fyp); fctx.clip();
+    var j, p, tau, e, sp, w, h, X, Y, top;
+    var breathe = 0.85 + 0.2 * inten;
+    for (j = 0; j < tongues.length; j++) {
+      p = tongues[j]; tau = p.age / p.life; e = Math.sin(Math.PI * tau);
+      h = p.h * (0.35 + 0.65 * Math.pow(e, 0.8)) * (0.78 + 0.28 * inten); w = p.w * (0.75 + 0.25 * e);
+      X = fxp(p.x + Math.sin(t * p.sf + p.sp) * p.sw * (0.4 + tau)); Y = fyp(p.y);
+      sp = tongueSprites[p.v][Math.min(3, (tau * 3.4) | 0)];
+      top = p.y - h; var fade = smooth(57.8, 62.5, top + h * 0.2);          // soften near the arch
+      fctx.globalAlpha = Math.min(1, p.a * Math.pow(e, 0.6) * breathe * (0.35 + 0.65 * fade));
+      fctx.setTransform(1, 0, p.lean + Math.sin(t * p.sf * 0.8 + p.sp) * 0.08, 1, X - (p.lean) * h * uY, Y);   // slight shear = tip sways
+      fctx.drawImage(sp, -w * 0.75 * uX, -h * uY, w * 1.5 * uX, h * uY);
+    }
+    for (j = 0; j < wisps.length; j++) {
+      p = wisps[j]; tau = p.age / p.life; e = Math.sin(Math.PI * tau);
+      X = fxp(p.x + Math.sin(t * p.sf + p.sp) * p.sw * (0.5 + tau)); Y = fyp(p.y - p.rise * tau);
+      sp = tongueSprites[p.v][Math.min(3, 1 + ((tau * 2.6) | 0))]; h = p.h * (1 - 0.35 * tau); w = p.w * (1 - 0.3 * tau);
+      fctx.globalAlpha = Math.min(1, p.a * Math.pow(e, 0.8) * breathe * smooth(57.8, 62, p.y - p.rise * tau));
+      fctx.setTransform(1, 0, Math.sin(t * p.sf * 0.8 + p.sp) * 0.12, 1, X, Y);
+      fctx.drawImage(sp, -w * 0.75 * uX, -h * uY, w * 1.5 * uX, h * uY);
+    }
+    fctx.restore();
+    // sparks / embers (may drift above the flames, still inside the opening)
+    fctx.save(); fctx.setTransform(1, 0, 0, 1, 0, 0); polyOn(fctx, EMBER_CLIP, fxp, fyp); fctx.clip();
+    for (j = 0; j < embers.length; j++) {
+      p = embers[j]; tau = p.age / p.life; var tw = 0.65 + 0.35 * Math.sin(t * 22 + p.fl);
+      sp = emberSprites[tau < 0.3 ? 0 : tau < 0.65 ? 1 : 2]; var r = p.r * (1 - 0.45 * tau) * k * 2.4;
+      fctx.globalAlpha = Math.min(1, (1 - tau) * 1.1 * tw) * 0.95; fctx.drawImage(sp, fxp(p.x) - r, fyp(p.y) - r, r * 2, r * 2);
+    }
+    fctx.restore(); fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.globalAlpha = 1; fctx.globalCompositeOperation = 'source-over';
+  }
+  // ---------- fire-light flicker on the room (wall / sill / book) ----------
   function flicker(dt) {
-    // slow pulses (1-3 s) + quick randomised jitter, kept to roughly +-8% light
     jNext -= dt; if (jNext <= 0) { jTarget = (Math.random() - 0.5) * 0.09; jNext = 0.05 + Math.random() * 0.11; }
     jitter += (jTarget - jitter) * Math.min(1, dt * 16);
     var slow = 0.032 * Math.sin(t * 2 * Math.PI / 2.7) + 0.022 * Math.sin(t * 2 * Math.PI / 1.35 + 1.1) + 0.012 * Math.sin(t * 2 * Math.PI / 0.62 + 2.3);
-    var f = Math.max(0.88, Math.min(1.1, 1 + slow + jitter));
+    var f = Math.max(0.86, Math.min(1.14, 1 + slow + jitter + (inten - 1) * 0.14));
     glow.style.opacity = (0.9 * f).toFixed(3); glow.style.transform = 'scale(' + (1 + (f - 1) * 0.35).toFixed(4) + ')';
     glow2.style.opacity = (0.9 * (1 + (f - 1) * 0.7)).toFixed(3);
     spill.style.opacity = (0.9 * (1 + (f - 1) * 0.9)).toFixed(3);
   }
-  function draw(dt) {
+  // ---------- sky / snow / lake ----------
+  function drawSky(dt) {
     ctx.clearRect(0, 0, cw, ch);
-    // stars (sky only; the canvas never covers the room)
     ctx.globalCompositeOperation = 'source-over';
-    for (var i = 0; i < stars.length; i++) {
+    var i;
+    for (i = 0; i < stars.length; i++) {
       var s = stars[i], tw = 0.5 + 0.5 * Math.sin(t * s.w * 1.6 + s.ph); tw = tw * tw;
       var X = px(s.x), Y = py(s.y), a = 0.12 + 0.62 * tw, r = s.r * k;
       ctx.fillStyle = 'rgba(205,224,255,' + (a * 0.28).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(X, Y, r * 2.1, 0, 6.2832); ctx.fill();
       ctx.fillStyle = 'rgba(244,248,255,' + a.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(X, Y, r * 0.75, 0, 6.2832); ctx.fill();
       if (s.big && tw > 0.35) { ctx.strokeStyle = 'rgba(230,240,255,' + (a * 0.5).toFixed(3) + ')'; ctx.lineWidth = Math.max(1, k * 0.6); ctx.beginPath(); ctx.moveTo(X - r * 3.2, Y); ctx.lineTo(X + r * 3.2, Y); ctx.moveTo(X, Y - r * 3.2); ctx.lineTo(X, Y + r * 3.2); ctx.stroke(); }
     }
-    // lake shimmer: soft, slow, clipped to the water
-    ctx.save(); poly(LAKE); ctx.clip(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    ctx.save(); polyOn(ctx, LAKE, px, py); ctx.clip(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
     for (i = 0; i < streaks.length; i++) {
       var q = streaks[i], p = 0.5 + 0.5 * Math.sin(t * q.w + q.ph), al = 0.02 + 0.11 * p * p;
       var cx = px(q.x + Math.sin(t * 0.17 * q.dr + q.ph) * 1.1), cy = py(q.y), hl = q.len / CV_W * cw * 0.5;
@@ -1156,18 +1280,26 @@ body.theme-plain{background:var(--bg)}
       ctx.beginPath(); ctx.moveTo(cx - hl, cy); ctx.lineTo(cx + hl, cy); ctx.stroke();
     }
     ctx.restore();
-    // snow: only inside the outdoor polygon, so it never falls across the room, hearth, mug or book
-    ctx.save(); poly(OUTDOORS); ctx.clip(); ctx.globalCompositeOperation = 'source-over';
+    ctx.save(); polyOn(ctx, OUTDOORS, px, py); ctx.clip(); ctx.globalCompositeOperation = 'source-over';
     var wind = 3.5 + 2.5 * Math.sin(t * 0.13);
     for (i = 0; i < nFlakes; i++) {
       var f = flakes[i];
-      f.v += f.sp * dt / (ch / dpr) ; if (f.v > 0.78) { f.v = -0.02; f.u = Math.random(); }
+      f.v += f.sp * dt / (ch / dpr); if (f.v > 0.78) { f.v = -0.02; f.u = Math.random(); }
       f.u += (wind * (0.4 + f.r * 0.3) + Math.sin(t * f.fq + f.ph) * f.am) * dt / (cw / dpr);
       if (f.u > 1.02) f.u = -0.02; else if (f.u < -0.02) f.u = 1.02;
       ctx.fillStyle = 'rgba(236,243,255,' + f.a.toFixed(3) + ')';
       var fx2 = f.u * cw, fy = f.v * ch, rr = f.r * k;
       if (rr < 1.1) ctx.fillRect(fx2, fy, rr * 1.5, rr * 1.5); else { ctx.beginPath(); ctx.arc(fx2, fy, rr, 0, 6.2832); ctx.fill(); }
     }
+    var nb = degraded ? 3 : bokeh.length;       // a few larger, blurrier foreground flakes for depth
+    for (i = 0; i < nb; i++) {
+      var b = bokeh[i];
+      b.v += b.sp * dt / (ch / dpr); if (b.v > 0.8) { b.v = -0.04; b.u = Math.random(); }
+      b.u += (wind * 0.9 + Math.sin(t * b.fq + b.ph) * b.am) * dt / (cw / dpr);
+      if (b.u > 1.04) b.u = -0.04; else if (b.u < -0.04) b.u = 1.04;
+      var br = b.r * k; ctx.globalAlpha = b.a; ctx.drawImage(softSprite, b.u * cw - br, b.v * ch - br, br * 2, br * 2);
+    }
+    ctx.globalAlpha = 1;
     ctx.restore();
   }
   function tick(ts) {
@@ -1176,11 +1308,11 @@ body.theme-plain{background:var(--bg)}
     if (ts - last < 1000 / FPS - 2) return;
     var dt = Math.min(0.1, (ts - last) / 1000); if (!last) dt = 1 / FPS; last = ts; t += dt;
     var t0 = performance.now();
-    flicker(dt); draw(dt);
+    fireStep(dt); flicker(dt); drawFire(); drawSky(dt);
     var ms = performance.now() - t0; avgMs = avgMs ? avgMs * 0.95 + ms * 0.05 : ms; nFrames++;
-    // auto-degrade for slow devices: fewer flakes and 20 fps if the work per frame stays high
-    if (!degraded && nFrames > 90) { if (avgMs > 6) lowStreak++; else lowStreak = 0; if (lowStreak > 60) { degraded = true; FPS = 20; nFlakes = 26; } }
-    window.__cozyFx.frames = nFrames; window.__cozyFx.avgMs = +avgMs.toFixed(2); window.__cozyFx.fps = FPS; window.__cozyFx.degraded = degraded;
+    // auto-degrade for slow devices: fewer flakes / flame particles and 20 fps if the work per frame stays high
+    if (!degraded && nFrames > 90) { if (avgMs > 6) lowStreak++; else lowStreak = 0; if (lowStreak > 60) { degraded = true; FPS = 20; nFlakes = 52; tMax = 14; wMax = 12; eMax = 22; } }
+    var o = window.__cozyFx; o.frames = nFrames; o.avgMs = +avgMs.toFixed(2); o.fps = FPS; o.degraded = degraded; o.tongues = tongues.length; o.wisps = wisps.length; o.embers = embers.length; o.flakes = nFlakes; o.intensity = +inten.toFixed(2);
   }
   function wanted() {
     var b = document.body;
@@ -1192,13 +1324,13 @@ body.theme-plain{background:var(--bg)}
     sceneEl.classList.toggle('fx-on', on);
     window.__cozyFx.active = on;
     if (on && !running) { size(); running = true; last = 0; raf = requestAnimationFrame(tick); }
-    else if (!on && running) { running = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, cw, ch); }
+    else if (!on && running) { running = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, cw, ch); fctx.clearRect(0, 0, fcw, fch); tongues.length = 0; wisps.length = 0; embers.length = 0; }
     if (!on) { glow.style.opacity = ''; glow2.style.opacity = ''; spill.style.opacity = ''; glow.style.transform = ''; }
   }
   window.__cozyFx = { active: false, frames: 0, avgMs: 0, fps: FPS, degraded: false };
   window.__fxSync = sync;
   window.addEventListener('resize', function () { if (running) size(); });
-  if (window.ResizeObserver) new ResizeObserver(function () { if (running) size(); }).observe(cv);
+  if (window.ResizeObserver) { var ro = new ResizeObserver(function () { if (running) size(); }); ro.observe(cv); ro.observe(fcv); }
   document.addEventListener('visibilitychange', sync);
   sync();
 })();
