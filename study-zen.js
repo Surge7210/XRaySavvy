@@ -207,18 +207,18 @@
     if (COZY_DOCK_V2 && dock && !dock.hidden) reserve = dock.offsetHeight + (focus ? 20 : 14);
     var h = Math.max(260, window.innerHeight - top - tb - reserve);
     document.body.style.setProperty('--cz-h', h + 'px');
-    // Castle only: pin the card below the castle/dragons when there is enough room above the dock.
-    // Video frame: dragons ~25-30%, castle ~30-47%. Pin further down (~56% of the viewport) so the
-    // castle and a bit of the hillside stay visible. Use visualViewport / fallback so Safari toolbars
-    // are accounted for. If the remaining band is too short (e.g. a short phone with tabs shown),
-    // fall back to the normal centered card; the long-question page-scroll fix below still applies.
+    // Castle only: pin the card just under the castle base when there is enough room above the dock.
+    // Video frame: dragons ~25-30%, castle ~30-47%. Pin at ~44% of the viewport (owner red line,
+    // just under the castle). Use visualViewport / fallback so Safari toolbars are accounted for.
+    // If the remaining band is too short (e.g. a short phone with tabs shown), fall back to the
+    // normal centered card; the long-question page-scroll fix below still applies.
     document.body.classList.remove('cz-castle-pin');
     document.body.style.removeProperty('--cz-castle-pad');
     document.body.style.removeProperty('--cz-castle-max');
     if (document.body.classList.contains('cz-rainy')) {
       var vv = window.visualViewport;
       var vhC = (vv && vv.height) ? vv.height : window.innerHeight;
-      var line = vhC * 0.56;
+      var line = vhC * 0.44;
       var dockTopVP = (dock && !dock.hidden) ? dock.getBoundingClientRect().top : (vhC - tb - 8);
       var avail = dockTopVP - line - 10;
       var viewTop0 = view.getBoundingClientRect().top + (window.scrollY || 0);
