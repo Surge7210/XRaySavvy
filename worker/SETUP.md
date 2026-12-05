@@ -101,3 +101,12 @@ copy it all, and paste over the code in the Cloudflare editor, then tap **Deploy
 At the top of `worker.js` is `const MODEL = 'gemini-3.5-flash-lite';`. If Google ever
 retires that model, change it to another free model from
 https://ai.google.dev/gemini-api/docs/models, then tap **Deploy** again.
+
+---
+
+## Updating the Worker later (picture-question filter)
+
+`worker/worker.js` has the quiz prompts plus a copy of the picture-question filter (the block between
+`BEGIN QUESTION_FILTER_CORE` and `END QUESTION_FILTER_CORE`). The same filter lives in `question-filter.js` for the page.
+If you change the filter, edit `question-filter.js`, run `node tools/sync-question-filter.js`, run
+`node --test tests/question-filter.test.js`, then re-paste `worker/worker.js` into the Worker and **Deploy**.

@@ -13,6 +13,9 @@ import { DurableObject } from 'cloudflare:workers';
 //                 (every field is copied from the notes; anything not stated is exactly "not on slides")
 // GET ?action=usage (Authorization: Bearer <Supabase access token>) -> owner-only usage counts.
 //   Every request is counted in the UsageCounter Durable Object (SQLite, hourly UTC buckets, one row write per request).
+// Question quality: questions that point at a picture, a label, a slide/page number or "the notes" are unanswerable in
+//   a quiz (the student can't see the slides), so the prompts forbid them, the model flags them with requiresVisual,
+//   and a deterministic filter (QUESTION_FILTER_CORE below, kept identical to question-filter.js) drops any that slip by.
 // The Gemini key lives ONLY in the Worker
 // secret GEMINI_API_KEY (Settings > Variables and Secrets). Never paste it here.
 
@@ -30,6 +33,7 @@ const MAX_FOCUS_CHARS = 300;
 const MAX_QUESTION_CHARS = 500;     // 'ask' question length
 const MAX_SUMMARY_CHARS = 4000;     // summary sent back with 'explain'
 const MAX_SECTION_QUESTIONS = 6;
+const MAX_EXTRA = 6;                // spare questions requested per call to cover ones the picture filter drops
 // Photo reading ('ocr'): the page shrinks each photo to ~1600px JPEG (~150-600 KB) before sending.
 const MAX_OCR_BODY_BYTES = 8 * 1024 * 1024;   // whole 'ocr' request body
 const MAX_OCR_IMAGES = 4;                     // photos per request (the page sends 1 at a time)
@@ -58,15 +62,92 @@ const RESPONSE_SCHEMA = {
           answerIndex: { type: 'INTEGER', description: 'Index (0-3) of the correct choice for mc; -1 for short' },
           answer: { type: 'STRING', description: 'The correct answer in a few words' },
           explanation: { type: 'STRING', description: '1-3 sentences explaining why the answer is correct (mechanism or reasoning), based only on the provided text; not a restatement of the answer' },
-          sourceHint: { type: 'STRING', description: 'Where in the notes this came from, e.g. "Slide 12" or "Page 3"' }
+          sourceHint: { type: 'STRING', description: 'Where in the notes this came from, e.g. "Slide 12" or "Page 3"' },
+          requiresVisual: { type: 'BOOLEAN', description: 'true if answering needs to SEE a picture, figure, diagram, photo, radiograph, label, arrow or slide (such a question should not be written at all). false if the question and its choices are fully answerable from words alone.' }
         },
-        required: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint'],
-        propertyOrdering: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint']
+        required: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint', 'requiresVisual'],
+        propertyOrdering: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint', 'requiresVisual']
       }
     }
   },
   required: ['questions']
 };
+
+// BEGIN QUESTION_FILTER_CORE
+const QF_VERSION = 1;
+
+// Picture words that always mean "a picture" ("the figure", "in the diagram").
+const QF_STRICT = '(?:figures?|diagrams?|pictures?|photos?|photographs?|illustrations?|screenshots?|drawings?|slides?|clip ?art|animations?)';
+// Ambiguous picture words ("image", "radiograph", "film" can be a concept or a picture): they only count after a pointing word.
+const QF_LOOSE = '(?:images?|radiographs?|films?|scans?|graphs?|charts?|tables?|x-?rays? (?:images?|pictures?|films?|photos?|radiographs?))';
+// A concept noun after the picture word means the question is about the concept ("this image receptor", "this film speed").
+const QF_CONCEPT = '(?!\\s+(?:receptors?|quality|contrast|density|noise|sharpness|resolution|formation|acquisition|processing|display|artifacts?|intensifiers?|plates?|matrix|brightness|distortion|detail|production|data|capture|analysis|recording|reader|signal|layer|size|magnification|criteria|characteristics|properties|features?|evaluation|critique|appearance|geometry|labeling|identification|markers?|orientation|annotation|techniques?|factors?|principles?|protection|intensity|chains?|systems?|dose|safety|equipment|speed|latitude|types?|modalit(?:y|ies)|parameters|settings|badges?|emulsion|base|cassettes?|storage|handling|library|archiving|post-?processing|histograms?|index))';
+const QF_END = '(?![\\w-])';
+
+const QF_RULES = [
+  // "this image", "these radiographs", "the above chart", "the image shown" ... (not "this image receptor")
+  ['pointer + picture', new RegExp('\\b(?:this|that|these|those|above|below|shown|pictured|depicted|displayed|accompanying|attached|adjacent)\\s+(?:[a-z-]+\\s+){0,2}(?:' + QF_STRICT + '|' + QF_LOOSE + ')' + QF_END + QF_CONCEPT, 'i')],
+  // "Which of the following radiographs shows ...", "the following images are ..."
+  ['following images', /\bfollowing\s+(?:[a-z-]+\s+)?(?:images?|radiographs?|films?|scans?|x-?rays? (?:images?|pictures?|films?)|figures?|diagrams?|pictures?|photos?|illustrations?)\s+(?:show|shows|demonstrate|demonstrates|depict|depicts|represent|represents|illustrate|illustrates|display|displays|exhibit|exhibits|is|are|has|have|best|most|would|can|could|appears?)\b/i],
+  // "in/on/from the figure|diagram|picture|photo|illustration|slide|screenshot" (needs an article)
+  ['in the figure', new RegExp('\\b(?:in|on|from|within|using|use|see|refer to|look at|examine|view|study|review|observe|notice|based on|according to)\\s+(?:the|this|that|these|those|each|every|an?)\\s+(?:[a-z-]+\\s+)?' + QF_STRICT + QF_END, 'i')],
+  ['picture shown', new RegExp('\\b(?:' + QF_STRICT + '|images?|radiographs?|films?|scans?|graphs?|charts?|tables?)\\s+(?:below|above|here|shown|pictured|depicted|displayed|provided|presented|given|at (?:the )?(?:left|right|top|bottom)|on (?:the )?(?:left|right|top|bottom))' + QF_END, 'i')],
+  // "the image shows ...", "shown in the image" (the bare noun "image"/"picture"/"photo", with "the")
+  ['the image shows', /\b(?:what|which|where|who|how many)\s+(?:does|do|is|are)\s+the\s+(?:image|picture|photo)\s+(?:show|depict|demonstrate|display|represent|illustrate)|\b(?:shown|demonstrated|depicted|visible|seen|displayed|identified|labeled|labelled)\s+(?:in|on)\s+the\s+(?:image|picture|photo)\b/i],
+  ['side of the image', new RegExp('\\b(?:left|right|top|bottom|upper|lower|center|middle)\\s+(?:side\\s+|half\\s+|corner\\s+|portion\\s+|part\\s+)?of\\s+(?:the|this)\\s+(?:' + QF_STRICT + '|images?|radiographs?|films?|scans?|graphs?|charts?)' + QF_END, 'i')],
+  // "Figure 3", "Fig. 2-4"
+  ['figure number', /\bfig(?:ure)?s?\.?\s*#?\d/i],
+  // slide / page numbers and the deck itself
+  ['slide/page number', /\b(?:slides?|pages?|pgs?\.?|p\.)\s*#?\d+/i],
+  ['slide', /\bslides?\b|\bslide ?deck\b|\bpowerpoint\b|\bppt\b/i],
+  ['the notes', /\b(?:in|on|from|of|to|per|by)\s+(?:the|these|your|our|this|that)\s+(?:class\s+|lecture\s+|study\s+)?(?:notes|handout|handouts|presentation|document|pdf|worksheet|study guide)\b|\baccording to (?:the|these|your|this)\s+(?:class\s+|lecture\s+|study\s+)?(?:notes|handout|presentation|document|pdf|worksheet|study guide)\b/i],
+  // shown / pictured / depicted
+  ['shown here', /\b(?:shown|pictured|depicted|displayed|illustrated|seen|visible)\s+(?:here|below|above|at (?:the )?(?:left|right|top|bottom))\b|\b(?:as|is|are)\s+(?:shown|pictured|depicted|displayed)\b(?!\s+(?:to|by|that|when|with|entirely|best|clearly|only|typically|usually|well|fully|partially|(?:on|in)\s+(?:a|an|the)\s+(?!(?:image|picture|photo|figure|diagram|illustration|slide)\b)))|\b(?:pictured|depicted)\b/i],
+  ['shown in this', /\b(?:shown|displayed|illustrated|indicated|marked|seen|visible)\s+(?:in|on)\s+(?:this|that|these|those|the following|the above|the below)\b/i],
+  // arrows, circles and colors that exist only on the picture
+  ['arrow', /\b(?:arrows?|arrowheads?|asterisks?|circled|encircled)\b/i],
+  ['color pointer', /\bthe\s+(?:red|blue|green|yellow|orange|purple|pink|white|black|dotted|dashed)\s+(?:line|lines|arrow|arrows|area|areas|region|regions|structure|structures|box|circle|dot|portion|section|part)\b/i],
+  // "labeled A", "numbered 3"  (letters are case-sensitive so "marked a significant ..." is not a label)
+  ['labeled', /\b(?:[Ll]abel(?:l)?ed|[Nn]umbered|[Ll]ettered|[Mm]arked|[Dd]esignated|[Pp]ointed to|[Pp]ointing to)\s+(?:(?:as|with|by)\s+)?(?:(?:letter|number|no\.?)\s*|#\s*)?["'(\[]?(?:[A-H]|\d{1,2})["')\]]?(?=[\s,.?:;)!]|$)/],
+  // "structure A", "Label B", "arrow 3"
+  ['structure A', /\b(?:[Ss]tructures?|[Ll]abel|[Ll]etter|[Aa]rrow|[Ii]tem|[Pp]oint|[Aa]rea|[Rr]egion|[Ss]ite|[Ll]ine|[Oo]bject|[Mm]arker)\s+(?:#\s*)?[A-H]\b(?!\s*(?:-|\/|\.\d|%|(?:cm|mm|kv|kvp|ma|mas|degrees?|inches|inch|rem|sv|gy|hz|kev)\b))|\b(?:[Ss]tructures?|[Ll]abel|[Ll]etter|[Aa]rrow|[Ii]tem|[Mm]arker)\s+(?:#\s*)?\d{1,2}\b(?!\s*(?:-|\/|\.\d|%))/],
+  // "What is this structure?", "Identify this projection."  (a bare "this" with nothing in the stem to point at)
+  ['identify this', /^\W*(?:what|which|identify|name|label|locate|describe|state)\b[^?.:;]{0,30}\b(?:this|these)\s+(?:structures?|bones?|organs?|muscles?|vessels?|projections?|views?|positions?|anatomy|parts?|conditions?|pathology|pathologies|fractures?|artifacts?|devices?|equipment|markers?|lesions?|abnormalit(?:y|ies)|findings?|areas?|regions?|landmarks?|joints?|images?|radiographs?|x-?rays?)\b/i],
+  // Questions about the document, not the subject
+  ['document boilerplate', /\b(?:publication rights|all rights reserved|copyright|isbn|course number|course code|instructor(?:'s)? name|textbook (?:is )?(?:cited|referenced|listed)|edition (?:of|is|was)\b[^?]{0,140}\b(?:cited|referenced|listed|used))\b/i]
+];
+// "Soft" reasons are not about a picture: the question is still sort of answerable ("... in the notes", a textbook edition).
+// New questions are dropped for them too (the Worker just asks for replacements), but when cleaning a student's
+// SAVED decks only the hard reasons are applied (hardOnly = true), so nothing borderline vanishes from an old deck.
+const QF_SOFT = ['the notes', 'document boilerplate'];
+// An MC whose choices are just letters ("A", "B", "C", "D" / "Structure B") can only be answered from a labeled picture.
+const QF_BARE_CHOICE = /^(?:(?:structure|label|letter|arrow|item|point)\s+)?(?:[A-H]|[A-H]\s*(?:and|&|,)\s*[A-H])$/i;
+
+// Returns the reason a question points at something the student cannot see, or '' if it is fine.
+function qfVisualReason(q, hardOnly) {
+  if (!q || typeof q !== 'object') return '';
+  if (q.requiresVisual === true) return 'model flagged requiresVisual';
+  const stem = String(q.question == null ? '' : q.question).replace(/\s+/g, ' ');
+  const choices = (Array.isArray(q.choices) ? q.choices : []).map(c => String(c == null ? '' : c).replace(/\s+/g, ' ').trim());
+  const hay = [stem].concat(choices, [String(q.answer == null ? '' : q.answer)]);
+  for (const [name, re] of QF_RULES) {
+    if (hardOnly && QF_SOFT.includes(name)) continue;
+    for (const s of hay) if (s && re.test(s)) return name;
+  }
+  if (choices.length >= 3 && choices.every(c => QF_BARE_CHOICE.test(c))) return 'letter-only choices';
+  return '';
+}
+
+// Splits a list of questions into {kept, dropped:[{q, reason}]}.
+function qfSplit(list, hardOnly) {
+  const kept = [], dropped = [];
+  for (const q of Array.isArray(list) ? list : []) {
+    const reason = qfVisualReason(q, hardOnly);
+    if (reason) dropped.push({ q, reason }); else kept.push(q);
+  }
+  return { kept, dropped };
+}
+// END QUESTION_FILTER_CORE
 
 function corsHeaders(origin) {
   const ok = origin && (ALLOWED_ORIGINS.includes(origin) || LOCALHOST_RE.test(origin));
@@ -87,6 +168,17 @@ function json(data, status, cors) {
   });
 }
 
+// The student takes the quiz WITHOUT the slides/pictures in front of them. Used by every question prompt.
+const TEXT_ONLY_RULE = [
+  'TEXT-ONLY RULE (very important): the student answers on their own, with NO access to the slides, pages, pictures or the notes. Every question and every answer choice must be fully answerable from words alone.',
+  '- The notes are extracted TEXT only. Pictures, photos, radiographs, anatomy drawings, diagrams, charts and logos on the slides are NOT visible to you or to the student. Never write a question about what a picture looks like or shows, and never guess what a picture contains.',
+  '- NEVER write: "what is shown in the image", "identify the structure labeled A / indicated by the arrow / circled", "which projection is pictured", "this radiograph / this image / the figure / the diagram / the chart above", "as shown", "in the picture below", "on slide 5", "on page 12", "Figure 3-2", "according to the notes/slides", or a choice list that is just letters or numbers ("A, B, C, D") that refer to labels on a picture.',
+  '- If a fact in the text is only a caption, label, figure number or heading with no explanation, skip it. If the text of a slide is mostly labels for a picture, do not make questions from those labels unless the text itself explains the fact.',
+  '- Name the anatomy, structure, projection or concept directly in the question ("Which bone forms the lateral malleolus?"), never "this" or "the one shown". Conceptual imaging questions (image receptor, image quality, contrast, density, exposure factors, positioning rules) are fine because they need no picture.',
+  '- Do not ask about slide or page numbers, titles of slides, file names, copyright or publication notices, course numbers or textbook editions.',
+  '- Set requiresVisual to false for every question you return. If you cannot write a question that is answerable without seeing a picture, write a different question instead.'
+].join('\n');
+
 function buildPrompt(text, count, type, focus) {
   const typeRule = type === 'mc'
     ? 'Every question must be multiple choice (type "mc") with exactly 4 choices.'
@@ -105,7 +197,8 @@ function buildPrompt(text, count, type, focus) {
     'For multiple choice: wrong choices must be plausible but clearly wrong according to the text; vary the position of the correct answer; answer must equal choices[answerIndex].',
     'Each explanation: 1-3 sentences that explain WHY the answer is correct (the mechanism, cause, or reasoning), not just a restatement of the answer. Use only facts stated in the text (e.g. if the text says the K-shell binding energy of tungsten is 69.5 keV, explain that about 70 kVp is needed so the incoming electron has enough energy to eject a K-shell electron). If the text gives no reason, add the closest supporting context from the text (what it relates to, what it affects, or how it is used) and never invent facts or numbers. Do not include page or slide labels in the explanation. sourceHint: the slide or page label (e.g. "Slide 12", "Page 3") from the markers in the text if present, otherwise a short topic name.',
     TERM_LIST_RULE,
-    'No duplicate questions. Do not ask about slide numbers, file names, or formatting. Every question must stand on its own: never mention or point to a slide, page, figure, image, or "the notes" (no "on slide 3", "in this image", "as shown"); the student cannot see the source while answering, so name the anatomy or topic directly.',
+    'No duplicate questions. Do not ask about file names or formatting.',
+    TEXT_ONLY_RULE,
     '',
     '=== STUDY NOTES START ===',
     text,
@@ -117,7 +210,7 @@ function cleanStr(v, max) {
   return (typeof v === 'string' ? v : v == null ? '' : String(v)).replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-function sanitize(list, wantType) {
+function sanitize(list, wantType, stats) {
   const out = [];
   const seen = new Set();
   for (const q of Array.isArray(list) ? list : []) {
@@ -146,6 +239,8 @@ function sanitize(list, wantType) {
       choices = []; answerIndex = -1;
     }
     if (!answer) continue;
+    // Drop anything that needs a picture / label / slide the student can't see (see QUESTION_FILTER_CORE).
+    if (qfVisualReason({ question, choices, answer, requiresVisual: q.requiresVisual })) { if (stats) stats.dropped = (stats.dropped || 0) + 1; continue; }
     seen.add(key);
     out.push({
       type, question, choices, answerIndex, answer,
@@ -220,7 +315,8 @@ function buildSectionPrompt(text, title, count, type) {
     'For multiple choice: wrong choices must be plausible but clearly wrong according to the notes; vary the position of the correct answer; answer must equal choices[answerIndex].',
     'Each explanation: 1-3 sentences that explain WHY the answer is correct (the mechanism, cause, or reasoning), not just a restatement of the answer. Use only facts stated in the text (e.g. if the text says the K-shell binding energy of tungsten is 69.5 keV, explain that about 70 kVp is needed so the incoming electron has enough energy to eject a K-shell electron). If the text gives no reason, add the closest supporting context from the text (what it relates to, what it affects, or how it is used) and never invent facts or numbers. Do not include page or slide labels in the explanation. sourceHint: the slide or page label (e.g. "Slide 12", "Page 3") from the markers in the notes if present.',
     TERM_LIST_RULE,
-    'Do not ask about slide numbers, file names, or formatting. Every question must stand on its own: never mention or point to a slide, page, figure, image, or "the notes" (no "on slide 3", "in this image", "as shown"); the student cannot see the source while answering, so name the anatomy or topic directly.',
+    'Do not ask about file names or formatting.',
+    TEXT_ONLY_RULE,
     notesBlock(text, 'SECTION NOTES')
   ].filter(Boolean).join('\n');
 }
@@ -681,18 +777,21 @@ async function route(request, env, cors) {
     if (action === 'questions') {
       const count = Math.max(1, Math.min(MAX_COUNT, parseInt(body.count, 10) || 10));
       const focus = cleanStr(body.focus, MAX_FOCUS_CHARS);
-      const r = await callGemini(env, cors, buildPrompt(text, count, type, focus), RESPONSE_SCHEMA);
+      // Ask for a few extra: some get dropped by the picture filter, and we still want to hand back `count`.
+      const ask = Math.min(MAX_COUNT + MAX_EXTRA, count + Math.max(2, Math.ceil(count * 0.25)));
+      const r = await callGemini(env, cors, buildPrompt(text, ask, type, focus), RESPONSE_SCHEMA);
       if (r.error) return r.error;
-      const questions = sanitize(Array.isArray(r.parsed) ? r.parsed : r.parsed.questions, type);
-      if (!questions.length) return json({ error: 'empty', message: 'Gemini could not make questions from this text.' }, 502, cors);
-      return json({ questions, model: MODEL }, 200, cors);
+      const stats = { dropped: 0 };
+      const questions = sanitize(Array.isArray(r.parsed) ? r.parsed : r.parsed.questions, type, stats).slice(0, count);
+      if (!questions.length) return json({ error: 'empty', message: stats.dropped ? 'Every question the AI wrote needed a picture from the slides, so none were kept. Try again, or upload a file with more text.' : 'Gemini could not make questions from this text.' }, 502, cors);
+      return json({ questions, filtered: stats.dropped, short: questions.length < count ? count - questions.length : 0, model: MODEL }, 200, cors);
     }
 
     // ---- Learn mode: one section's summary + questions ----
     if (action === 'section') {
       const count = Math.max(1, Math.min(MAX_SECTION_QUESTIONS, parseInt(body.count, 10) || 3));
       const title = cleanStr(body.title, 120);
-      const r = await callGemini(env, cors, buildSectionPrompt(text, title, count, type), SECTION_SCHEMA);
+      const r = await callGemini(env, cors, buildSectionPrompt(text, title, Math.min(MAX_SECTION_QUESTIONS + 2, count + 2), type), SECTION_SCHEMA);
       if (r.error) return r.error;
       const p = r.parsed || {};
       const summary = cleanText(p.summary, 2500);
