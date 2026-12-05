@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<!-- build:20261204m -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Study Zen rain scene preview – XRaySavvy</title>
+<style>
+  :root { --accent:#1d9bf0; --muted:#8b98a5; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#0b0d10; color:#e7e9ea; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; -webkit-text-size-adjust:100%; }
+  #scene { position:fixed; inset:0; z-index:0; overflow:hidden; background:#0b0d10; }
+  #scene .layer { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; background:#0b0d10; display:none; }
+  #scene .layer.on { display:block; }
+  #vidB { clip-path:none; }
+  body.split #vidA { clip-path:inset(0 0 0 50%); }
+  body.split #vidB { clip-path:inset(0 50% 0 0); }
+  #divider { position:absolute; top:0; bottom:0; left:50%; width:2px; margin-left:-1px; background:rgba(255,255,255,.55); display:none; z-index:2; }
+  body.split #divider { display:block; }
+  .tag { position:absolute; top:calc(132px + env(safe-area-inset-top)); z-index:2; font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:.18rem .55rem; border-radius:999px; background:rgba(8,10,16,.62); color:#e7e9ea; display:none; }
+  #tagL { left:10px; } #tagR { right:10px; }
+  body.split .tag { display:block; }
+  /* current live "Rainy" scene (photo + CSS rain), kept for comparison only */
+  #cur { position:absolute; inset:0; display:none; }
+  #cur.on { display:block; }
+  #cur .ph { position:absolute; inset:0; background:#0b0d10 center/cover no-repeat; }
+  #cur .rn { position:absolute; inset:0; overflow:hidden; }
+  #cur .rn span { position:absolute; top:-30px; width:1.25px; height:22px; background:linear-gradient(180deg, transparent, rgba(230,238,248,.15), rgba(230,238,248,.7)); border-radius:1px; animation:rn 1.35s linear infinite; }
+  @keyframes rn { from { transform:translate3d(0,-20px,0); } to { transform:translate3d(6px,110vh,0); } }
+  .shade { position:absolute; inset:0; background:linear-gradient(180deg, rgba(6,8,12,.50) 0%, rgba(6,8,12,.16) 14%, transparent 28%), radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 46%, rgba(0,0,0,.34) 100%); z-index:1; pointer-events:none; }
+  #top { position:fixed; z-index:5; top:0; left:0; right:0; padding:calc(8px + env(safe-area-inset-top)) 10px 8px; background:linear-gradient(180deg, rgba(8,10,16,.78), rgba(8,10,16,.25)); }
+  #top h1 { margin:0 0 6px; font-size:.95rem; font-weight:700; }
+  #top .note { color:#aab6c2; font-size:.72rem; line-height:1.3; margin:0 0 6px; }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; }
+  .seg button, .pill { min-height:44px; padding:0 .8rem; border-radius:999px; border:1px solid rgba(230,236,245,.35); background:rgba(10,14,22,.62); color:#e7e9ea; font:inherit; font-size:.8rem; font-weight:700; white-space:nowrap; cursor:pointer; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  .seg button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  main { position:relative; z-index:2; min-height:100vh; min-height:100svh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:150px 0 110px; }
+  .card { width:min(calc(100vw * .72), calc(100vw - 48px), 560px); padding:1rem .95rem; border-radius:16px; border:1px solid rgba(230,236,245,.32); background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.015)), rgba(10,14,22,.36); box-shadow:0 18px 40px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08); -webkit-backdrop-filter:blur(6px) saturate(1.2) brightness(.94); backdrop-filter:blur(6px) saturate(1.2) brightness(.94); }
+  .card .lab { display:flex; justify-content:space-between; font-size:.75rem; color:#d6dde4; text-shadow:0 1px 2px rgba(0,0,0,.7); }
+  .card .q { margin:.5rem 0 .7rem; font-size:.95rem; font-weight:700; line-height:1.35; color:#f3f5f7; text-shadow:0 1px 3px rgba(0,0,0,.7); }
+  .opt { display:block; width:100%; min-height:44px; margin:0 0 .45rem; padding:.55rem .8rem; text-align:left; border-radius:10px; border:1px solid rgba(210,222,236,.30); background:rgba(10,16,26,.58); color:#e7e9ea; font:inherit; font-size:.85rem; }
+  #dock { position:fixed; z-index:5; right:10px; bottom:calc(14px + env(safe-area-inset-bottom)); left:10px; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+  #info { font-size:.7rem; color:#c3ccd5; text-shadow:0 1px 2px rgba(0,0,0,.8); text-align:right; line-height:1.3; }
+  #tap { position:fixed; z-index:6; left:50%; bottom:calc(76px + env(safe-area-inset-bottom)); transform:translateX(-50%); display:none; }
+  #tap.on { display:inline-flex; align-items:center; }
+</style>
+</head>
+<body>
+<div id="scene" aria-hidden="true">
+  <video id="vidA" class="layer" muted loop playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" poster="./assets/bg-zen-window-rain-poster.jpg?v=20261204m"></video>
+  <video id="vidB" class="layer" muted loop playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" poster="./assets/bg-zen-window-rain-poster.jpg?v=20261204m"></video>
+  <div id="cur"><div class="ph" style="background-image:url('./assets/bg-rainy-window.jpg')"></div><div class="rn" id="curRain"></div></div>
+  <div id="divider"></div><span class="tag" id="tagL">No rain</span><span class="tag" id="tagR">Rain</span>
+  <div class="shade"></div>
+</div>
+
+<div id="top">
+  <h1>Study Zen rain scene (preview only)</h1>
+  <p class="note">New window scene with rain baked into a seamless 9-second loop. Not on the live site. Compare below.</p>
+  <div class="seg" id="modes" role="group" aria-label="Scene">
+    <button type="button" data-m="rain" aria-pressed="true">New + rain</button>
+    <button type="button" data-m="norain" aria-pressed="false">New, no rain</button>
+    <button type="button" data-m="split" aria-pressed="false">Split</button>
+    <button type="button" data-m="current" aria-pressed="false">Current Rainy</button>
+  </div>
+</div>
+
+<main>
+  <div class="card" id="card">
+    <div class="lab"><span>Question 3 of 8</span><span>Multiple choice</span></div>
+    <p class="q">Which projection best demonstrates the intercondylar fossa of the knee?</p>
+    <button class="opt" type="button">AP knee</button>
+    <button class="opt" type="button">PA axial (tunnel view)</button>
+    <button class="opt" type="button">Lateral knee</button>
+    <button class="opt" type="button">Tangential (sunrise) patella</button>
+  </div>
+</main>
+
+<div id="dock">
+  <div id="info"></div>
+  <div class="seg">
+    <button type="button" class="pill" id="cardbtn" aria-pressed="true">Quiz card: On</button>
+    <button type="button" class="pill" id="size" aria-pressed="false">File: HD</button>
+    <button type="button" class="pill" id="pp" aria-pressed="true">Pause</button>
+  </div>
+</div>
+<button type="button" class="pill" id="tap">Tap to play</button>
+
+<script>
+(function () {
+  var V = '20261204m';
+  var FILES = {
+    rain:   { hd: './assets/bg-zen-window-rain.mp4?v=' + V, sm: './assets/bg-zen-window-rain-sm.mp4?v=' + V, mb: { hd: '4.0', sm: '1.9' } },
+    norain: { hd: './assets/bg-zen-window-norain.mp4?v=' + V, sm: './assets/bg-zen-window-norain.mp4?v=' + V, mb: { hd: '2.0', sm: '2.0' } }
+  };
+  var vA = document.getElementById('vidA'), vB = document.getElementById('vidB'), cur = document.getElementById('cur');
+  var info = document.getElementById('info'), tap = document.getElementById('tap'), ppBtn = document.getElementById('pp'), sizeBtn = document.getElementById('size');
+  var mode = 'rain', small = false, paused = false;
+  var rn = document.getElementById('curRain'), h = '';
+  for (var i = 0; i < 22; i++) h += '<span style="left:' + (3 + i * 4.4).toFixed(1) + '%;animation-duration:' + (1.1 + (i * 37 % 50) / 100).toFixed(2) + 's;animation-delay:-' + ((i * 53 % 140) / 100).toFixed(2) + 's;height:' + (14 + i * 7 % 10) + 'px"></span>';
+  rn.innerHTML = h;
+  function load(v, f) {
+    var want = f[small ? 'sm' : 'hd'];
+    if (v.getAttribute('data-src') !== want) { v.setAttribute('data-src', want); v.src = want; v.preload = 'auto'; v.load(); }
+  }
+  function play(v) {
+    if (paused) return;
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { tap.classList.add('on'); });
+  }
+  v_events(vA); v_events(vB);
+  function v_events(v) { v.addEventListener('playing', function () { tap.classList.remove('on'); }); }
+  function setMode(m) {
+    mode = m;
+    document.body.classList.toggle('split', m === 'split');
+    [].forEach.call(document.querySelectorAll('#modes button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-m') === m)); });
+    var useA = m === 'rain' || m === 'split', useB = m === 'norain' || m === 'split';
+    vA.classList.toggle('on', useA); vB.classList.toggle('on', useB); cur.classList.toggle('on', m === 'current');
+    if (useA) { load(vA, FILES.rain); }
+    else { vA.pause(); }
+    if (useB) { load(vB, FILES.norain); }
+    else { vB.pause(); }
+    if (m === 'split') { try { vA.currentTime = 0; vB.currentTime = 0; } catch (e) {} }
+    if (useA) play(vA);
+    if (useB) play(vB);
+    var txt = m === 'current' ? 'Current live Rainy scene (photo + CSS rain).' : m === 'norain' ? 'New scene, rain removed (same seamless loop). ' + FILES.norain.mb.hd + ' MB.' : m === 'split' ? 'Left: no rain. Right: rain. Both loop together.' : 'New scene with baked rain. ' + FILES.rain.mb[small ? 'sm' : 'hd'] + ' MB, 9.0 s loop, no sound.';
+    info.textContent = txt;
+    window.__zenRain = { mode: m, small: small };
+  }
+  var cardBtn = document.getElementById('cardbtn'), card = document.getElementById('card');
+  cardBtn.addEventListener('click', function () { var on = card.style.visibility === 'hidden'; card.style.visibility = on ? '' : 'hidden'; cardBtn.textContent = 'Quiz card: ' + (on ? 'On' : 'Off'); cardBtn.setAttribute('aria-pressed', String(on)); });
+  document.getElementById('modes').addEventListener('click', function (e) { var b = e.target.closest('button[data-m]'); if (b) setMode(b.getAttribute('data-m')); });
+  sizeBtn.addEventListener('click', function () {
+    small = !small; sizeBtn.textContent = 'File: ' + (small ? 'Small' : 'HD'); sizeBtn.setAttribute('aria-pressed', String(small));
+    var t = vA.currentTime || 0; vA.removeAttribute('data-src'); vB.removeAttribute('data-src'); setMode(mode);
+    try { vA.currentTime = t; } catch (e) {}
+  });
+  ppBtn.addEventListener('click', function () {
+    paused = !paused; ppBtn.textContent = paused ? 'Play' : 'Pause'; ppBtn.setAttribute('aria-pressed', String(!paused));
+    if (paused) { vA.pause(); vB.pause(); } else { if (vA.classList.contains('on')) play(vA); if (vB.classList.contains('on')) play(vB); }
+  });
+  tap.addEventListener('click', function () { tap.classList.remove('on'); [vA, vB].forEach(function (v) { if (v.classList.contains('on')) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } }); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { vA.pause(); vB.pause(); } else if (!paused) { if (vA.classList.contains('on')) play(vA); if (vB.classList.contains('on')) play(vB); } });
+  // keep the two videos aligned in split view
+  setInterval(function () { if (mode === 'split' && !vA.paused && !vB.paused && Math.abs(vA.currentTime - vB.currentTime) > 0.12) { try { vB.currentTime = vA.currentTime; } catch (e) {} } }, 1000);
+  setMode('rain');
+})();
+</script>
+</body>
+</html>
