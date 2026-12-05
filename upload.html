@@ -391,6 +391,8 @@ body.picbox-open{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 <script src="./pic-filter.js?v=1"></script>
+<script src="./question-filter.js?v=1"></script>
+<script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
 <script>
 // ===================== CONNECTION =====================
 // Paste your Cloudflare Worker URL here (see worker/SETUP.md). It is NOT a secret.
@@ -891,12 +893,26 @@ const DeckStore = (() => {
   // _mod = last change time used for account sync (newest wins). Kept apart from updatedAt so list order is unchanged.
   const touch = d => { if (d) { d._mod = new Date().toISOString(); if (window.DeckSync) DeckSync.dirty(d.id); } return d; };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  // Questions that point at a slide picture / label / page number can't be answered without the slides.
+  // Moves them out of deck.questions into deck.removedVisual (kept so nothing is lost). Returns how many moved.
+  function cleanVisual(deck) {
+    if (!deck || deck.demo || deck.sample || !window.QuestionFilter || !Array.isArray(deck.questions)) return 0;
+    const r = QuestionFilter.split(deck.questions, true);   // hard reasons only: never trim a saved deck for borderline wording
+    if (!r.dropped.length) return 0;
+    deck.questions = r.kept;
+    const gone = new Set(r.dropped.map(x => x.q.id));
+    if (Array.isArray(deck.missed)) deck.missed = deck.missed.filter(id => !gone.has(id));
+    const at = new Date().toISOString();
+    deck.removedVisual = (Array.isArray(deck.removedVisual) ? deck.removedVisual : []).concat(r.dropped.map(x => Object.assign({}, x.q, { removedReason: x.reason, removedAt: at }))).slice(-300);
+    return r.dropped.length;
+  }
   function normalizeDeck(d) {
     if (!d || typeof d !== 'object' || !Array.isArray(d.questions)) return null;
     const deck = Object.assign({ id: uid(), name: 'Untitled deck', createdAt: new Date().toISOString(), missed: [], attempts: [] }, d);
     deck.questions = deck.questions.filter(q => q && q.question).map(q => Object.assign({ id: uid(), stats: { right: 0, wrong: 0 } }, q));
     if (!Array.isArray(deck.missed)) deck.missed = [];
     if (!Array.isArray(deck.attempts)) deck.attempts = [];
+    cleanVisual(deck);
     return deck;
   }
   return {
@@ -947,6 +963,14 @@ const DeckStore = (() => {
         n++;
       }
       writeAll(all); return n;
+    },
+    // Clean every saved deck once (and again after an account sync): saved crams made before the picture filter
+    // existed lose their picture-dependent questions. The originals stay in deck.removedVisual.
+    cleanAllVisual() {
+      const all = readAll(); let n = 0;
+      for (const d of all) { if (d && d.id && !d.shared) { const k = cleanVisual(d); if (k) { n += k; touch(d); } } }
+      if (n) writeAll(all);
+      return n;
     },
     // used by DeckSync only
     _readAll: readAll,
@@ -1635,6 +1659,7 @@ $('genBtn').addEventListener('click', async () => {
   const focus = $('focus').value.trim();
   const reqs = planRequests(extracted.chunks, total);
   const all = []; const seen = new Set();
+  let skippedVisual = 0;   // questions dropped because they needed a slide picture
   cancelGen = false;
   $('genBtn').disabled = true; $('genStatus').classList.remove('hidden');
   const bar = $('genBar');
@@ -1646,7 +1671,9 @@ $('genBtn').addEventListener('click', async () => {
     while (true) {
       try {
         const data = await callWorker({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: genOpts.type, focus });
-        for (const q of data.questions || []) {
+        const fq = QuestionFilter.split(data.questions || []);   // same filter as the Worker, in case the Worker is an older version
+        skippedVisual += fq.dropped.length + (data.filtered || 0);
+        for (const q of fq.kept) {
           const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
           if (!seen.has(k)) { seen.add(k); all.push(q); }
         }
@@ -1668,6 +1695,26 @@ $('genBtn').addEventListener('click', async () => {
     if (stopMsg) break;
     if (i < reqs.length - 1 && !cancelGen) await sleep(GAP_MS);
   }
+  // Top up: picture-dependent questions were dropped (or duplicates merged), so ask again for the shortfall (2 extra rounds at most).
+  for (let round = 0; round < 2 && !stopMsg && !cancelGen && all.length < total; round++) {
+    const need = total - all.length;
+    const more = planRequests(extracted.chunks, Math.min(MAX_TOTAL, need + Math.ceil(need * 0.3) + 1));
+    const before = all.length;
+    for (let i = 0; i < more.length && !cancelGen && !stopMsg && all.length < total; i++) {
+      setStatus('Making a few more questions to reach ' + total + '… (' + all.length + ' so far)');
+      await sleep(GAP_MS);
+      try {
+        const data = await callWorker({ action: 'questions', text: more[i].text, count: more[i].count, type: genOpts.type, focus });
+        const fq = QuestionFilter.split(data.questions || []);
+        skippedVisual += fq.dropped.length + (data.filtered || 0);
+        for (const q of fq.kept) {
+          const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          if (!seen.has(k)) { seen.add(k); all.push(q); }
+        }
+      } catch (e) { break; }   // top-up is best effort: keep what we have
+    }
+    if (all.length === before) break;   // nothing new came back; stop asking
+  }
   bar.style.width = '100%';
   $('genStatus').classList.add('hidden'); updateGenBtn();
   if (!all.length) { showError(stopMsg || 'No questions were made.'); return; }
@@ -1680,7 +1727,7 @@ $('genBtn').addEventListener('click', async () => {
     range: rangeForDeck(extracted),
     src: srcFromExtracted(extracted), learnId: extracted.learnId || null,
     pics: picsFor(extracted), deckType: 'cram',
-    settings: { count: total, type: genOpts.type, focus },
+    settings: { count: total, type: genOpts.type, focus, skippedVisual },
     questions: shuffle(all).slice(0, total).map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 } }, q)),
     missed: [], attempts: []
   });
@@ -1943,6 +1990,7 @@ function startQuiz(deck, onlyIds, mode, opts, fresh) {
     if (saved) { CramSave.prompt(deck, saved, () => startQuiz(deck, onlyIds, mode, opts, true)); return; }
   }
   let items = deck.questions;
+  if (!deck.demo && !deck.sample) items = QuestionFilter.split(items, true).kept;   // backstop: never play a question that needs a slide picture
   if (onlyIds) items = items.filter(q => onlyIds.includes(q.id));
   if (!items.length) { alert('No questions to show yet.'); return; }
   quiz = { deck, items: shuffle(items), i: 0, score: 0, missed: [], answered: false, mode, opts, round: 1, total: items.length,
@@ -2472,7 +2520,7 @@ function ensureDeckSection(deck, pending, i, background, onStatus) {
       .then(data => {
         if (data.title) s.title = data.title;
         s.summary = data.summary; s.keyPoints = data.keyPoints || [];
-        const qs = (data.questions || []).map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 }, section: i }, q));
+        const qs = QuestionFilter.split(data.questions || []).kept.map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 }, section: i }, q));
         deck.questions = deck.questions.filter(q => q.section !== i).concat(qs);
         if (s.status === 'new') s.status = 'ready';
         persistDeck(deck);
@@ -3687,6 +3735,7 @@ window.DeckSync = (() => {
           if (i >= 0 && ms(modOf(all[i])) <= ms((R.get(id) || {}).updated_at)) { all.splice(i, 1); del++; }
         }
         DeckStore._writeAll(all);
+        DeckStore.cleanAllVisual();   // decks pulled from the account may predate the picture filter
         if (currentScreen === 'decks') renderDecks();
       }
       dirtyAtStart.forEach(id => dirtySet.delete(id));
@@ -3727,6 +3776,7 @@ window.DeckSync = (() => {
   return { schedule, run, tombstone, updateUI, flushSoon, dirty };
 })();
 $('syncNowBtn').addEventListener('click', () => DeckSync.run());
+try { DeckStore.cleanAllVisual(); } catch (e) { console.warn('[QuestionFilter] clean failed', e); }   // saved crams made before the picture filter existed
 if (window.XRS) {
   XRS.on(u => { DeckSync.updateUI(); if (u) DeckSync.schedule(200); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') DeckSync.schedule(300); else DeckSync.flushSoon(); });
