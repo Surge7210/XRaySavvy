@@ -13,12 +13,12 @@
   // ---- AMBIANCE SOUND CONFIG: to change the sound, replace the files in /assets (same names) and bump `v`, or edit paths here. ----
   // Each scene has one loopable file per format (ogg preferred, mp3 fallback). Nothing is downloaded until the owner taps "Add ambiance".
   var AMBIANCE = {
-    v: '20261204e',
+    v: '20261204t',
     volume: 0.35,          // default slider position (0..1); remembered after the owner changes it
-    fadeSeconds: 1.5,      // crossfade when the scene changes
+    fadeSeconds: 1.5,      // crossfade when the scene changes (not applied to a track's loop seam)
     tracks: {
       cabin: { ogg: './assets/ambiance-fire6-loop.ogg', mp3: './assets/ambiance-fire6-loop.mp3' },   // campfire + crickets + owl (fire6)
-      rainy: { ogg: './assets/ambiance-rainy-loop.ogg', mp3: './assets/ambiance-rainy-loop.mp3' }
+      rainy: { ogg: './assets/amb-castle-dragon-valley.ogg', mp3: './assets/amb-castle-dragon-valley.mp3' }   // 84s CC0 dragon-valley loop; old rainy files kept
     }
   };
   var K = { on: 'xrs-cozy-live-on', scene: 'xrs-cozy-live-scene', size: 'xrs-cozy-live-size', frost: 'xrs-cozy-live-frost', still: 'xrs-cozy-live-still', amb: 'xrs-cozy-live-amb', vol: 'xrs-cozy-live-vol', focus: 'xrs-cozy-live-focus', bg: 'xrs-cozy-live-bg', bgUid: 'xrs-cozy-live-bg-uid', bgDirty: 'xrs-cozy-live-bg-dirty', celeb: 'xrs-cozy-live-celeb' };
