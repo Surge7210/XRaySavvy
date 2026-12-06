@@ -15,6 +15,7 @@
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm',
     'https://esm.sh/@supabase/supabase-js@2.118.0'
   ];
+  var NAME_MAX = 40; // display name length limit in the UI (the database allows up to 60)
   var PRIVACY = 'Accounts store only your email, your decks and your quiz results. Never upload patient info.';
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -524,7 +525,7 @@
         h('button', { class: view === 'signup' ? 'on' : '', onclick: function () { openSheet('signup'); }, text: 'Sign up' })]));
       var form = h('form', { id: 'xrs-form', novalidate: '' });
       var name = null;
-      if (view === 'signup') { name = h('input', { type: 'text', id: 'xrs-name', autocomplete: 'nickname', maxlength: '60', placeholder: 'e.g. Sam' }); form.appendChild(h('label', { for: 'xrs-name', text: 'Name (optional, shown as your initials)' })); form.appendChild(name); }
+      if (view === 'signup') { name = h('input', { type: 'text', id: 'xrs-name', autocomplete: 'nickname', maxlength: String(NAME_MAX), placeholder: 'e.g. Sam', required: '' }); form.appendChild(h('label', { for: 'xrs-name', text: 'Name (shown as your initials)' })); form.appendChild(name); }
       var email = h('input', { type: 'email', id: 'xrs-email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', required: '' });
       var pass = h('input', { type: 'password', id: 'xrs-pass', autocomplete: view === 'signup' ? 'new-password' : 'current-password', minlength: '6', required: '' });
       form.appendChild(h('label', { for: 'xrs-email', text: 'Email' })); form.appendChild(email);
@@ -534,6 +535,7 @@
       form.appendChild(go); form.appendChild(msg);
       form.onsubmit = async function (e) {
         e.preventDefault(); say('');
+        if (view === 'signup' && !name.value.trim()) { name.focus(); return say('Please enter your name. It\'s shown as your initials.'); }
         var em = email.value.trim(), pw = pass.value;
         if (!/^\S+@\S+\.\S+$/.test(em)) return say('Enter a valid email.');
         if (pw.length < 6) return say('Password needs at least 6 characters.');
@@ -541,7 +543,7 @@
         try {
           var sb = await loadClient(), r;
           if (view === 'signup') {
-            r = await sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: pageUrl(), data: name && name.value.trim() ? { display_name: name.value.trim().slice(0, 60) } : {} } });
+            r = await sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: pageUrl(), data: { display_name: name.value.trim().slice(0, NAME_MAX) } } });
             if (r.error) throw r.error;
             if (r.data.user) markHasAccount();
             if (r.data.session) { say('Account created — you\'re logged in!', true); setTimeout(closeSheet, 900); }
