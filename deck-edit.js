@@ -3,10 +3,12 @@
 //
 // Question shape is the existing one: { id, type:'mc'|'short', question, choices[], answerIndex, answer, explanation, ... }.
 // An edited question gets  editedByUser:true, editedAt, and  original:{...}  (the AI's version, kept once) so it can be restored.
+// A question the student writes themselves (addQuestion) is always multiple choice (true/false = 2 choices) and gets
+// addedByUser:true, addedAt. It is never filtered by the AI picture/page filters, and editing it later does not create an "original".
 // A question the student deletes is moved to deck.removedByUser (newest 100 kept) instead of vanishing.
 (function (root) {
   'use strict';
-  var MAX_Q = 600, MAX_CHOICE = 300, MAX_ANSWER = 300, MAX_EXPL = 1500, MIN_CHOICES = 2, MAX_CHOICES = 6;
+  var MAX_Q = 600, MAX_CHOICE = 300, MAX_ANSWER = 300, MAX_EXPL = 1500, MIN_CHOICES = 2, MAX_CHOICES = 6, MAX_DECK = 1000;
 
   function one(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); }
   function multi(v, max) { return String(v == null ? '' : v).replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, max); }
@@ -62,6 +64,12 @@
     var v = validate(q, edit);
     if (!v.ok) return v;
     var before = plain(q);
+    if (q.addedByUser) {   // the student's own question: there is no AI version to keep or restore
+      if (same(before, v.value)) return { ok: true, changed: false, question: q };
+      q.question = v.value.question; q.choices = v.value.choices; q.answerIndex = v.value.answerIndex;
+      q.answer = v.value.answer; q.explanation = v.value.explanation; q.editedAt = new Date().toISOString();
+      return { ok: true, changed: true, question: q };
+    }
     if (same(before, v.value)) {
       // Saving without changes on a "check this answer" question = the student confirmed it is right.
       if (q.answerUncertain) { delete q.answerUncertain; delete q.uncertainReason; q.answerChecked = true; return { ok: true, changed: true, question: q }; }
@@ -73,6 +81,34 @@
     delete q.requiresVisual; delete q.answerUncertain; delete q.uncertainReason;   // the student has looked at it now
     if (same(plain(q), q.original)) { delete q.original; delete q.editedByUser; delete q.editedAt; }   // edited back to the original
     else { q.editedByUser = true; q.editedAt = new Date().toISOString(); }
+    return { ok: true, changed: true, question: q };
+  }
+
+  // input = { question, choices[] (blank ones are dropped), answerIndex (index in the list as typed), explanation, id? }.
+  // Appends a new multiple choice question to the END of deck.questions. Returns { ok:true, changed:true, question } or { ok:false, error }.
+  function addQuestion(deck, input) {
+    if (!deck || !Array.isArray(deck.questions)) return { ok: false, error: 'There is no deck to add this to.' };
+    if (!input) return { ok: false, error: 'Nothing to save.' };
+    if (input.id && find(deck, input.id)) return { ok: true, changed: false, question: find(deck, input.id) };   // already added (retry / stored copy)
+    if (deck.questions.length >= MAX_DECK) return { ok: false, error: 'This deck is full (' + MAX_DECK + ' questions).' };
+    if (!one(input.question, MAX_Q)) return { ok: false, error: 'Write the question first.' };
+    var raw = Array.isArray(input.choices) ? input.choices : [];
+    var picked = Number(input.answerIndex), keep = [], correct = -1, pickedBlank = false;
+    raw.forEach(function (c, i) {
+      var t = one(c, MAX_CHOICE);
+      if (!t) { if (i === picked) pickedBlank = true; return; }
+      if (i === picked) correct = keep.length;
+      keep.push(t);
+    });
+    if (keep.length < MIN_CHOICES) return { ok: false, error: 'Add at least ' + MIN_CHOICES + ' answers.' };
+    if (pickedBlank) return { ok: false, error: 'The answer you marked correct is empty. Type it in, or mark a different one.' };
+    if (correct < 0) return { ok: false, error: 'Tap the circle next to the correct answer.' };
+    var v = validate({ type: 'mc' }, { question: input.question, choices: keep, answerIndex: correct, explanation: input.explanation });
+    if (!v.ok) return v;
+    var q = { id: input.id || ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)), type: 'mc', question: v.value.question,
+      choices: v.value.choices, answerIndex: v.value.answerIndex, answer: v.value.answer, explanation: v.value.explanation,
+      stats: { right: 0, wrong: 0 }, addedByUser: true, addedAt: new Date().toISOString() };
+    deck.questions.push(q);
     return { ok: true, changed: true, question: q };
   }
 
@@ -98,7 +134,7 @@
     return { ok: true, changed: true, question: q };
   }
 
-  var api = { validate: validate, applyEdit: applyEdit, restoreOriginal: restoreOriginal, deleteQuestion: deleteQuestion, find: find,
+  var api = { validate: validate, applyEdit: applyEdit, addQuestion: addQuestion, restoreOriginal: restoreOriginal, deleteQuestion: deleteQuestion, find: find,
     LIMITS: { question: MAX_Q, choice: MAX_CHOICE, answer: MAX_ANSWER, explanation: MAX_EXPL, minChoices: MIN_CHOICES, maxChoices: MAX_CHOICES } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeckEdit = api;

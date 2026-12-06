@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261206b -->
+<!-- build:20261206d -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -229,6 +229,26 @@ body.picbox-open{overflow:hidden}
 .rv-check{margin-top:0.5rem;padding:0.5rem 0.7rem;border-radius:8px;border:1px solid #6b5a1f;background:#2b2410;color:#ffe27a;font-size:0.86rem;overflow-wrap:anywhere}
 .rv-check .btn{margin-top:0.4rem;min-height:40px;font-size:0.88rem}
 .q-edited-tag{display:inline-block;font-size:0.68rem;font-weight:700;border-radius:999px;padding:0.05rem 0.5rem;background:#16324a;color:#7cc4fa;vertical-align:middle}
+.q-added-tag{display:inline-block;font-size:0.68rem;font-weight:700;border-radius:999px;padding:0.05rem 0.5rem;background:#123a2c;color:#6fe0b0;vertical-align:middle}
+.q-edit.q-add{min-width:36px;margin:-12px -10px -12px 0;padding:0 8px;font-size:1.25rem;line-height:1}
+.rv-addrow{display:flex;align-items:center;justify-content:center;gap:0.4rem;width:100%;min-height:44px;margin:0 0 0.7rem;background:none;border:1px dashed rgba(230,236,245,0.28);border-radius:12px;color:var(--muted);font:inherit;font-size:0.9rem;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rv-addrow:hover,.rv-addrow:focus-visible{color:var(--text);border-color:rgba(230,236,245,0.5)}
+.rv-addhold:empty{display:none}
+.rv-addcard{border-style:solid;border-color:rgba(111,224,176,0.45);content-visibility:visible}
+#screen-review.rv-form-open .rv-bar{display:none}
+.qa-form .lbl{display:block;margin:0.55rem 0 0.25rem;font-size:0.82rem;color:var(--muted)}
+.qa-form .qe-chrow{margin-bottom:0.35rem}
+.qa-form .qe-chrow .qe-in{min-height:40px;padding:0.45rem 0.3rem}
+.qa-x{flex:0 0 36px;background:none;border:0;color:var(--muted);font-size:1.1rem;cursor:pointer;border-radius:8px}
+.qa-x:hover,.qa-x:focus-visible{color:#ff8a92}
+.qa-links{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin:0.1rem 0 0.2rem}
+.qa-links button{background:none;border:0;padding:0.5rem 0;min-height:36px;color:var(--accent);font:inherit;font-size:0.88rem;cursor:pointer}
+.qa-links button[disabled]{opacity:0.35;cursor:default}
+.qa-foot{display:flex;gap:0.6rem;margin-top:0.7rem;scroll-margin-bottom:calc(1.2rem + env(safe-area-inset-bottom))}
+.qa-foot .btn{flex:1 1 0;min-height:44px;font-size:1rem}
+.qa-flash{animation:qaflash 1.6s ease-out}
+@keyframes qaflash{0%{box-shadow:0 0 0 2px rgba(111,224,176,0.9)}100%{box-shadow:0 0 0 2px rgba(111,224,176,0)}}
+.qa-toast{position:fixed;left:50%;bottom:calc(5.2rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9700;max-width:90vw;padding:0.55rem 0.95rem;border-radius:999px;background:#123a2c;color:#d8fff0;border:1px solid rgba(111,224,176,0.5);font-size:0.9rem;box-shadow:0 6px 24px rgba(0,0,0,0.45)}
 .qe-lock,.qe-lock body{overflow:hidden}
 .qe-overlay{position:fixed;left:0;right:0;top:0;height:100%;z-index:9500;background:rgba(5,8,14,0.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center}
 .qe-overlay.qe-top{z-index:9600;align-items:center;padding:1rem}
@@ -410,7 +430,7 @@ body.picbox-open{overflow:hidden}
   <div class="quiz-box">
     <div class="quiz-label"><span id="qProgress"></span><span id="qScore"></span></div>
     <div class="progress"><div id="qBar"></div></div>
-    <div class="quiz-label"><span id="qDeckName"></span><span class="ql-right"><span id="qType"></span><button type="button" class="q-edit hidden" id="qEditBtn" aria-label="Edit this question" title="Edit this question">✏️<span>Edit</span></button></span></div>
+    <div class="quiz-label"><span id="qDeckName"></span><span class="ql-right"><span id="qType"></span><button type="button" class="q-edit hidden" id="qEditBtn" aria-label="Edit this question" title="Edit this question">✏️<span>Edit</span></button><button type="button" class="q-edit q-add hidden" id="qAddBtn" aria-label="Add your own question to this deck" title="Add your own question">＋</button></span></div>
     <div class="quiz-question" id="qText"></div>
     <div id="qBody"></div>
     <div id="qFeedback" class="hidden"></div>
@@ -431,7 +451,9 @@ body.picbox-open{overflow:hidden}
     <div class="row rv-top-actions"><button class="btn btn-primary" id="rvGoTop" type="button"></button><button class="btn btn-secondary" id="rvSkip" type="button">Skip review</button></div>
     <label class="rv-always" id="rvAlwaysRow"><input type="checkbox" id="rvAlways"> Don't show this review after uploads</label>
   </div>
+  <div id="rvAddTop" class="rv-addhold"></div>
   <div id="rvList"></div>
+  <div id="rvAddBottom" class="rv-addhold"></div>
   <div class="rv-bar"><button class="btn btn-primary btn-block" id="rvGo" type="button"></button></div>
 </section>
 
@@ -483,8 +505,8 @@ body.picbox-open{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 <script src="./pic-filter.js?v=1"></script>
-<script src="./question-filter.js?v=2"></script>
-<script src="./deck-edit.js?v=3"></script>
+<script src="./question-filter.js?v=3"></script>
+<script src="./deck-edit.js?v=4"></script>
 <script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
 <script>
 // ===================== CONNECTION =====================
@@ -1057,12 +1079,12 @@ const DeckStore = (() => {
       }
       writeAll(all); return n;
     },
-    // Student edits (deck-edit.js): kind = 'edit' | 'restore' | 'delete'. Changes ONE question in the stored deck and syncs it.
+    // Student edits (deck-edit.js): kind = 'add' | 'edit' | 'restore' | 'delete'. Changes ONE question in the stored deck and syncs it.
     // Only the student's own saved decks are ever passed here (see canEditDeck in upload.html).
     async mutateQuestion(id, kind, qid, edit) {
       const all = readAll(); const d = all.find(x => x.id === id);
       if (!d || d.demo || !window.DeckEdit) return { ok: false, error: 'missing' };
-      const r = kind === 'edit' ? DeckEdit.applyEdit(d, qid, edit) : kind === 'restore' ? DeckEdit.restoreOriginal(d, qid) : DeckEdit.deleteQuestion(d, qid);
+      const r = kind === 'add' ? DeckEdit.addQuestion(d, edit) : kind === 'edit' ? DeckEdit.applyEdit(d, qid, edit) : kind === 'restore' ? DeckEdit.restoreOriginal(d, qid) : DeckEdit.deleteQuestion(d, qid);
       if (r.ok && r.changed !== false) { touch(d); writeAll(all); }
       return r;
     },
@@ -1866,7 +1888,8 @@ function reviewTurnedOff() { try { return localStorage.getItem(SKIP_REVIEW_KEY) 
 
 // Applies one change to the deck in memory (so a quiz in progress sees it right away) and to the stored copy.
 async function mutateQuestion(deck, kind, qid, edit) {
-  const live = kind === 'edit' ? DeckEdit.applyEdit(deck, qid, edit) : kind === 'restore' ? DeckEdit.restoreOriginal(deck, qid) : DeckEdit.deleteQuestion(deck, qid);
+  if (kind === 'add') edit = Object.assign({}, edit, { id: edit && edit.id || DeckStore.newId() });   // one id for the live copy and the stored copy
+  const live = kind === 'add' ? DeckEdit.addQuestion(deck, edit) : kind === 'edit' ? DeckEdit.applyEdit(deck, qid, edit) : kind === 'restore' ? DeckEdit.restoreOriginal(deck, qid) : DeckEdit.deleteQuestion(deck, qid);
   if (!live.ok || live.changed === false) return live;
   if (deck.unsaved) return live;   // storage was full when the deck was made: nothing to write to
   try {
@@ -1966,9 +1989,76 @@ const QEdit = (() => {
     ov.append(sheet); open = ov; lock(true); document.body.append(ov);
     requestAnimationFrame(() => { grow(qT); grow(exT); rows.forEach(r => grow(r.querySelector('textarea'))); });
   }
+  // ---- "Add a question": one compact form, used inline in the question list and in a sheet during a quiz ----
+  // opts: { onSave(input)->{ok,error,question}, after(r), onCancel() }.  Returns { body, save, cancel, focus }.
+  let addSeq = 0;
+  function addForm(opts) {
+    const L = DeckEdit.LIMITS, group = 'qaCorrect' + (++addSeq), rows = [];
+    const err = el('div', { class: 'qe-err hidden', role: 'alert' });
+    const qT = el('textarea', { class: 'qe-in', rows: '2', maxlength: String(L.question), 'aria-label': 'Question text', placeholder: 'Type your question' });
+    const list = el('div');
+    const addBtn = el('button', { type: 'button' }, '\uff0b answer');
+    const tfBtn = el('button', { type: 'button' }, 'True / False');
+    function sync() {
+      rows.forEach(r => { r.row.classList.toggle('on', r.radio.checked); r.x.style.display = rows.length > L.minChoices ? '' : 'none'; });
+      addBtn.disabled = rows.length >= L.maxChoices;
+      tfBtn.style.display = rows.every(r => !r.t.value.trim()) ? '' : 'none';
+    }
+    function addRow(text) {
+      const n = rows.length + 1;
+      const radio = el('input', { type: 'radio', name: group, 'aria-label': 'Answer ' + n + ' is correct' });
+      const t = el('textarea', { class: 'qe-in', rows: '1', maxlength: String(L.choice), 'aria-label': 'Answer ' + n, placeholder: 'Answer ' + n });
+      if (text) t.value = text;
+      const x = el('button', { type: 'button', class: 'qa-x', 'aria-label': 'Remove answer ' + n, title: 'Remove this answer' }, '\u00d7');
+      const row = el('div', { class: 'qe-chrow' }, el('label', { class: 'qe-pick' }, radio), t, x);
+      const r = { row, radio, t, x };
+      radio.addEventListener('change', sync);
+      t.addEventListener('input', () => { grow(t); sync(); });
+      x.addEventListener('click', () => { rows.splice(rows.indexOf(r), 1); row.remove(); rows.forEach((q, i) => { q.radio.setAttribute('aria-label', 'Answer ' + (i + 1) + ' is correct'); q.t.setAttribute('aria-label', 'Answer ' + (i + 1)); q.t.placeholder = 'Answer ' + (i + 1); }); sync(); });
+      rows.push(r); list.append(row); sync(); return r;
+    }
+    for (let i = 0; i < 4; i++) addRow();
+    addBtn.addEventListener('click', () => { if (rows.length < L.maxChoices) addRow().t.focus(); });
+    tfBtn.addEventListener('click', () => {
+      while (rows.length > 2) { rows.pop().row.remove(); }
+      rows[0].t.value = 'True'; rows[1].t.value = 'False'; rows.forEach(r => { r.radio.checked = false; }); sync();
+    });
+    const exT = el('textarea', { class: 'qe-in', rows: '1', maxlength: String(L.explanation), 'aria-label': 'Explanation (optional)', placeholder: 'Why? (optional)' });
+    qT.addEventListener('input', () => grow(qT)); exT.addEventListener('input', () => grow(exT));
+    const body = el('div', { class: 'qa-form' },
+      el('label', { class: 'lbl' }, 'Question'), qT,
+      el('label', { class: 'lbl' }, 'Answers \u2014 tap the circle next to the correct one'), list,
+      el('div', { class: 'qa-links' }, addBtn, tfBtn),
+      el('label', { class: 'lbl' }, 'Explanation (optional)'), exT, err);
+    const save = el('button', { class: 'btn btn-primary', type: 'button' }, 'Save');
+    const cancel = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => opts.onCancel && opts.onCancel() }, 'Cancel');
+    const showErr = m => { err.textContent = m; err.classList.remove('hidden'); err.scrollIntoView({ block: 'nearest' }); };
+    save.addEventListener('click', async () => {
+      err.classList.add('hidden'); save.disabled = true;
+      try {
+        const r = await opts.onSave({ question: qT.value, choices: rows.map(x => x.t.value), answerIndex: rows.findIndex(x => x.radio.checked), explanation: exT.value });
+        if (!r || !r.ok) { showErr((r && r.error) || 'Could not save.'); return; }
+        if (opts.after) opts.after(r);
+      } catch (e) { showErr(e.message || 'Could not save.'); }
+      finally { save.disabled = false; }
+    });
+    return { body, save, cancel, focus: () => { try { qT.focus({ preventScroll: true }); } catch (e) { qT.focus(); } } };
+  }
+  // Sheet version (used while quizzing). opts as addForm, plus after(r) runs once the sheet is closed.
+  function openAdder(opts) {
+    closeAll();
+    const ov = shell('');
+    const close = () => { if (open === ov) open = null; ov._close(); if (!document.querySelector('.qe-overlay')) lock(false); };
+    const f = addForm({ onSave: opts.onSave, onCancel: close, after: r => { close(); if (opts.after) opts.after(r); } });
+    ov._dismiss = close;
+    ov.append(el('div', { class: 'qe-sheet' }, el('div', { class: 'qe-head' }, el('b', null, 'Add a question'), el('span', { class: 'muted small' }, 'Multiple choice')),
+      el('div', { class: 'qe-body' }, f.body), el('div', { class: 'qe-foot' }, f.cancel, f.save)));
+    open = ov; lock(true); document.body.append(ov);
+    requestAnimationFrame(f.focus);
+  }
   function closeAll() { document.querySelectorAll('.qe-overlay').forEach(o => { if (o._dismiss) o._dismiss(); else if (o._close) o._close(); }); open = null; lock(false); }
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && open) closeAll(); });
-  return { openEditor, confirmSheet, closeAll, isOpen: () => !!document.querySelector('.qe-overlay') };
+  return { openEditor, openAdder, addForm, confirmSheet, closeAll, isOpen: () => !!document.querySelector('.qe-overlay') };
 })();
 
 // ---- Edit button inside a quiz ----
@@ -1982,6 +2072,27 @@ $('qEditBtn').addEventListener('click', () => {
     onRestore: async () => { const r = await mutateQuestion(deck, 'restore', q.id); if (r.ok && r.question && r.question !== q) Object.assign(q, r.question); return r; },
     onDelete: () => deleteQuizQuestion(deck, q),
     after: (r, what) => { if (what !== 'deleted') afterQuizEdit(); }
+  });
+});
+function toast(msg) {
+  document.querySelectorAll('.qa-toast').forEach(t => t.remove());
+  const t = el('div', { class: 'qa-toast', role: 'status' }, msg); document.body.append(t);
+  setTimeout(() => t.remove(), 2400);
+}
+// "＋" next to Edit while quizzing: adds a question of the student's own to the END of this deck; the quiz keeps going.
+$('qAddBtn').addEventListener('click', () => {
+  if (!quiz || !canEditDeck(quiz.deck)) return;
+  const deck = quiz.deck;
+  QEdit.openAdder({
+    onSave: input => mutateQuestion(deck, 'add', null, input),
+    after: r => {
+      if (quiz && quiz.deck === deck && r.question && !quiz.items.includes(r.question)) {   // also queue it at the end of this run
+        quiz.items.push(r.question); quiz.total = (quiz.total || 0) + 1;
+        $('qProgress').textContent = (quiz.round > 1 ? 'Try again: ' : 'Question ') + (quiz.i + 1) + ' of ' + quiz.items.length;
+        CramSave.save();
+      }
+      toast('\u2713 Question added to this deck');
+    }
   });
 });
 function afterQuizEdit() {
@@ -2054,12 +2165,54 @@ function renderReview() {
   const frag = document.createDocumentFragment();
   RV.deck.questions.forEach((q, i) => frag.append(rvCard(q, i + 1)));
   list.append(frag);
-  if (!RV.deck.questions.length) list.append(el('div', { class: 'card muted' }, 'No questions left in this deck.'));
+  if (!RV.deck.questions.length) list.append(el('div', { class: 'card muted rv-empty' }, 'No questions left in this deck.'));
   $('rvIntro').textContent = rvIntroText();
+  rvAddRows();
+}
+// "＋ Add a question": a slim dashed row under the list (and above it on long decks) that opens a blank card in place.
+function rvAddRows() {
+  const top = $('rvAddTop'), bot = $('rvAddBottom'); top.innerHTML = ''; bot.innerHTML = '';
+  if (!RV || !canEditDeck(RV.deck)) return;
+  if (RV.deck.questions.length > 10) top.append(rvAddRow());
+  bot.append(rvAddRow());
+}
+function rvSyncBar() {   // hide the sticky "Looks good / Done" bar while an add form is open, so Save/Cancel are not covered
+  const scr = $('screen-review'); if (scr) scr.classList.toggle('rv-form-open', !!document.querySelector('.rv-addcard'));
+}
+function rvAddRow() {
+  const holder = el('div');
+  const row = el('button', { class: 'rv-addrow', type: 'button', 'aria-label': 'Add a question' }, '\uff0b Add a question');
+  const close = () => { holder.querySelectorAll('.rv-addcard').forEach(c => c.remove()); row.classList.remove('hidden'); row.style.display = ''; rvSyncBar(); };
+  row.addEventListener('click', () => {
+    document.querySelectorAll('.rv-addcard').forEach(c => {   // only one add form at a time (top vs bottom row)
+      const other = c.parentNode && c.parentNode.querySelector('.rv-addrow');
+      c.remove(); if (other) { other.classList.remove('hidden'); other.style.display = ''; }
+    });
+    const deck = RV.deck;
+    const f = QEdit.addForm({
+      onSave: input => mutateQuestion(deck, 'add', null, input),
+      onCancel: close,
+      after: r => {
+        close();
+        const list = $('rvList'), empty = list.querySelector('.rv-empty'); if (empty) empty.remove();
+        const card = rvCard(r.question, list.querySelectorAll('.rv-item').length + 1); card.classList.add('qa-flash'); list.append(card);
+        rvRenumber(); rvAddRows(); toast('\u2713 Question added');
+        card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    });
+    row.style.display = 'none';
+    const card = el('div', { class: 'rv-item rv-addcard' }, el('div', { class: 'rv-top' }, el('span', null, 'New question'), el('span', { class: 'q-added-tag' }, 'Added by you')), f.body, el('div', { class: 'qa-foot' }, f.cancel, f.save));
+    const foot = card.querySelector('.qa-foot');
+    const showFoot = () => { if (foot) foot.scrollIntoView({ block: 'end', behavior: 'smooth' }); };
+    card.addEventListener('focusin', () => { if (foot) foot.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    holder.append(card); rvSyncBar();
+    requestAnimationFrame(() => { f.focus(); requestAnimationFrame(showFoot); });
+  });
+  holder.append(row); return holder;
 }
 function rvCard(q, n) {
   const card = el('div', { class: 'rv-item', 'data-id': q.id });
-  card.append(el('div', { class: 'rv-top' }, el('span', { class: 'rv-n' }, '#' + n), el('span', null, q.type === 'mc' ? 'Multiple choice' : 'Short answer'), q.editedByUser ? el('span', { class: 'q-edited-tag' }, 'Edited') : null, q.answerUncertain ? el('span', { class: 'q-check-tag' }, '\u26a0\ufe0f Check answer') : null));
+  card.append(el('div', { class: 'rv-top' }, el('span', { class: 'rv-n' }, '#' + n), el('span', null, q.type === 'mc' ? 'Multiple choice' : 'Short answer'), q.addedByUser ? el('span', { class: 'q-added-tag' }, 'Added by you') : q.addedByOwner ? el('span', { class: 'q-added-tag' }, 'Added by sharer') : null, q.editedByUser ? el('span', { class: 'q-edited-tag' }, 'Edited') : null, q.answerUncertain ? el('span', { class: 'q-check-tag' }, '\u26a0\ufe0f Check answer') : null));
   card.append(el('div', { class: 'rv-q' }, q.question));
   if (q.type === 'mc') {
     const ul = el('ul', { class: 'rv-ch' });
@@ -2080,13 +2233,13 @@ function rvCard(q, n) {
 async function rvConfirm(id) {
   const deck = RV.deck, q = DeckEdit.find(deck, id); if (!q) return;
   const r = await mutateQuestion(deck, 'edit', id, { question: q.question, choices: q.choices, answerIndex: q.answerIndex, answer: q.answer, explanation: q.explanation });
-  if (r.ok) { const old = rvNode(id); if (old) old.replaceWith(rvCard(DeckEdit.find(deck, id), Array.from($('rvList').children).indexOf(old) + 1)); $('rvIntro').textContent = rvIntroText(); }
+  if (r.ok) { const old = rvNode(id); if (old) old.replaceWith(rvCard(DeckEdit.find(deck, id), Array.from($('rvList').querySelectorAll('.rv-item')).indexOf(old) + 1)); $('rvIntro').textContent = rvIntroText(); }
 }
 function rvNode(id) { return Array.from($('rvList').children).find(c => c.dataset && c.dataset.id === id) || null; }
 function rvRenumber() { Array.from($('rvList').querySelectorAll('.rv-n')).forEach((s, i) => { s.textContent = '#' + (i + 1); }); $('rvIntro').textContent = rvIntroText(); }
 function rvEdit(id) {
   const deck = RV.deck, q = DeckEdit.find(deck, id); if (!q) return;
-  const refresh = () => { const old = rvNode(id); if (old) old.replaceWith(rvCard(DeckEdit.find(deck, id), Array.from($('rvList').children).indexOf(old) + 1)); };
+  const refresh = () => { const old = rvNode(id); if (old) old.replaceWith(rvCard(DeckEdit.find(deck, id), Array.from($('rvList').querySelectorAll('.rv-item')).indexOf(old) + 1)); };
   QEdit.openEditor(q, {
     onSave: edit => mutateQuestion(deck, 'edit', id, edit),
     onRestore: () => mutateQuestion(deck, 'restore', id),
@@ -2395,6 +2548,7 @@ function renderQuestion() {
   $('qText').textContent = q.question;
   quiz.lastPick = null; quiz.lastFb = null;
   $('qEditBtn').classList.toggle('hidden', !canEditDeck(quiz.deck));
+  $('qAddBtn').classList.toggle('hidden', !canEditDeck(quiz.deck));
   const body = $('qBody'); body.innerHTML = '';
   $('qFeedback').className = 'hidden'; $('qFeedback').innerHTML = '';
   $('nextBtn').classList.add('hidden'); $('overrideBtn').classList.add('hidden');
@@ -4268,6 +4422,7 @@ function shareQ(q, sec) {
   o.answer = shStr(q.answer, 1000);
   if (q.explanation) o.explanation = shStr(q.explanation, 3000);
   if (q.sourceHint) o.sourceHint = shStr(q.sourceHint, 300);
+  if (q.addedByUser === true || q.addedByOwner === true) o.addedByUser = true;   // written by the owner: the filters leave it alone in the copy
   if (sec != null) o.section = sec;
   return o;
 }
@@ -4550,6 +4705,7 @@ const SharedView = (() => {
     const answer = shStr(q.answer, 1000) || (type === 'mc' ? choices[ai] : '');
     if (!answer) return null;
     const o = { type, question: shStr(q.question, 2000), choices, answerIndex: ai, answer, explanation: shStr(q.explanation, 3000), sourceHint: shStr(q.sourceHint, 300) };
+    if (q.addedByUser === true || q.addedByOwner === true) o.addedByOwner = true;
     if (nSec != null && Number.isInteger(q.section) && q.section >= 0 && q.section < nSec) o.section = q.section;
     return o;
   }

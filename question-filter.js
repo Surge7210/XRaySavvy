@@ -85,9 +85,10 @@ function qfSplit(list, hardOnly) {
 }
 // END QUESTION_FILTER_CORE
 
-  // A question the student edited (editedByUser) was written or approved on purpose: never filter it.
+  // A question the student edited (editedByUser) or wrote themselves (addedByUser; addedByOwner = written by whoever shared the deck)
+  // was written or approved on purpose: never filter it.
   // (Kept outside the block above, which is copied into the Worker; the Worker never sees edited questions.)
-  function reason(q, hardOnly) { return q && q.editedByUser === true ? '' : qfVisualReason(q, hardOnly); }
+  function reason(q, hardOnly) { return q && (q.editedByUser === true || q.addedByUser === true || q.addedByOwner === true) ? '' : qfVisualReason(q, hardOnly); }
   function split(list, hardOnly) {
     var kept = [], dropped = [];
     (Array.isArray(list) ? list : []).forEach(function (q) { var r = reason(q, hardOnly); if (r) dropped.push({ q: q, reason: r }); else kept.push(q); });
