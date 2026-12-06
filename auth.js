@@ -312,6 +312,8 @@
     '@media (prefers-reduced-motion:reduce){.xrs-nudge{animation:none}}';
   function addCss() { if (document.getElementById('xrs-css')) return; var s = document.createElement('style'); s.id = 'xrs-css'; s.textContent = css; document.head.appendChild(s); }
 
+  // Never show a full email on screen: 'sam.r@gmail.com' -> 'sam.r@…'
+  function partialEmail(e) { e = String(e || ''); var i = e.indexOf('@'); return i > 0 ? e.slice(0, i) + '@…' : ''; }
   function initials() {
     var u = XRS.user; if (!u) return '';
     var n = (XRS.profileName || (u.meta && u.meta.display_name) || '').trim();
@@ -322,7 +324,7 @@
     var slot = document.getElementById('acct-slot'); if (!slot) return;
     var b = slot.querySelector('.xrs-acct');
     if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'acct-btn'; b.className = 'xrs-acct'; b.onclick = function () { openSheet(); }; slot.appendChild(b); }
-    if (XRS.user) { b.textContent = initials(); b.classList.add('in'); b.setAttribute('aria-label', 'Account: ' + (XRS.user.email || '')); b.title = XRS.user.email || ''; }
+    if (XRS.user) { b.textContent = initials(); b.classList.add('in'); b.setAttribute('aria-label', 'Account: ' + partialEmail(XRS.user.email)); b.title = partialEmail(XRS.user.email); }
     else { b.textContent = 'Log in'; b.classList.remove('in'); b.setAttribute('aria-label', 'Log in or sign up'); b.title = ''; }
   }
 
@@ -599,8 +601,42 @@
     } else {
       var u = XRS.user || {};
       sheet.appendChild(h('div', { style: 'display:flex;gap:0.7rem;align-items:center' }, [
-        h('div', { class: 'xrs-acct in', style: 'font-size:1rem;min-width:42px;min-height:42px;display:flex;align-items:center;justify-content:center', text: initials() }),
-        h('div', {}, [h('div', { style: 'font-weight:600', text: XRS.profileName || 'Logged in' }), h('div', { style: 'color:var(--muted,#8b98a5);font-size:0.9rem;word-break:break-all', id: 'xrs-email-shown', text: u.email || '' })])]));
+        h('div', { class: 'xrs-acct in', id: 'xrs-ini', style: 'font-size:1rem;min-width:42px;min-height:42px;display:flex;align-items:center;justify-content:center', text: initials() }),
+        h('div', {}, [h('div', { style: 'font-weight:600', id: 'xrs-shown-name', text: XRS.profileName || 'Logged in' }), h('div', { style: 'color:var(--muted,#8b98a5);font-size:0.9rem;word-break:break-all', id: 'xrs-email-shown', text: partialEmail(u.email) })])]));
+      // Change display name (updates only this user's own profiles row; RLS + column grant allow display_name only).
+      var nameIn = h('input', { type: 'text', id: 'xrs-editname', maxlength: String(NAME_MAX), autocomplete: 'nickname', placeholder: 'e.g. Sam', value: XRS.profileName || '' });
+      var nameMsg = h('div', { class: 'xrs-msg', id: 'xrs-namemsg', style: 'display:none' });
+      function nameSay(t, ok) { nameMsg.textContent = t; nameMsg.className = 'xrs-msg ' + (ok ? 'ok' : 'err'); nameMsg.style.display = t ? 'block' : 'none'; }
+      var nameSave = h('button', { type: 'button', class: 'xrs-go alt', id: 'xrs-savename', text: 'Save name' });
+      nameSave.onclick = async function () {
+        var nm = nameIn.value.trim();
+        if (!nm) { nameIn.focus(); return nameSay('Please enter a name. It\'s shown as your initials.'); }
+        if (nm.length > NAME_MAX) return nameSay('Please keep your name to ' + NAME_MAX + ' characters or fewer.');
+        nameSay(''); nameSave.disabled = true; nameSave.textContent = 'Saving…';
+        try {
+          var sb = await loadClient();
+          var ses = await sb.auth.getSession();
+          var uid = ses.data && ses.data.session && ses.data.session.user.id;
+          if (!uid) throw new Error('Please log in again to change your name.');
+          var r = await sb.from('profiles').update({ display_name: nm }).eq('id', uid).select('display_name');
+          if (r.error) throw r.error;
+          if (!r.data || !r.data.length) { // no profile row yet: create your own (RLS only allows id = you)
+            var ins = await sb.from('profiles').insert({ id: uid, display_name: nm }).select('display_name');
+            if (ins.error) throw ins.error;
+            r = ins;
+          }
+          XRS.profileName = (r.data && r.data[0] && r.data[0].display_name) || nm;
+          try { sb.auth.updateUser({ data: { display_name: XRS.profileName } }).catch(function () { }); } catch (e) { }
+          nameIn.value = XRS.profileName;
+          var sn = document.getElementById('xrs-shown-name'); if (sn) sn.textContent = XRS.profileName;
+          var si = document.getElementById('xrs-ini'); if (si) si.textContent = initials();
+          emit(); // refresh the header button and anything listening (e.g. shared deck names read XRS.profileName)
+          nameSay('Name saved!', true);
+        } catch (err) { nameSay(friendly(err)); }
+        finally { nameSave.disabled = false; nameSave.textContent = 'Save name'; }
+      };
+      sheet.appendChild(h('label', { for: 'xrs-editname', text: 'Your name (shown as your initials)' })); sheet.appendChild(nameIn);
+      sheet.appendChild(nameSave); sheet.appendChild(nameMsg);
       // Founding Member (first 50 accounts). Number is kept internally only; not shown yet.
       var badge = h('div', { class: 'xrs-badge', id: 'xrs-founding', style: XRS.founding ? '' : 'display:none' }, [
         h('b', { text: '🎖️ Founding Member' }),
