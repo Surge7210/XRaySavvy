@@ -277,8 +277,8 @@
   var history = []; // this session's answers
 
   var CSS = '' +
-    '.tt-card .tt-tabs{display:flex;gap:0.35rem;margin:0.55rem 0 0.75rem;overflow-x:auto}' +
-    '.tt-tab{flex:1 0 auto;min-height:40px;padding:0.4rem 0.8rem;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:0.9rem;font-weight:600;cursor:pointer}' +
+    '.tt-card .tt-tabs{display:flex;gap:0.35rem;margin:0.55rem 0 0.75rem;flex-wrap:wrap}' +
+    '.tt-tab{flex:1 1 auto;min-width:0;min-height:40px;padding:0.4rem 0.55rem;white-space:nowrap;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:0.9rem;font-weight:600;cursor:pointer}' +
     '.tt-tab.on{background:var(--accent);border-color:var(--accent);color:#fff}' +
     '.tt-btn{min-height:44px;padding:0.55rem 1rem;border-radius:10px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:0.95rem;font-weight:600;cursor:pointer}' +
     '.tt-btn.sec{background:transparent;color:var(--accent);border:1px solid var(--border)}' +
