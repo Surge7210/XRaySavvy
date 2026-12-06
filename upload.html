@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261206c -->
+<!-- build:20261206d -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -234,7 +234,8 @@ body.picbox-open{overflow:hidden}
 .rv-addrow{display:flex;align-items:center;justify-content:center;gap:0.4rem;width:100%;min-height:44px;margin:0 0 0.7rem;background:none;border:1px dashed rgba(230,236,245,0.28);border-radius:12px;color:var(--muted);font:inherit;font-size:0.9rem;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rv-addrow:hover,.rv-addrow:focus-visible{color:var(--text);border-color:rgba(230,236,245,0.5)}
 .rv-addhold:empty{display:none}
-.rv-addcard{border-style:solid;border-color:rgba(111,224,176,0.45)}
+.rv-addcard{border-style:solid;border-color:rgba(111,224,176,0.45);content-visibility:visible}
+#screen-review.rv-form-open .rv-bar{display:none}
 .qa-form .lbl{display:block;margin:0.55rem 0 0.25rem;font-size:0.82rem;color:var(--muted)}
 .qa-form .qe-chrow{margin-bottom:0.35rem}
 .qa-form .qe-chrow .qe-in{min-height:40px;padding:0.45rem 0.3rem}
@@ -243,7 +244,7 @@ body.picbox-open{overflow:hidden}
 .qa-links{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin:0.1rem 0 0.2rem}
 .qa-links button{background:none;border:0;padding:0.5rem 0;min-height:36px;color:var(--accent);font:inherit;font-size:0.88rem;cursor:pointer}
 .qa-links button[disabled]{opacity:0.35;cursor:default}
-.qa-foot{display:flex;gap:0.6rem;margin-top:0.7rem}
+.qa-foot{display:flex;gap:0.6rem;margin-top:0.7rem;scroll-margin-bottom:calc(1.2rem + env(safe-area-inset-bottom))}
 .qa-foot .btn{flex:1 1 0;min-height:44px;font-size:1rem}
 .qa-flash{animation:qaflash 1.6s ease-out}
 @keyframes qaflash{0%{box-shadow:0 0 0 2px rgba(111,224,176,0.9)}100%{box-shadow:0 0 0 2px rgba(111,224,176,0)}}
@@ -2175,11 +2176,18 @@ function rvAddRows() {
   if (RV.deck.questions.length > 10) top.append(rvAddRow());
   bot.append(rvAddRow());
 }
+function rvSyncBar() {   // hide the sticky "Looks good / Done" bar while an add form is open, so Save/Cancel are not covered
+  const scr = $('screen-review'); if (scr) scr.classList.toggle('rv-form-open', !!document.querySelector('.rv-addcard'));
+}
 function rvAddRow() {
   const holder = el('div');
   const row = el('button', { class: 'rv-addrow', type: 'button', 'aria-label': 'Add a question' }, '\uff0b Add a question');
-  const close = () => { holder.querySelectorAll('.rv-addcard').forEach(c => c.remove()); row.classList.remove('hidden'); row.style.display = ''; };
+  const close = () => { holder.querySelectorAll('.rv-addcard').forEach(c => c.remove()); row.classList.remove('hidden'); row.style.display = ''; rvSyncBar(); };
   row.addEventListener('click', () => {
+    document.querySelectorAll('.rv-addcard').forEach(c => {   // only one add form at a time (top vs bottom row)
+      const other = c.parentNode && c.parentNode.querySelector('.rv-addrow');
+      c.remove(); if (other) { other.classList.remove('hidden'); other.style.display = ''; }
+    });
     const deck = RV.deck;
     const f = QEdit.addForm({
       onSave: input => mutateQuestion(deck, 'add', null, input),
@@ -2193,8 +2201,12 @@ function rvAddRow() {
       }
     });
     row.style.display = 'none';
-    holder.append(el('div', { class: 'rv-item rv-addcard' }, el('div', { class: 'rv-top' }, el('span', null, 'New question'), el('span', { class: 'q-added-tag' }, 'Added by you')), f.body, el('div', { class: 'qa-foot' }, f.cancel, f.save)));
-    f.focus();
+    const card = el('div', { class: 'rv-item rv-addcard' }, el('div', { class: 'rv-top' }, el('span', null, 'New question'), el('span', { class: 'q-added-tag' }, 'Added by you')), f.body, el('div', { class: 'qa-foot' }, f.cancel, f.save));
+    const foot = card.querySelector('.qa-foot');
+    const showFoot = () => { if (foot) foot.scrollIntoView({ block: 'end', behavior: 'smooth' }); };
+    card.addEventListener('focusin', () => { if (foot) foot.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    holder.append(card); rvSyncBar();
+    requestAnimationFrame(() => { f.focus(); requestAnimationFrame(showFoot); });
   });
   holder.append(row); return holder;
 }

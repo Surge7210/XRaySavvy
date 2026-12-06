@@ -78,9 +78,23 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
   await page.waitForSelector('.rv-addcard', { timeout: 5000 });
   ok('tapping the row opens a blank card inline (question + 4 answers + explanation)', (await card().locator('textarea').count()) === 6 && (await card().locator('input[type=radio]').count()) === 4);
   ok('the row itself is replaced by the card', !(await page.locator('#rvAddBottom .rv-addrow').isVisible()));
-  await card().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(250);
+  await page.waitForFunction(() => document.getElementById('screen-review').classList.contains('rv-form-open'));
+  await page.evaluate(() => { const f = document.querySelector('.rv-addcard .qa-foot'); if (f) f.scrollIntoView({ block: 'end' }); });
+  await page.waitForTimeout(400);
+  const vis = await page.evaluate(() => {
+    const foot = document.querySelector('.rv-addcard .qa-foot');
+    const save = foot && foot.querySelector('.btn-primary');
+    const cancel = foot && foot.querySelector('.btn-secondary');
+    const bar = document.querySelector('.rv-bar');
+    const cs = bar && getComputedStyle(bar);
+    const box = el => { const r = el.getBoundingClientRect(); return { t: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; };
+    return { formOpen: document.getElementById('screen-review').classList.contains('rv-form-open'), barDisplay: cs && cs.display, save: save && box(save), cancel: cancel && box(cancel), vh: innerHeight, vw: innerWidth };
+  });
+  ok('sticky start/Done bar is hidden while the add form is open', vis.formOpen && vis.barDisplay === 'none', JSON.stringify(vis));
+  const fully = b => b && b.h >= 44 && b.t >= 0 && b.b <= vis.vh && b.l >= 0 && b.r <= vis.vw + 1;
+  ok('Save and Cancel are fully on screen, not covered by the sticky bar', fully(vis.save) && fully(vis.cancel), JSON.stringify(vis));
   await shot('02-add-form-open');
+  await shot('10-add-form-save-visible');
   const countNow = () => page.locator('#rvList .rv-item').count();
   await card().locator('.qa-foot .btn-primary').click();
   ok('blank form is refused: "write the question"', /question/i.test(await errText(card())) && (await countNow()) === n0, await errText(card()));
@@ -106,6 +120,10 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
   await page.waitForTimeout(500);
   ok('valid form saves: new card is at the END of the list with the "Added by you" tag', (await countNow()) === n0 + 1 && /Added by you/.test(await page.locator('#rvList .rv-item').last().textContent()));
   ok('the blank card closes and the add row is back', (await card().count()) === 0 && (await page.locator('#rvAddBottom .rv-addrow').isVisible()));
+  ok('sticky start button returns after the form closes', await page.evaluate(() => {
+    const bar = document.querySelector('.rv-bar'), cs = getComputedStyle(bar);
+    return !document.getElementById('screen-review').classList.contains('rv-form-open') && cs.display !== 'none' && bar.getBoundingClientRect().height > 0;
+  }));
   await page.waitForTimeout(700);
   await shot('03-added-by-you-tag');
   let d = await cramDeck(); let aq = d.questions[d.questions.length - 1];
