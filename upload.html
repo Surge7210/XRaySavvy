@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261206a -->
+<!-- build:20261206b -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -225,6 +225,9 @@ body.picbox-open{overflow:hidden}
 .q-edit{background:none;border:0;color:var(--muted);font:inherit;font-size:0.82rem;min-width:44px;min-height:44px;margin:-12px -10px -12px 0;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:0.25rem;cursor:pointer;opacity:0.85;-webkit-tap-highlight-color:transparent}
 .q-edit:hover,.q-edit:focus-visible{color:var(--text);opacity:1}
 .q-edit.hidden{display:none}
+.q-check-tag{display:inline-block;font-size:0.68rem;font-weight:700;border-radius:999px;padding:0.05rem 0.5rem;background:#4a3a12;color:#ffd700;vertical-align:middle}
+.rv-check{margin-top:0.5rem;padding:0.5rem 0.7rem;border-radius:8px;border:1px solid #6b5a1f;background:#2b2410;color:#ffe27a;font-size:0.86rem;overflow-wrap:anywhere}
+.rv-check .btn{margin-top:0.4rem;min-height:40px;font-size:0.88rem}
 .q-edited-tag{display:inline-block;font-size:0.68rem;font-weight:700;border-radius:999px;padding:0.05rem 0.5rem;background:#16324a;color:#7cc4fa;vertical-align:middle}
 .qe-lock,.qe-lock body{overflow:hidden}
 .qe-overlay{position:fixed;left:0;right:0;top:0;height:100%;z-index:9500;background:rgba(5,8,14,0.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center}
@@ -481,7 +484,7 @@ body.picbox-open{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 <script src="./pic-filter.js?v=1"></script>
 <script src="./question-filter.js?v=2"></script>
-<script src="./deck-edit.js?v=2"></script>
+<script src="./deck-edit.js?v=3"></script>
 <script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
 <script>
 // ===================== CONNECTION =====================
@@ -1356,7 +1359,7 @@ async function extractFile(file) {
 }
 
 // ---- Photos / screenshots: shrink on the phone, then the Worker ('ocr') reads the words ----
-const PHOTO_MAX = 20;            // photos per upload
+const PHOTO_MAX = 50;            // photos per upload (each photo is its own small AI call, so this is only a time limit: ~8 min). More? Use "Add more photos" on the deck.
 const PHOTO_MAX_SIDE = 1600;     // longest side in px
 const PHOTO_TALL_SIDE = 2400;    // tall phone screenshots keep more height so small text stays readable
 const PHOTO_QUALITY = 0.85;
@@ -1533,6 +1536,35 @@ async function handleFile(file) {
   if (extracted) $('modeCard').classList.remove('hidden');
   updateGenBtn();
 }
+// Reads photos one at a time through the Worker ('ocr'). startNo = how many photos the deck already has (for "--- Photo N ---").
+// Returns { parts, problems, stopMsg }. `say(text)` shows progress. `shouldStop()` (optional) ends it early.
+async function ocrPhotoFiles(files, say, startNo, shouldStop) {
+  const n = files.length, parts = [], problems = [];
+  let stopMsg = '';
+  for (let i = 0; i < n; i++) {
+    if (shouldStop && shouldStop()) { stopMsg = 'Stopped.'; break; }
+    const no = startNo + i + 1;
+    const label = 'Reading photo ' + (i + 1) + ' of ' + n + '…';
+    say(label);
+    let img;
+    try { img = await shrinkPhoto(files[i]); }
+    catch (e) { problems.push('Photo ' + no + ': ' + (e.message || 'couldn\'t open it')); continue; }
+    try {
+      const d = await AI.enqueue({ action: 'ocr', images: [img] }, { onStatus: m => say(label + ' ' + m) });
+      parts.push('--- Photo ' + no + ' ---\n' + d.text.trim());
+      if (d.truncated) problems.push('Photo ' + no + ': very long — the end may be cut off. Try cropping it into two screenshots.');
+    } catch (e) {
+      const d = e.data || {};
+      if (d.error === 'no_text') { problems.push('Photo ' + no + ': no readable text found (is it blurry or too small?)'); continue; }
+      if (e.status === 429 || d.error === 'bad_key' || d.error === 'no_key' || e.status === 'bad_worker' || !e.status) {
+        stopMsg = (e.status === 429 && !d.perDay ? 'Gemini is busy right now. ' : '') + (e.message || 'Couldn\'t reach the AI.');
+        break; // the rest would fail the same way
+      }
+      problems.push('Photo ' + no + ': ' + (e.message || 'the AI couldn\'t read it'));
+    }
+  }
+  return { parts, problems, stopMsg };
+}
 // Several photos/screenshots -> one "file" where each photo is like a slide ("--- Photo N ---").
 let photoBusy = false;
 async function handlePhotos(files) {
@@ -1549,30 +1581,11 @@ async function handlePhotos(files) {
     return;
   }
   photoBusy = true;
-  const n = files.length, parts = [], problems = [];
-  let stopMsg = '';
-  try {
-    for (let i = 0; i < n; i++) {
-      const label = 'Reading photo ' + (i + 1) + ' of ' + n + '…';
-      info.textContent = label;
-      let img;
-      try { img = await shrinkPhoto(files[i]); }
-      catch (e) { problems.push('Photo ' + (i + 1) + ': ' + (e.message || 'couldn\'t open it')); continue; }
-      try {
-        const d = await AI.enqueue({ action: 'ocr', images: [img] }, { onStatus: m => { info.textContent = label + ' ' + m; } });
-        parts.push('--- Photo ' + (i + 1) + ' ---\n' + d.text.trim());
-        if (d.truncated) problems.push('Photo ' + (i + 1) + ': very long — the end may be cut off. Try cropping it into two screenshots.');
-      } catch (e) {
-        const d = e.data || {};
-        if (d.error === 'no_text') { problems.push('Photo ' + (i + 1) + ': no readable text found (is it blurry or too small?)'); continue; }
-        if (e.status === 429 || d.error === 'bad_key' || d.error === 'no_key' || e.status === 'bad_worker' || !e.status) {
-          stopMsg = (e.status === 429 && !d.perDay ? 'Gemini is busy right now. ' : '') + (e.message || 'Couldn\'t reach the AI.');
-          break; // the rest would fail the same way
-        }
-        problems.push('Photo ' + (i + 1) + ': ' + (e.message || 'the AI couldn\'t read it'));
-      }
-    }
-  } finally { photoBusy = false; }
+  const n = files.length;
+  let ocr;
+  try { ocr = await ocrPhotoFiles(files, text => { info.textContent = text; }, 0); }
+  finally { photoBusy = false; }
+  const { parts, problems, stopMsg } = ocr;
   if (!parts.length) {
     info.innerHTML = '';
     info.append(el('div', null, '📷 ', el('b', null, 'Couldn\'t get any text from ' + (n === 1 ? 'that photo' : 'those photos') + '.')));
@@ -1586,7 +1599,7 @@ async function handlePhotos(files) {
   useExtracted(r, name + '.jpg', name, '📷');
   const notes = [];
   if (stopMsg) notes.push('Stopped early: ' + stopMsg + ' Using the ' + parts.length + ' photo' + (parts.length === 1 ? '' : 's') + ' read so far.');
-  if (skipped) notes.push('Only the first ' + PHOTO_MAX + ' photos were used (' + skipped + ' skipped).');
+  if (skipped) notes.push('Only the first ' + PHOTO_MAX + ' photos were used (' + skipped + ' skipped). After you make your quiz, tap "📷 Add more photos" on the deck in My Decks to add the rest.');
   notes.push(...problems);
   notes.forEach(t => info.append(el('div', { style: 'color:#ffd700;margin-top:0.3rem' }, t)));
   info.append(el('details', { class: 'small', style: 'margin-top:0.4rem' }, el('summary', { class: 'muted' }, 'See the text the AI read'), el('pre', { style: 'white-space:pre-wrap;font-family:inherit;margin:0.4rem 0 0;max-height:16rem;overflow:auto' }, extracted.text)));
@@ -2031,8 +2044,8 @@ function openReview(deck, mode) {
   showScreen('review');
 }
 function rvIntroText() {
-  const d = RV.deck, n = d.questions.length;
-  return (RV.mode === 'new'
+  const d = RV.deck, n = d.questions.length, chk = d.questions.filter(q => q.answerUncertain).length;
+  return (chk ? '\u26a0\ufe0f ' + chk + ' answer' + (chk === 1 ? '' : 's') + ' to double-check (marked in yellow below). ' : '') + (RV.mode === 'new'
     ? 'Your deck "' + d.name + '" is saved (' + n + ' question' + (n === 1 ? '' : 's') + '). The AI can get an answer wrong, so skim the green answers. Tap Edit to fix a question or its answer, or Delete to drop it. '
     : '"' + d.name + '" \u2014 ' + n + ' question' + (n === 1 ? '' : 's') + '. The correct answer is in green. Changes save automatically and sync to your account. ');
 }
@@ -2046,7 +2059,7 @@ function renderReview() {
 }
 function rvCard(q, n) {
   const card = el('div', { class: 'rv-item', 'data-id': q.id });
-  card.append(el('div', { class: 'rv-top' }, el('span', { class: 'rv-n' }, '#' + n), el('span', null, q.type === 'mc' ? 'Multiple choice' : 'Short answer'), q.editedByUser ? el('span', { class: 'q-edited-tag' }, 'Edited') : null));
+  card.append(el('div', { class: 'rv-top' }, el('span', { class: 'rv-n' }, '#' + n), el('span', null, q.type === 'mc' ? 'Multiple choice' : 'Short answer'), q.editedByUser ? el('span', { class: 'q-edited-tag' }, 'Edited') : null, q.answerUncertain ? el('span', { class: 'q-check-tag' }, '\u26a0\ufe0f Check answer') : null));
   card.append(el('div', { class: 'rv-q' }, q.question));
   if (q.type === 'mc') {
     const ul = el('ul', { class: 'rv-ch' });
@@ -2054,10 +2067,20 @@ function rvCard(q, n) {
     card.append(ul);
   } else card.append(el('div', { class: 'rv-ans' }, '\u2713 ' + q.answer));
   if (q.explanation) card.append(el('div', { class: 'rv-exp' }, q.explanation));
+  if (q.answerUncertain) {
+    const ok = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => rvConfirm(q.id) }, '\u2713 This answer is right');
+    card.append(el('div', { class: 'rv-check' }, '\u26a0\ufe0f ' + (q.uncertainReason || 'The AI wasn\'t sure of this answer. Please double-check it.'), el('div', null, ok)));
+  }
   card.append(el('div', { class: 'rv-actions' },
     el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => rvEdit(q.id) }, '\u270f\ufe0f Edit'),
     el('button', { class: 'btn btn-danger', type: 'button', onclick: () => rvDelete(q.id) }, '\ud83d\uddd1 Delete')));
   return card;
+}
+// "This answer is right" on a flagged question: saving it unchanged clears the flag (see deck-edit.js).
+async function rvConfirm(id) {
+  const deck = RV.deck, q = DeckEdit.find(deck, id); if (!q) return;
+  const r = await mutateQuestion(deck, 'edit', id, { question: q.question, choices: q.choices, answerIndex: q.answerIndex, answer: q.answer, explanation: q.explanation });
+  if (r.ok) { const old = rvNode(id); if (old) old.replaceWith(rvCard(DeckEdit.find(deck, id), Array.from($('rvList').children).indexOf(old) + 1)); $('rvIntro').textContent = rvIntroText(); }
 }
 function rvNode(id) { return Array.from($('rvList').children).find(c => c.dataset && c.dataset.id === id) || null; }
 function rvRenumber() { Array.from($('rvList').querySelectorAll('.rv-n')).forEach((s, i) => { s.textContent = '#' + (i + 1); }); $('rvIntro').textContent = rvIntroText(); }
@@ -2368,7 +2391,7 @@ function renderQuestion() {
   $('qProgress').textContent = (quiz.round > 1 ? 'Try again: ' : 'Question ') + (quiz.i + 1) + ' of ' + quiz.items.length;
   $('qScore').textContent = quiz.round > 1 ? 'Re-asking missed' : 'Score: ' + quiz.score;
   $('qBar').style.width = Math.round(quiz.i / quiz.items.length * 100) + '%';
-  $('qType').textContent = q.type === 'mc' ? 'Multiple choice' : 'Short answer';
+  $('qType').textContent = (q.type === 'mc' ? 'Multiple choice' : 'Short answer') + (q.answerUncertain ? ' \u00b7 \u26a0\ufe0f answer not certain' : '');
   $('qText').textContent = q.question;
   quiz.lastPick = null; quiz.lastFb = null;
   $('qEditBtn').classList.toggle('hidden', !canEditDeck(quiz.deck));
@@ -3952,6 +3975,7 @@ function paintDeckRow(d, list) {
   if (cramSess) btns.append(el('button', { class: 'btn btn-primary', id: 'deckCramResume', onclick: async () => { const x = await DeckStore.get(d.id); const s = CramSave.load(x); if (s) resumeQuiz(x, s); else startQuiz(x, null, 'all', null, true); } }, 'Resume'));
   btns.append(el('button', { class: cramSess ? 'btn btn-secondary' : 'btn btn-primary', onclick: async () => startQuiz(await DeckStore.get(d.id), null, 'all', null, true) }, 'Retake'));
   if (window.DeckEdit && d.questions.length && !d.demo) btns.append(el('button', { class: 'btn btn-secondary ed', onclick: async () => openReview(await DeckStore.get(d.id), 'saved') }, '✏️ Edit questions'));
+  if (canAddPhotos(d)) btns.append(el('button', { class: 'btn btn-secondary', id: 'addPhotosBtn', type: 'button', onclick: () => addPhotosPick(d.id) }, '📷 Add more photos'));
   if (d.missed.length) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => { const x = await DeckStore.get(d.id); startQuiz(x, x.missed, 'missed', null, true); } }, 'Missed (' + d.missed.length + ')'));
   if (d.learnId || (d.src && d.src.parts && !isCramOnly(d))) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => openModes(await DeckStore.get(d.id), 'learn') }, '📖 Learn'));
   btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => openModes(await DeckStore.get(d.id)) }, '⇄ Modes'));
@@ -3964,6 +3988,86 @@ function paintDeckRow(d, list) {
   }
   row.append(ShareUI.statusEl(d));
   row.append(btns); list.append(row);
+}
+
+// ===================== ADD MORE PHOTOS TO A SAVED DECK =====================
+// "📷 Add more photos" on an Exam Cram deck: reads the new photos, writes questions from ONLY those photos, and appends them
+// (skipping picture-dependent and duplicate questions). The deck keeps everything it had. Works for decks you own.
+function canAddPhotos(d) { return !!(d && d.mode !== 'learn' && !d.demo && !d.sample && !d.shared && !d.unsaved && !isSharePreview(d)); }
+function addPhotosPick(deckId) {
+  const inp = el('input', { type: 'file', accept: 'image/*', multiple: '', style: 'position:fixed;left:-9999px;opacity:0' });
+  inp.addEventListener('change', () => { const files = Array.from(inp.files || []).filter(isImageFile); inp.remove(); if (files.length) addPhotosSheet(deckId, files); });
+  document.body.append(inp); inp.click();   // must run straight from the tap (iPhone Safari)
+}
+async function addPhotosSheet(deckId, files) {
+  if (photoBusy) { alert('Photos are already being read. Wait for that to finish first.'); return; }
+  const deck = await DeckStore.get(deckId); if (!deck) return;
+  let skipped = 0;
+  if (files.length > PHOTO_MAX) { skipped = files.length - PHOTO_MAX; files = files.slice(0, PHOTO_MAX); }
+  const ov = el('div', { class: 'shr-ov', role: 'dialog', 'aria-modal': 'true' });
+  const box = el('div', { class: 'shr-sheet' }), body = el('div'); let stop = false, running = false;
+  const close = () => { if (running && !confirm('Stop adding photos?')) return; stop = true; ov.remove(); };
+  box.append(el('div', { class: 'shr-top' }, el('h2', null, 'Add more photos'), el('button', { class: 'shr-x', 'aria-label': 'Close', onclick: close }, '×')), body);
+  ov.append(box); document.body.append(ov);
+  const guess = Math.max(5, Math.min(60, files.length * 2));
+  const num = el('input', { type: 'number', min: '3', max: '100', value: String(guess), inputmode: 'numeric', style: 'width:5rem;margin:0 0.4rem;padding:0.4rem;border-radius:8px;border:1px solid var(--border);background:var(--bg,#0f1419);color:var(--text);font-size:1rem' });
+  const go = el('button', { class: 'btn btn-primary btn-block', type: 'button' }, 'Read ' + files.length + ' photo' + (files.length === 1 ? '' : 's') + ' and add questions');
+  body.append(
+    el('p', { class: 'muted', style: 'margin:0 0 0.5rem' }, 'Adds new questions from these photos to "' + deck.name + '". Your current ' + deck.questions.length + ' questions and your edits stay as they are.'),
+    el('div', { style: 'margin:0.4rem 0' }, 'Add about', num, 'questions'),
+    skipped ? el('div', { class: 'muted small' }, 'Only the first ' + PHOTO_MAX + ' photos fit in one go (' + skipped + ' left out). Run "Add more photos" again for the rest.') : null,
+    go);
+  go.onclick = async () => {
+    running = true; photoBusy = true; go.disabled = true; num.disabled = true;
+    const total = Math.max(3, Math.min(100, parseInt(num.value, 10) || guess));
+    const msg = el('div', { style: 'font-weight:600;margin-top:0.6rem' }, 'Getting ready…'), fill = el('div'), bar = el('div', { class: 'fin-bar' }, fill);
+    const cancel = el('button', { class: 'btn btn-secondary btn-block', type: 'button', onclick: () => { stop = true; cancel.disabled = true; cancel.textContent = 'Stopping…'; } }, 'Stop');
+    body.append(msg, bar, cancel);
+    const fail = text => { running = false; photoBusy = false; body.innerHTML = ''; body.append(el('div', { class: 'shr-msg err' }, text), el('button', { class: 'btn btn-secondary btn-block', onclick: close }, 'Close')); };
+    try {
+      const st = await workerStateNow();
+      if (st !== 'ready' || !workerActions.includes('ocr')) return fail('The AI isn\'t connected right now, so photos can\'t be read. Try again in a minute.');
+      // 1) read the photos (numbering continues after the photos the deck already has)
+      const have = deck.src && deck.src.kind === 'photo' && Array.isArray(deck.src.parts) ? deck.src.parts.length : 0;
+      const ocr = await ocrPhotoFiles(files, t => { msg.textContent = t; fill.style.width = Math.min(45, Math.round(((parseInt((/photo (\d+)/.exec(t) || [0, 1])[1], 10) - 1) / files.length) * 45)) + '%'; }, have, () => stop);
+      if (!ocr.parts.length) return fail((ocr.stopMsg ? ocr.stopMsg + ' ' : '') + 'Couldn\'t read any text from those photos. ' + (ocr.problems[0] || ''));
+      // 2) questions from only the new text
+      const chunks = makeChunks(ocr.parts), reqs = planRequests(chunks, total);
+      const have0 = new Set(deck.questions.map(q => String(q.question).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()));
+      const added = []; let skippedVisual = 0, dupes = 0, genStop = '';
+      for (let i = 0; i < reqs.length && !stop; i++) {
+        msg.textContent = 'Making questions… part ' + (i + 1) + ' of ' + reqs.length + ' (' + added.length + ' so far)';
+        fill.style.width = (45 + Math.round(i / reqs.length * 55)) + '%';
+        try {
+          const data = await AI.enqueue({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: deck.settings && deck.settings.type || 'mix', focus: '' }, { onStatus: m => { msg.textContent = m; } });
+          const fq = QuestionFilter.split(data.questions || []);
+          skippedVisual += fq.dropped.length + (data.filtered || 0);
+          for (const q of fq.kept) { const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); if (have0.has(k)) { dupes++; continue; } have0.add(k); added.push(q); }
+        } catch (e) { genStop = e.message || 'Something went wrong.'; break; }
+      }
+      if (!added.length) return fail((genStop || (stop ? 'Stopped before any questions were made.' : 'No new questions could be made from those photos.')) + (skippedVisual ? ' (' + skippedVisual + ' needed a picture, so they were left out.)' : ''));
+      // 3) save onto the deck as it is NOW (the student may have edited it while this ran)
+      const cur = await DeckStore.get(deckId); if (!cur) return fail('That deck was deleted while photos were being added.');
+      cur.questions = cur.questions.concat(added.map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 }, addedAt: new Date().toISOString() }, q)));
+      if (cur.src && cur.src.kind === 'photo' && Array.isArray(cur.src.parts)) {
+        const parts = cur.src.parts.concat(ocr.parts), chars = parts.reduce((n, x) => n + x.length + 2, 0);
+        if (chars <= SRC_KEEP_CHARS) { cur.src = Object.assign({}, cur.src, { parts, units: parts.length }); if (cur.source) cur.source.units = parts.length; }
+      }
+      cur.photosAdded = (cur.photosAdded || 0) + ocr.parts.length;
+      let saved; try { saved = await DeckStore.save(cur); } catch (e) { return fail(e.message || 'Could not save.'); }
+      running = false; photoBusy = false; stop = true; body.innerHTML = '';
+      const notes = [];
+      if (ocr.stopMsg || genStop) notes.push('Stopped early: ' + (genStop || ocr.stopMsg));
+      if (skippedVisual) notes.push(skippedVisual + ' question' + (skippedVisual === 1 ? '' : 's') + ' needed a picture, so they were left out.');
+      if (dupes) notes.push(dupes + ' repeated question' + (dupes === 1 ? ' was' : 's were') + ' skipped.');
+      notes.push(...ocr.problems);
+      body.append(el('div', { class: 'shr-msg ok' }, 'Added ' + added.length + ' new question' + (added.length === 1 ? '' : 's') + ' from ' + ocr.parts.length + ' photo' + (ocr.parts.length === 1 ? '' : 's') + '. The deck now has ' + saved.questions.length + '.'),
+        ...notes.map(t => el('div', { class: 'muted small', style: 'margin-top:0.35rem' }, t)),
+        el('button', { class: 'btn btn-primary btn-block', onclick: () => { ov.remove(); openReview(saved, 'saved'); } }, 'Look over the questions'),
+        el('button', { class: 'btn btn-secondary btn-block', onclick: () => { ov.remove(); renderDecks(); } }, 'Done'));
+      renderDecks();
+    } catch (e) { console.error(e); fail((e && e.message) || 'Something went wrong.'); }
+  };
 }
 async function renderDecks() {
   exitDeckCtx();

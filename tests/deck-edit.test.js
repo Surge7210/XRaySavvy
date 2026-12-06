@@ -113,3 +113,16 @@ test('editing clears a requiresVisual flag the model left on the question', () =
   assert.strictEqual(d.questions[0].requiresVisual, undefined);
   assert.strictEqual(QF.reason(d.questions[0]), '');
 });
+test('"check this answer" flag: saving unchanged confirms it, and a real edit clears it too', () => {
+  const mk = () => ({ questions: [{ id: 'u1', type: 'mc', question: 'Pick one', choices: ['A1', 'B1', 'C1', 'D1'], answerIndex: 1, answer: 'B1', explanation: '', answerUncertain: true, uncertainReason: 'not sure' }], missed: [] });
+  const d = mk();
+  const same = DE.applyEdit(d, 'u1', { question: 'Pick one', choices: ['A1', 'B1', 'C1', 'D1'], answerIndex: 1, explanation: '' });
+  assert.ok(same.ok && same.changed);
+  assert.strictEqual(d.questions[0].answerUncertain, undefined); assert.strictEqual(d.questions[0].uncertainReason, undefined);
+  assert.strictEqual(d.questions[0].editedByUser, undefined, 'confirming is not an edit');
+  const d2 = mk();
+  DE.applyEdit(d2, 'u1', { question: 'Pick one', choices: ['A1', 'B1', 'C1', 'D1'], answerIndex: 2, explanation: '' });
+  assert.strictEqual(d2.questions[0].answerUncertain, undefined); assert.strictEqual(d2.questions[0].answer, 'C1');
+  const d3 = { questions: [{ id: 'u2', type: 'short', question: 'q', answer: 'a', choices: [], answerIndex: -1 }], missed: [] };
+  assert.strictEqual(DE.applyEdit(d3, 'u2', { question: 'q', answer: 'a' }).changed, false);
+});

@@ -33,3 +33,11 @@ test('edit entry points exist: quiz button, review screen, Study-this-deck panel
   assert.ok(/openReview\(.*'saved'\)/.test(html), 'My Decks button');
   assert.ok(/openReview\(deck, 'new'\)/.test(html), 'after generation');
 });
+
+test('photo limit is above the old 20, and "Add more photos" + the check-answer flag are wired in', () => {
+  const m = /const PHOTO_MAX = (\d+);/.exec(html);
+  assert.ok(m && Number(m[1]) > 20, 'PHOTO_MAX must be raised above 20');
+  assert.ok(html.includes('function addPhotosSheet') && html.includes('id="addPhotosBtn"') || html.includes("id: 'addPhotosBtn'"));
+  assert.ok(/async function ocrPhotoFiles/.test(html), 'one shared photo reader');
+  assert.ok(html.includes('q-check-tag') && html.includes('rvConfirm'));
+});
