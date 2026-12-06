@@ -195,6 +195,60 @@ body.picbox-open{overflow:hidden}
 .sec .sc.mid{color:#ffd700}
 .sec .sc.low{color:#ff8a92}
 #confetti-canvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999}
+
+/* ---- Edit a question + Review step (deck-edit.js) ---- */
+.quiz-label #qDeckName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quiz-label .ql-right{display:flex;align-items:center;gap:0.3rem;flex:0 0 auto}
+.q-edit{background:none;border:0;color:var(--muted);font:inherit;font-size:0.82rem;min-width:44px;min-height:44px;margin:-12px -10px -12px 0;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:0.25rem;cursor:pointer;opacity:0.85;-webkit-tap-highlight-color:transparent}
+.q-edit:hover,.q-edit:focus-visible{color:var(--text);opacity:1}
+.q-edit.hidden{display:none}
+.q-edited-tag{display:inline-block;font-size:0.68rem;font-weight:700;border-radius:999px;padding:0.05rem 0.5rem;background:#16324a;color:#7cc4fa;vertical-align:middle}
+.qe-lock,.qe-lock body{overflow:hidden}
+.qe-overlay{position:fixed;left:0;right:0;top:0;height:100%;z-index:9500;background:rgba(5,8,14,0.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center}
+.qe-overlay.qe-top{z-index:9600;align-items:center;padding:1rem}
+@media(min-width:600px){.qe-overlay{align-items:center;padding:1rem}}
+.qe-sheet{width:100%;max-width:560px;max-height:94vh;max-height:94dvh;display:flex;flex-direction:column;color:var(--text);background:linear-gradient(180deg,rgba(255,255,255,0.07),rgba(255,255,255,0.015)),rgba(18,26,40,0.95);border:1px solid rgba(230,236,245,0.28);border-radius:16px 16px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,0.5)}
+@media(min-width:600px){.qe-sheet{border-radius:16px}}
+.qe-top .qe-sheet{max-width:420px;border-radius:16px;padding:1rem}
+.qe-head{display:flex;justify-content:space-between;align-items:baseline;gap:0.6rem;padding:0.9rem 1rem 0.2rem}
+.qe-head b{font-size:1.05rem}
+.qe-body{padding:0.2rem 1rem 0.6rem;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;min-height:0}
+.qe-body label.lbl{margin:0.7rem 0 0.3rem}
+.qe-in{width:100%;min-height:44px;padding:0.6rem 0.75rem;border-radius:10px;border:1px solid var(--border);background:rgba(15,20,25,0.7);color:var(--text);font-size:16px;font-family:inherit;line-height:1.35;resize:none;display:block}
+.qe-in:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.qe-chrow{display:flex;gap:0.5rem;align-items:stretch;margin-bottom:0.45rem;border:1px solid var(--border);border-radius:10px;padding:0.3rem 0.4rem 0.3rem 0.2rem;background:rgba(15,20,25,0.45)}
+.qe-chrow.on{border-color:var(--good);background:rgba(13,61,46,0.7)}
+.qe-chrow .qe-pick{flex:0 0 44px;min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.qe-chrow .qe-pick input{width:22px;height:22px;margin:0;accent-color:var(--good)}
+.qe-chrow .qe-in{border:0;background:transparent;padding:0.5rem 0.3rem}
+.qe-err{margin-top:0.6rem;padding:0.6rem 0.8rem;border-radius:10px;background:#3d1a1c;color:#ff8a92;font-size:0.9rem}
+.qe-err.hidden{display:none}
+.qe-foot{display:flex;gap:0.6rem;padding:0.7rem 1rem calc(0.8rem + env(safe-area-inset-bottom));border-top:1px solid rgba(230,236,245,0.14)}
+.qe-foot .btn{flex:1 1 0;min-height:44px;font-size:1rem}
+.qe-link{display:block;width:100%;min-height:44px;margin-top:0.5rem;background:none;border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;font-size:0.92rem;cursor:pointer}
+.qe-link.danger{color:#ff8a92;border-color:#5a2a2e}
+.qe-confirm-msg{padding:0.2rem 0 0.9rem;font-size:1rem;line-height:1.45}
+.qe-confirm-actions{display:flex;gap:0.6rem}
+.qe-confirm-actions .btn{flex:1 1 0;min-height:44px;font-size:1rem}
+/* Review screen */
+.rv-head,.rv-head *{overflow-wrap:anywhere;min-width:0}
+.rv-head h2{margin-top:0}
+.rv-top-actions .btn{flex:1 1 9rem;min-height:44px}
+.rv-always{display:flex;align-items:center;gap:0.6rem;min-height:44px;margin-top:0.4rem;color:var(--muted);font-size:0.9rem}
+.rv-always input{width:22px;height:22px;margin:0;flex:0 0 auto;accent-color:var(--accent)}
+.rv-item{background:linear-gradient(180deg,rgba(255,255,255,0.05),rgba(255,255,255,0.01)),rgba(26,35,50,0.88);border:1px solid var(--border);border-radius:12px;padding:0.85rem 0.9rem;margin-bottom:0.7rem;content-visibility:auto;contain-intrinsic-size:auto 190px}
+.rv-top{display:flex;align-items:center;gap:0.5rem;color:var(--muted);font-size:0.8rem;margin-bottom:0.25rem}
+.rv-q{font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}
+.rv-ch{list-style:none;margin:0.5rem 0 0;padding:0;display:flex;flex-direction:column;gap:0.3rem}
+.rv-ch li{padding:0.45rem 0.7rem;border-radius:8px;border:1px solid var(--border);font-size:0.92rem;overflow-wrap:anywhere}
+.rv-ch li.ok{border-color:var(--good);background:#0d3d2e;font-weight:600}
+.rv-ans{margin-top:0.5rem;padding:0.45rem 0.7rem;border-radius:8px;border:1px solid var(--good);background:#0d3d2e;font-size:0.92rem;font-weight:600;overflow-wrap:anywhere}
+.rv-exp{margin-top:0.45rem;color:var(--muted);font-size:0.82rem;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rv-actions{display:flex;gap:0.5rem;margin-top:0.6rem}
+.rv-actions .btn{flex:1 1 0;min-height:44px;font-size:0.92rem}
+.rv-bar{position:sticky;bottom:0;z-index:5;margin:0 -0.2rem;padding:0.6rem 0.2rem calc(0.6rem + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(15,20,25,0),rgba(15,20,25,0.92) 35%)}
+.rv-bar .btn{min-height:48px;font-size:1rem;font-weight:600}
+.deck .btn.ed{min-height:44px}
 </style>
 </head>
 <body>
@@ -330,7 +384,7 @@ body.picbox-open{overflow:hidden}
   <div class="quiz-box">
     <div class="quiz-label"><span id="qProgress"></span><span id="qScore"></span></div>
     <div class="progress"><div id="qBar"></div></div>
-    <div class="quiz-label"><span id="qDeckName"></span><span id="qType"></span></div>
+    <div class="quiz-label"><span id="qDeckName"></span><span class="ql-right"><span id="qType"></span><button type="button" class="q-edit hidden" id="qEditBtn" aria-label="Edit this question" title="Edit this question">✏️<span>Edit</span></button></span></div>
     <div class="quiz-question" id="qText"></div>
     <div id="qBody"></div>
     <div id="qFeedback" class="hidden"></div>
@@ -341,6 +395,18 @@ body.picbox-open{overflow:hidden}
       <button class="btn btn-secondary" id="quitBtn">End quiz</button>
     </div>
   </div>
+</section>
+
+<!-- ============ REVIEW QUESTIONS (after upload, or from My Decks) ============ -->
+<section id="screen-review" class="hidden">
+  <div class="card rv-head">
+    <h2 id="rvTitle">Review questions</h2>
+    <p class="muted small" id="rvIntro" style="margin-top:0"></p>
+    <div class="row rv-top-actions"><button class="btn btn-primary" id="rvGoTop" type="button"></button><button class="btn btn-secondary" id="rvSkip" type="button">Skip review</button></div>
+    <label class="rv-always" id="rvAlwaysRow"><input type="checkbox" id="rvAlways"> Don't show this review after uploads</label>
+  </div>
+  <div id="rvList"></div>
+  <div class="rv-bar"><button class="btn btn-primary btn-block" id="rvGo" type="button"></button></div>
 </section>
 
 <!-- ============ RESULTS SCREEN ============ -->
@@ -392,6 +458,7 @@ body.picbox-open{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 <script src="./pic-filter.js?v=1"></script>
 <script src="./question-filter.js?v=1"></script>
+<script src="./deck-edit.js?v=1"></script>
 <script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
 <script>
 // ===================== CONNECTION =====================
@@ -964,6 +1031,15 @@ const DeckStore = (() => {
       }
       writeAll(all); return n;
     },
+    // Student edits (deck-edit.js): kind = 'edit' | 'restore' | 'delete'. Changes ONE question in the stored deck and syncs it.
+    // Only the student's own saved decks are ever passed here (see canEditDeck in upload.html).
+    async mutateQuestion(id, kind, qid, edit) {
+      const all = readAll(); const d = all.find(x => x.id === id);
+      if (!d || d.demo || !window.DeckEdit) return { ok: false, error: 'missing' };
+      const r = kind === 'edit' ? DeckEdit.applyEdit(d, qid, edit) : kind === 'restore' ? DeckEdit.restoreOriginal(d, qid) : DeckEdit.deleteQuestion(d, qid);
+      if (r.ok && r.changed !== false) { touch(d); writeAll(all); }
+      return r;
+    },
     // Clean every saved deck once (and again after an account sync): saved crams made before the picture filter
     // existed lose their picture-dependent questions. The originals stay in deck.removedVisual.
     cleanAllVisual() {
@@ -1021,7 +1097,7 @@ function showScreen(name) {
   // Keep one extra history entry while inside a deck, so the iPhone back swipe / browser Back
   // steps back inside the app (see the popstate handler) instead of leaving the page.
   if (!isRootScreen(name) && !histGuard) { try { history.pushState({ xs: 1 }, ''); histGuard = true; } catch (e) { /* ignore */ } }
-  for (const s of ['upload', 'learn', 'map', 'quiz', 'results', 'decks', 'share']) $('screen-' + s).classList.toggle('hidden', s !== name);
+  for (const s of ['upload', 'learn', 'map', 'quiz', 'results', 'review', 'decks', 'share']) $('screen-' + s).classList.toggle('hidden', s !== name);
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name || (name !== 'decks' && b.dataset.tab === 'upload' && name === 'upload')));
   window.scrollTo(0, 0);
 }
@@ -1735,13 +1811,253 @@ $('genBtn').addEventListener('click', async () => {
   if (studyCtx) studyCtx.cram = deck;
   if (studyCtx && !studyCtx.learn && !studyCtx.origLearn) studyCtx.name = deck.name;
   if (extracted.learnId) setDeckLink(extracted.learnId, 'cramId', deck.id);
-  startQuiz(deck, null, 'all');
+  // The deck is already saved. Let the student check the AI's answers first (they can skip, or turn the step off).
+  if (window.DeckEdit && !reviewTurnedOff()) openReview(deck, 'new'); else startQuiz(deck, null, 'all');
 });
 
 async function saveDeckSafe(deck) {
   try { return await DeckStore.save(deck); }
   catch (e) { alert(e.message); deck.unsaved = true; return deck; }
 }
+
+// ===================== EDIT QUESTIONS + REVIEW STEP =====================
+// deck-edit.js holds the pure logic (validate / apply / restore / delete; unit-tested in tests/deck-edit.test.js).
+// Edits go to the student's OWN saved deck only: DeckStore.mutateQuestion -> localStorage -> DeckSync -> Supabase `decks`.
+// Not editable: the demo deck, the sample Learn deck, and a shared deck that is only being previewed.
+function canEditDeck(deck) { return !!(window.DeckEdit && deck && !deck.demo && !deck.sample && !deck.shared && !isSharePreview(deck)); }
+const SKIP_REVIEW_KEY = 'xraysavvy.skipReview';
+function reviewTurnedOff() { try { return localStorage.getItem(SKIP_REVIEW_KEY) === '1'; } catch (e) { return false; } }
+
+// Applies one change to the deck in memory (so a quiz in progress sees it right away) and to the stored copy.
+async function mutateQuestion(deck, kind, qid, edit) {
+  const live = kind === 'edit' ? DeckEdit.applyEdit(deck, qid, edit) : kind === 'restore' ? DeckEdit.restoreOriginal(deck, qid) : DeckEdit.deleteQuestion(deck, qid);
+  if (!live.ok || live.changed === false) return live;
+  if (deck.unsaved) return live;   // storage was full when the deck was made: nothing to write to
+  try {
+    const st = await DeckStore.mutateQuestion(deck.id, kind, qid, edit);
+    if (st && !st.ok && st.error === 'missing') await persistDeck(deck);   // not stored under this id yet: save the whole deck
+  } catch (e) { alert(e.message || 'Could not save that change.'); }
+  return live;
+}
+
+const QEdit = (() => {
+  let open = null;   // the editor overlay element
+  const grow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 280) + 'px'; };
+  function lock(on) { document.documentElement.classList.toggle('qe-lock', on); }
+  // Keep the sheet inside the visible area when the iPhone keyboard opens.
+  function fit(ov) {
+    const vv = window.visualViewport; if (!vv) return () => {};
+    const f = () => { ov.style.height = vv.height + 'px'; ov.style.top = vv.offsetTop + 'px'; };
+    f(); vv.addEventListener('resize', f); vv.addEventListener('scroll', f);
+    return () => { vv.removeEventListener('resize', f); vv.removeEventListener('scroll', f); };
+  }
+  function shell(extraClass) {
+    const ov = el('div', { class: 'qe-overlay ' + (extraClass || ''), role: 'dialog', 'aria-modal': 'true' });
+    const stop = fit(ov);
+    ov._close = () => { stop(); ov.remove(); };
+    return ov;
+  }
+  // Small yes/no sheet. Resolves true / false.
+  function confirmSheet(message, okLabel, danger) {
+    return new Promise(resolve => {
+      const ov = shell('qe-top');
+      const done = v => { ov._close(); if (!document.querySelector('.qe-overlay')) lock(false); resolve(v); };
+      const sheet = el('div', { class: 'qe-sheet' },
+        el('div', { class: 'qe-confirm-msg' }, message),
+        el('div', { class: 'qe-confirm-actions' },
+          el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => done(false) }, 'Keep it'),
+          el('button', { class: 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), type: 'button', onclick: () => done(true) }, okLabel || 'OK')));
+      ov.append(sheet); lock(true); document.body.append(ov);
+    });
+  }
+  // opts: { onSave(edit)->{ok,error}, onDelete()->{ok}, onRestore()->{ok}, after() }
+  function openEditor(q, opts) {
+    closeAll();
+    const isMc = q.type === 'mc';
+    const ov = shell('');
+    const err = el('div', { class: 'qe-err hidden', role: 'alert' });
+    const qT = el('textarea', { class: 'qe-in', rows: '3', maxlength: String(DeckEdit.LIMITS.question), 'aria-label': 'Question text' }); qT.value = q.question || '';
+    const body = el('div', { class: 'qe-body' }, el('label', { class: 'lbl' }, 'Question'), qT);
+    const rows = [], picks = [];
+    let ansT = null;
+    if (isMc) {
+      body.append(el('label', { class: 'lbl' }, 'Answer choices \u2014 tap the circle next to the correct one'));
+      (q.choices || []).forEach((c, i) => {
+        const radio = el('input', { type: 'radio', name: 'qeCorrect', 'aria-label': 'Choice ' + (i + 1) + ' is correct' }); radio.checked = i === q.answerIndex;
+        const t = el('textarea', { class: 'qe-in', rows: '1', maxlength: String(DeckEdit.LIMITS.choice), 'aria-label': 'Answer choice ' + (i + 1) }); t.value = c;
+        const row = el('div', { class: 'qe-chrow' + (radio.checked ? ' on' : '') }, el('label', { class: 'qe-pick' }, radio), t);
+        radio.addEventListener('change', () => rows.forEach((r, k) => r.classList.toggle('on', picks[k].checked)));
+        rows.push(row); picks.push(radio); body.append(row);
+        t.addEventListener('input', () => grow(t));
+      });
+    } else {
+      ansT = el('input', { type: 'text', class: 'qe-in', maxlength: String(DeckEdit.LIMITS.answer), 'aria-label': 'Correct answer', autocomplete: 'off' }); ansT.value = q.answer || '';
+      body.append(el('label', { class: 'lbl' }, 'Correct answer'), ansT);
+    }
+    const exT = el('textarea', { class: 'qe-in', rows: '2', maxlength: String(DeckEdit.LIMITS.explanation), 'aria-label': 'Explanation' }); exT.value = q.explanation || '';
+    body.append(el('label', { class: 'lbl' }, 'Explanation (optional)'), exT, err);
+    qT.addEventListener('input', () => grow(qT)); exT.addEventListener('input', () => grow(exT));
+    if (q.original && opts.onRestore) body.append(el('button', { class: 'qe-link', type: 'button', onclick: async () => {
+      if (!await confirmSheet('Put back the original question and answer the AI wrote? Your edits to this question will be lost.', 'Restore original', false)) return;
+      const r = await opts.onRestore(); if (r && r.ok) { close(); if (opts.after) opts.after(); } else showErr((r && r.error) || 'Could not restore.');
+    } }, '\u21ba Restore the original question'));
+    if (opts.onDelete) body.append(el('button', { class: 'qe-link danger', type: 'button', onclick: async () => {
+      if (!await confirmSheet('Delete this question? It will be removed from this deck.', 'Delete', true)) return;
+      const r = await opts.onDelete(); if (r && r.ok) { close(); if (opts.after) opts.after(r, 'deleted'); } else showErr((r && r.error) || 'Could not delete.');
+    } }, '\ud83d\uddd1 Delete this question'));
+    const save = el('button', { class: 'btn btn-primary', type: 'button' }, 'Save');
+    const cancel = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => close() }, 'Cancel');
+    const sheet = el('div', { class: 'qe-sheet' },
+      el('div', { class: 'qe-head' }, el('b', null, 'Edit question'), el('span', { class: 'muted small' }, isMc ? 'Multiple choice' : 'Short answer')),
+      body, el('div', { class: 'qe-foot' }, cancel, save));
+    function showErr(m) { err.textContent = m; err.classList.remove('hidden'); err.scrollIntoView({ block: 'nearest' }); }
+    function collect() {
+      const e = { question: qT.value, explanation: exT.value };
+      if (isMc) { e.choices = rows.map(r => r.querySelector('textarea').value); e.answerIndex = picks.findIndex(p => p.checked); }
+      else e.answer = ansT.value;
+      return e;
+    }
+    save.addEventListener('click', async () => {
+      err.classList.add('hidden'); save.disabled = true;
+      try {
+        const r = await opts.onSave(collect());
+        if (!r || !r.ok) { showErr((r && r.error) || 'Could not save.'); return; }
+        close(); if (opts.after) opts.after(r, r.changed === false ? 'unchanged' : 'saved');
+      } finally { save.disabled = false; }
+    });
+    function close() { if (open === ov) open = null; ov._close(); if (!document.querySelector('.qe-overlay')) lock(false); }
+    ov._dismiss = close;
+    ov.append(sheet); open = ov; lock(true); document.body.append(ov);
+    requestAnimationFrame(() => { grow(qT); grow(exT); rows.forEach(r => grow(r.querySelector('textarea'))); });
+  }
+  function closeAll() { document.querySelectorAll('.qe-overlay').forEach(o => { if (o._dismiss) o._dismiss(); else if (o._close) o._close(); }); open = null; lock(false); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && open) closeAll(); });
+  return { openEditor, confirmSheet, closeAll, isOpen: () => !!document.querySelector('.qe-overlay') };
+})();
+
+// ---- Edit button inside a quiz ----
+// Decision: if the student edits a question they ALREADY answered in this session, the score is left alone
+// (no re-scoring). The correct answer / explanation on screen update immediately.
+$('qEditBtn').addEventListener('click', () => {
+  if (!quiz || !quiz.current || !canEditDeck(quiz.deck)) return;
+  const deck = quiz.deck, q = quiz.current;
+  QEdit.openEditor(q, {
+    onSave: async edit => { const r = await mutateQuestion(deck, 'edit', q.id, edit); if (r.ok && r.question && r.question !== q) Object.assign(q, r.question); return r; },
+    onRestore: async () => { const r = await mutateQuestion(deck, 'restore', q.id); if (r.ok && r.question && r.question !== q) Object.assign(q, r.question); return r; },
+    onDelete: () => deleteQuizQuestion(deck, q),
+    after: (r, what) => { if (what !== 'deleted') afterQuizEdit(); }
+  });
+});
+function afterQuizEdit() {
+  const q = quiz.current;
+  if (!quiz.answered) { renderQuestion(); return; }
+  $('qText').textContent = q.question;
+  if (q.type === 'mc') {
+    const box = el('div', { class: 'mc-options' });
+    shuffle(q.choices.map((c, i) => ({ c, i }))).forEach(o => {
+      const b = el('button', { class: 'mc-opt' + (o.i === q.answerIndex ? ' right' : o.i === quiz.lastPick ? ' wrong' : '') }, o.c); b.disabled = true; box.append(b);
+    });
+    $('qBody').innerHTML = ''; $('qBody').append(box);
+  }
+  if (quiz.lastFb) {
+    showFeedback(quiz.lastFb.kind, quiz.lastFb.headline, q);
+    const a = $('qFeedback').querySelector('.answer');
+    if (a) a.append(el('div', { class: 'src' }, '\u270f\ufe0f Edited \u2014 your score for this question was not changed.'));
+  }
+}
+async function deleteQuizQuestion(deck, q) {
+  const r = await mutateQuestion(deck, 'delete', q.id);
+  if (!r.ok) return r;
+  const k = quiz.items.indexOf(q);
+  if (k >= 0) quiz.items.splice(k, 1);
+  const was = quiz.answers && quiz.answers[q.id];
+  if (was === 'right' || was === 'override') quiz.score = Math.max(0, quiz.score - 1);   // a deleted question no longer counts
+  quiz.missed = quiz.missed.filter(id => id !== q.id);
+  if (quiz.answers) delete quiz.answers[q.id];
+  quiz.total = Math.max(0, (quiz.total || 0) - 1);
+  CramSave.save();
+  setTimeout(() => {
+    if (!quiz.items.length) { alert('That was the last question in this deck.'); if (quiz.opts.onQuit) quiz.opts.onQuit(); else { renderDecks(); showScreen('decks'); } return; }
+    if (quiz.i >= quiz.items.length) { quiz.i = quiz.items.length - 1; quiz.answered = true; nextQuestion(); return; }
+    renderQuestion();
+  }, 0);
+  return r;
+}
+
+// ---- Review screen: after an upload finishes, and "Edit questions" in My Decks ----
+let RV = null;
+function openReview(deck, mode) {
+  if (!deck || !Array.isArray(deck.questions)) return;
+  const isNew = mode === 'new';
+  RV = {
+    deck, mode,
+    back() { QEdit.closeAll(); if (isNew) openModes(deck); else { renderDecks(); showScreen('decks'); } },
+    go() {
+      QEdit.closeAll();
+      if (!deck.questions.length) { alert('This deck has no questions left, so it can\'t be played.'); renderDecks(); showScreen('decks'); return; }
+      if (isNew) startQuiz(deck, null, 'all'); else { renderDecks(); showScreen('decks'); }
+    }
+  };
+  $('rvTitle').textContent = isNew ? 'Review your questions' : 'Edit questions';
+  $('rvGoTop').textContent = isNew ? '\u2713 Looks good \u2014 start quiz' : '\u2713 Done';
+  $('rvGo').textContent = isNew ? '\u2713 Looks good \u2014 start quiz' : '\u2713 Done';
+  $('rvSkip').classList.toggle('hidden', !isNew);
+  $('rvAlwaysRow').classList.toggle('hidden', !isNew);
+  $('rvAlways').checked = reviewTurnedOff();
+  renderReview();
+  showScreen('review');
+}
+function rvIntroText() {
+  const d = RV.deck, n = d.questions.length;
+  return (RV.mode === 'new'
+    ? 'Your deck "' + d.name + '" is saved (' + n + ' question' + (n === 1 ? '' : 's') + '). The AI can get an answer wrong, so skim the green answers. Tap Edit to fix a question or its answer, or Delete to drop it. '
+    : '"' + d.name + '" \u2014 ' + n + ' question' + (n === 1 ? '' : 's') + '. The correct answer is in green. Changes save automatically and sync to your account. ');
+}
+function renderReview() {
+  const list = $('rvList'); list.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  RV.deck.questions.forEach((q, i) => frag.append(rvCard(q, i + 1)));
+  list.append(frag);
+  if (!RV.deck.questions.length) list.append(el('div', { class: 'card muted' }, 'No questions left in this deck.'));
+  $('rvIntro').textContent = rvIntroText();
+}
+function rvCard(q, n) {
+  const card = el('div', { class: 'rv-item', 'data-id': q.id });
+  card.append(el('div', { class: 'rv-top' }, el('span', { class: 'rv-n' }, '#' + n), el('span', null, q.type === 'mc' ? 'Multiple choice' : 'Short answer'), q.editedByUser ? el('span', { class: 'q-edited-tag' }, 'Edited') : null));
+  card.append(el('div', { class: 'rv-q' }, q.question));
+  if (q.type === 'mc') {
+    const ul = el('ul', { class: 'rv-ch' });
+    (q.choices || []).forEach((c, i) => ul.append(el('li', { class: i === q.answerIndex ? 'ok' : '' }, (i === q.answerIndex ? '\u2713 ' : '') + c)));
+    card.append(ul);
+  } else card.append(el('div', { class: 'rv-ans' }, '\u2713 ' + q.answer));
+  if (q.explanation) card.append(el('div', { class: 'rv-exp' }, q.explanation));
+  card.append(el('div', { class: 'rv-actions' },
+    el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => rvEdit(q.id) }, '\u270f\ufe0f Edit'),
+    el('button', { class: 'btn btn-danger', type: 'button', onclick: () => rvDelete(q.id) }, '\ud83d\uddd1 Delete')));
+  return card;
+}
+function rvNode(id) { return Array.from($('rvList').children).find(c => c.dataset && c.dataset.id === id) || null; }
+function rvRenumber() { Array.from($('rvList').querySelectorAll('.rv-n')).forEach((s, i) => { s.textContent = '#' + (i + 1); }); $('rvIntro').textContent = rvIntroText(); }
+function rvEdit(id) {
+  const deck = RV.deck, q = DeckEdit.find(deck, id); if (!q) return;
+  const refresh = () => { const old = rvNode(id); if (old) old.replaceWith(rvCard(DeckEdit.find(deck, id), Array.from($('rvList').children).indexOf(old) + 1)); };
+  QEdit.openEditor(q, {
+    onSave: edit => mutateQuestion(deck, 'edit', id, edit),
+    onRestore: () => mutateQuestion(deck, 'restore', id),
+    onDelete: () => mutateQuestion(deck, 'delete', id),
+    after: (r, what) => { if (what === 'deleted') { const n = rvNode(id); if (n) n.remove(); rvRenumber(); } else refresh(); }
+  });
+}
+async function rvDelete(id) {
+  const deck = RV.deck; if (!DeckEdit.find(deck, id)) return;
+  if (!await QEdit.confirmSheet('Delete this question? It will be removed from this deck.', 'Delete', true)) return;
+  const r = await mutateQuestion(deck, 'delete', id);
+  if (r.ok) { const n = rvNode(id); if (n) n.remove(); rvRenumber(); }
+}
+$('rvGo').addEventListener('click', () => RV && RV.go());
+$('rvGoTop').addEventListener('click', () => RV && RV.go());
+$('rvSkip').addEventListener('click', () => RV && RV.go());
+$('rvAlways').addEventListener('change', e => { try { localStorage.setItem(SKIP_REVIEW_KEY, e.target.checked ? '1' : '0'); } catch (err) { /* ignore */ } });
 
 // ===================== DEMO =====================
 const DEMO_QUESTIONS = [
@@ -2031,6 +2347,8 @@ function renderQuestion() {
   $('qBar').style.width = Math.round(quiz.i / quiz.items.length * 100) + '%';
   $('qType').textContent = q.type === 'mc' ? 'Multiple choice' : 'Short answer';
   $('qText').textContent = q.question;
+  quiz.lastPick = null; quiz.lastFb = null;
+  $('qEditBtn').classList.toggle('hidden', !canEditDeck(quiz.deck));
   const body = $('qBody'); body.innerHTML = '';
   $('qFeedback').className = 'hidden'; $('qFeedback').innerHTML = '';
   $('nextBtn').classList.add('hidden'); $('overrideBtn').classList.add('hidden');
@@ -2070,6 +2388,7 @@ function finishAnswer(correct, kind, headline) {
   quiz.answered = true;
   if (correct) { quiz.score++; launchConfetti(); noteQuizStreak(true); }
   else { quiz.missed.push(q.id); noteQuizStreak(false); if (kind === 'bad') wrongAnswerEffect(); }
+  quiz.lastFb = { kind, headline };
   showFeedback(kind, headline, q);
   if (quiz.round === 1) $('qScore').textContent = 'Score: ' + quiz.score;
   $('checkBtn').classList.add('hidden');
@@ -2118,6 +2437,7 @@ function answerMC(idx) {
     else if (bi === idx) b.classList.add('wrong');
   });
   const ok = idx === q.answerIndex;
+  quiz.lastPick = idx;
   finishAnswer(ok, ok ? 'good' : 'bad', ok ? '✓ Correct!' : '✗ Not quite');
 }
 
@@ -2141,6 +2461,7 @@ $('overrideBtn').addEventListener('click', () => {
   quiz.missed = quiz.missed.filter(id => id !== q.id);
   quiz.score++; if (quiz.round === 1) $('qScore').textContent = 'Score: ' + quiz.score;
   $('overrideBtn').classList.add('hidden');
+  quiz.lastFb = { kind: 'good', headline: '✓ Counted as correct' };
   showFeedback('good', '✓ Counted as correct', q);
   launchConfetti();
   noteQuizStreak(true);
@@ -2795,6 +3116,7 @@ function renderLearnDeckRow(d, row, list) {
   btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => openModes(await DeckStore.get(d.id), 'cram') }, '⚡ Exam Cram'));
   btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => { const x = await DeckStore.get(d.id); L = { deck: x, pending: {} }; renderMap(); showScreen('map'); } }, 'Sections'));
   if (d.questions.length) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => startQuiz(await DeckStore.get(d.id), null, 'all') }, 'Quiz all (' + d.questions.length + ')'));
+  if (window.DeckEdit && d.questions.length && !d.sample) btns.append(el('button', { class: 'btn btn-secondary ed', onclick: async () => openReview(await DeckStore.get(d.id), 'saved') }, '✏️ Edit questions'));
   if (!d.sample) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => ShareUI.open(await DeckStore.get(d.id)) }, '🔗 Share'));
   const sharedBtns = sharedRenameDeleteBtns(d, () => renderDecks());
   if (sharedBtns) sharedBtns.forEach(b => btns.append(b));
@@ -3569,7 +3891,9 @@ $('resultsModesBtn').addEventListener('click', () => quiz && openModes(quiz.deck
 window.addEventListener('popstate', () => {
   histGuard = false;
   if (PicBox.isOpen()) { PicBox.close(); try { history.pushState({ xs: 1 }, ''); histGuard = true; } catch (e) { } return; }
+  if (QEdit.isOpen()) { QEdit.closeAll(); try { history.pushState({ xs: 1 }, ''); histGuard = true; } catch (e) { } return; }
   const cur = currentScreen;
+  if (cur === 'review' && RV) { RV.back(); return; }
   if (cur === 'quiz' && quiz) {
     if (quiz.opts.onQuit) quiz.opts.onQuit();
     else if (quiz.deck.demo) showScreen('upload');
@@ -3602,6 +3926,7 @@ function paintDeckRow(d, list) {
   const cramSess = CramSave.load(d);
   if (cramSess) btns.append(el('button', { class: 'btn btn-primary', id: 'deckCramResume', onclick: async () => { const x = await DeckStore.get(d.id); const s = CramSave.load(x); if (s) resumeQuiz(x, s); else startQuiz(x, null, 'all', null, true); } }, 'Resume'));
   btns.append(el('button', { class: cramSess ? 'btn btn-secondary' : 'btn btn-primary', onclick: async () => startQuiz(await DeckStore.get(d.id), null, 'all', null, true) }, 'Retake'));
+  if (window.DeckEdit && d.questions.length && !d.demo) btns.append(el('button', { class: 'btn btn-secondary ed', onclick: async () => openReview(await DeckStore.get(d.id), 'saved') }, '✏️ Edit questions'));
   if (d.missed.length) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => { const x = await DeckStore.get(d.id); startQuiz(x, x.missed, 'missed', null, true); } }, 'Missed (' + d.missed.length + ')'));
   if (d.learnId || (d.src && d.src.parts && !isCramOnly(d))) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => openModes(await DeckStore.get(d.id), 'learn') }, '📖 Learn'));
   btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => openModes(await DeckStore.get(d.id)) }, '⇄ Modes'));

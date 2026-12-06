@@ -85,7 +85,15 @@ function qfSplit(list, hardOnly) {
 }
 // END QUESTION_FILTER_CORE
 
-  var api = { VERSION: QF_VERSION, reason: qfVisualReason, split: qfSplit, RULES: QF_RULES.map(function (r) { return r[0]; }) };
+  // A question the student edited (editedByUser) was written or approved on purpose: never filter it.
+  // (Kept outside the block above, which is copied into the Worker; the Worker never sees edited questions.)
+  function reason(q, hardOnly) { return q && q.editedByUser === true ? '' : qfVisualReason(q, hardOnly); }
+  function split(list, hardOnly) {
+    var kept = [], dropped = [];
+    (Array.isArray(list) ? list : []).forEach(function (q) { var r = reason(q, hardOnly); if (r) dropped.push({ q: q, reason: r }); else kept.push(q); });
+    return { kept: kept, dropped: dropped };
+  }
+  var api = { VERSION: QF_VERSION, reason: reason, split: split, RULES: QF_RULES.map(function (r) { return r[0]; }) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.QuestionFilter = api;
 })(typeof window !== 'undefined' ? window : this);
