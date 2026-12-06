@@ -2,13 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261205g -->
+<!-- build:20261205j -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Usage · XRaySavvy</title>
 <script src="./auth.js?v=13"></script>
 <script src="./track.js?v=1" defer></script>
+<script src="./physics-tutor.js?v=20261205j"></script>
 <style>
   :root { --bg:#0f1419; --card:#1a2332; --text:#e7e9ea; --muted:#8b98a5; --accent:#1d9bf0; --border:#38444d; --good:#00ba7c; --warn:#ffd400; --bad:#f4212e; }
   * { box-sizing:border-box; }
@@ -90,6 +91,7 @@
   </div>
   <div id="dash" class="hidden">
     <p class="sub" id="updated"></p>
+    <div id="tutor"></div>
     <div id="signups"></div>
     <div id="visitors"></div>
     <div id="fcmod"></div>
@@ -433,11 +435,13 @@
     catch (e) { renderShared(null, 'Student-shared cards unavailable: ' + (e.message || e)); }
   }
 
+  // Physics Tutor (physics-tutor.js). Owner-only now; the database and the Worker enforce it too.
+  function mountTutor(o) { if (window.PhysicsTutor) PhysicsTutor.mount($('tutor'), Object.assign({ isAdmin: true }, o)); }
   function show(which) { ['loading', 'private', 'dash'].forEach(function (id) { $(id).classList.toggle('hidden', id !== which); }); }
 
   // window.__USAGE_MOCK lets a test render the page without a live session.
   async function load() {
-    if (window.__USAGE_MOCK) { show('dash'); render(window.__USAGE_MOCK.worker, window.__USAGE_MOCK.db, {}); loadSignups(); loadVisitors(); loadMod(); loadShared(); return; }
+    if (window.__USAGE_MOCK) { show('dash'); render(window.__USAGE_MOCK.worker, window.__USAGE_MOCK.db, {}); if (window.__TUTOR_MOCK) mountTutor({ mock: window.__TUTOR_MOCK }); loadSignups(); loadVisitors(); loadMod(); loadShared(); return; }
     var sb, session;
     try { sb = await XRS.client(); session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
     if (!session || !session.user || session.user.id !== OWNER_ID) { show('private'); return; }
@@ -450,7 +454,7 @@
     var sP = loadSignups(); loadVisitors(); loadMod(); loadShared();
     var res = await Promise.all([wP, dP]);
     if (!res[0] && !res[1] && /private|not allowed/i.test((errs.worker || '') + (errs.db || ''))) { show('private'); return; }
-    show('dash'); render(res[0], res[1], errs);
+    show('dash'); render(res[0], res[1], errs); mountTutor({});
     await sP;
   }
   $('refresh').onclick = load;
