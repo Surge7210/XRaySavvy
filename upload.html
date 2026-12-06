@@ -2,8 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261205k -->
+<!-- build:20261206a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+/* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
+   running the old page after a deploy. Peek at the first bytes of the live file (unique URL = never cached); if its build marker
+   differs from ours, reload once on a fresh URL (?b=<build>). Skipped during sign-in redirects. Cheap: ~1.5 KB. */
+(function () {
+  try {
+    if (/[?&#](code|access_token|refresh_token|token_hash|error|type)=/.test(location.href) || !window.fetch || !window.URL) return;
+    var mine = null, w = document.createTreeWalker(document, 128), m;
+    while (w.nextNode()) { if ((m = /^\s*build:(\w+)/.exec(w.currentNode.nodeValue))) { mine = m[1]; break; } }
+    if (!mine) return;
+    fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-1500' } })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) {
+        var n = /<!--\s*build:(\w+)/.exec(t || '');
+        if (!n || n[1] === mine) return;
+        var u = new URL(location.href);
+        if (u.searchParams.get('b') === n[1]) return;   // already reloaded for this build: don't loop
+        u.searchParams.set('b', n[1]);
+        location.replace(u.href);
+      }).catch(function () {});
+  } catch (e) {}
+})();
+</script>
 <title>Upload &amp; Quiz – X-Ray Projections</title>
 <meta name="description" content="XRaySavvy: turn your radiography notes into summaries and quizzes. Preview a shared study deck, then create a free account to keep going.">
 <meta property="og:site_name" content="XRaySavvy">
@@ -457,8 +480,8 @@ body.picbox-open{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 <script src="./pic-filter.js?v=1"></script>
-<script src="./question-filter.js?v=1"></script>
-<script src="./deck-edit.js?v=1"></script>
+<script src="./question-filter.js?v=2"></script>
+<script src="./deck-edit.js?v=2"></script>
 <script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
 <script>
 // ===================== CONNECTION =====================
@@ -1988,14 +2011,14 @@ async function deleteQuizQuestion(deck, q) {
 let RV = null;
 function openReview(deck, mode) {
   if (!deck || !Array.isArray(deck.questions)) return;
-  const isNew = mode === 'new';
+  const isNew = mode === 'new', toStudy = isNew || mode === 'study';   // 'study' = opened from the "Study this deck" panel
   RV = {
     deck, mode,
-    back() { QEdit.closeAll(); if (isNew) openModes(deck); else { renderDecks(); showScreen('decks'); } },
+    back() { QEdit.closeAll(); if (toStudy) openModes(deck); else { renderDecks(); showScreen('decks'); } },
     go() {
       QEdit.closeAll();
       if (!deck.questions.length) { alert('This deck has no questions left, so it can\'t be played.'); renderDecks(); showScreen('decks'); return; }
-      if (isNew) startQuiz(deck, null, 'all'); else { renderDecks(); showScreen('decks'); }
+      if (isNew) startQuiz(deck, null, 'all'); else if (toStudy) openModes(deck); else { renderDecks(); showScreen('decks'); }
     }
   };
   $('rvTitle').textContent = isNew ? 'Review your questions' : 'Edit questions';
@@ -3851,6 +3874,8 @@ function renderDeckCtx() {
     ex.append(el('button', { class: 'btn btn-secondary', onclick: async () => startQuiz((await DeckStore.get(cr.id)) || cr, null, 'all', null, true) }, '↻ Retake my Exam Cram quiz (' + cr.questions.length + ' questions)'));
     if (cr.missed && cr.missed.length) ex.append(el('button', { class: 'btn btn-secondary', onclick: async () => { const x = (await DeckStore.get(cr.id)) || cr; startQuiz(x, x.missed, 'missed'); } }, '✗ Just the ones I missed (' + cr.missed.length + ')'));
   }
+  // Fix a wrong AI answer: same editor as My Decks (Cram deck first, then the Learn questions).
+  if (window.DeckEdit) [cr, lr].forEach(d => { if (d && !d.sample && !d.demo && d.questions && d.questions.length) ex.append(el('button', { class: 'btn btn-secondary ed', type: 'button', onclick: async () => openReview((await DeckStore.get(d.id)) || d, 'study') }, '\u270F\uFE0F Edit questions' + (cr && lr ? (d === cr ? ' (Exam Cram)' : ' (Learn)') : ''))); });
   if (lr && lr.questions.length) ex.append(el('button', { class: 'btn btn-secondary', onclick: () => { L = L && L.deck === lr ? L : { deck: lr, pending: {} }; startQuiz(lr, null, 'all'); } }, '🔀 Quiz me on all Learn questions so far (' + lr.questions.length + ')'));
   $('modeCard').classList.remove('hidden');
   $('learnPreview').classList.add('hidden');
