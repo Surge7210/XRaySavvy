@@ -312,8 +312,6 @@
     '@media (prefers-reduced-motion:reduce){.xrs-nudge{animation:none}}';
   function addCss() { if (document.getElementById('xrs-css')) return; var s = document.createElement('style'); s.id = 'xrs-css'; s.textContent = css; document.head.appendChild(s); }
 
-  // Never show a full email on screen: 'sam.r@gmail.com' -> 'sam.r@…'
-  function partialEmail(e) { e = String(e || ''); var i = e.indexOf('@'); return i > 0 ? e.slice(0, i) + '@…' : ''; }
   function initials() {
     var u = XRS.user; if (!u) return '';
     var n = (XRS.profileName || (u.meta && u.meta.display_name) || '').trim();
@@ -324,7 +322,7 @@
     var slot = document.getElementById('acct-slot'); if (!slot) return;
     var b = slot.querySelector('.xrs-acct');
     if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'acct-btn'; b.className = 'xrs-acct'; b.onclick = function () { openSheet(); }; slot.appendChild(b); }
-    if (XRS.user) { b.textContent = initials(); b.classList.add('in'); b.setAttribute('aria-label', 'Account: ' + partialEmail(XRS.user.email)); b.title = partialEmail(XRS.user.email); }
+    if (XRS.user) { b.textContent = initials(); b.classList.add('in'); b.setAttribute('aria-label', 'Account: ' + (XRS.user.email || '')); b.title = XRS.user.email || ''; }
     else { b.textContent = 'Log in'; b.classList.remove('in'); b.setAttribute('aria-label', 'Log in or sign up'); b.title = ''; }
   }
 
@@ -602,7 +600,7 @@
       var u = XRS.user || {};
       sheet.appendChild(h('div', { style: 'display:flex;gap:0.7rem;align-items:center' }, [
         h('div', { class: 'xrs-acct in', id: 'xrs-ini', style: 'font-size:1rem;min-width:42px;min-height:42px;display:flex;align-items:center;justify-content:center', text: initials() }),
-        h('div', {}, [h('div', { style: 'font-weight:600', id: 'xrs-shown-name', text: XRS.profileName || 'Logged in' }), h('div', { style: 'color:var(--muted,#8b98a5);font-size:0.9rem;word-break:break-all', id: 'xrs-email-shown', text: partialEmail(u.email) })])]));
+        h('div', {}, [h('div', { style: 'font-weight:600', id: 'xrs-shown-name', text: XRS.profileName || 'Logged in' }), h('div', { style: 'color:var(--muted,#8b98a5);font-size:0.9rem;word-break:break-all', id: 'xrs-email-shown', text: u.email || '' })])]));
       // Change display name (updates only this user's own profiles row; RLS + column grant allow display_name only).
       var nameIn = h('input', { type: 'text', id: 'xrs-editname', maxlength: String(NAME_MAX), autocomplete: 'nickname', placeholder: 'e.g. Sam', value: XRS.profileName || '' });
       var nameMsg = h('div', { class: 'xrs-msg', id: 'xrs-namemsg', style: 'display:none' });
