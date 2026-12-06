@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261112o -->
+<!-- build:20261205f -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -300,7 +300,7 @@
     } catch (e) { renderVisitors(null, 'Visitors unavailable: ' + (e.message || e)); }
   }
 
-  // ---- Recent sign-ups (owner-only RPC admin_recent_signups; returns email handles only) ----
+  // ---- Recent sign-ups (owner-only RPC admin_recent_signups; full email, owner only) ----
   var CT = 'America/Chicago';
   function ctTime(iso) { return new Date(iso).toLocaleString('en-US', { timeZone: CT, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT'; }
   function ago(iso) {
@@ -319,7 +319,7 @@
     btn.onclick = function () { btn.disabled = true; btn.textContent = 'Loading…'; loadSignups(); };
     head.appendChild(btn); c.appendChild(head);
     if (!data) { c.appendChild(el('div', 'err', err || 'Sign-ups unavailable.')); box.appendChild(c); return; }
-    c.appendChild(el('p', 'src', 'Newest first · times in Central (CT) · handles only, no full emails.'));
+    c.appendChild(el('p', 'src', 'Newest first · times in Central (CT).'));
     var s = el('div', 'stats su-stats');
     [[data.accounts_total, 'Total accounts'], [data.accounts_new_24h, 'New (24 h)']].forEach(function (x) {
       var st = el('div', 'stat'); st.appendChild(el('div', 'n', fmt(x[0]))); st.appendChild(el('div', 'l', x[1])); s.appendChild(st);
@@ -330,7 +330,7 @@
       var isNew = Date.now() - new Date(u.created_at).getTime() < 86400000;
       var li = el('li', 'su-item' + (isNew ? ' new' : ''));
       var top = el('div', 'su-top');
-      top.appendChild(el('span', 'su-handle', (u.handle || '?') + '@…'));
+      top.appendChild(el('span', 'su-handle', u.email || '?'));
       if (isNew) top.appendChild(chip('new', 'New'));
       top.appendChild(u.confirmed ? chip('ok', '✓ Confirmed') : chip('no', 'Unconfirmed'));
       if (u.founding_number != null) top.appendChild(chip('fm', 'Founding #' + u.founding_number));
