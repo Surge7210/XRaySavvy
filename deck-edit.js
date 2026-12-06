@@ -62,11 +62,15 @@
     var v = validate(q, edit);
     if (!v.ok) return v;
     var before = plain(q);
-    if (same(before, v.value)) return { ok: true, changed: false, question: q };
+    if (same(before, v.value)) {
+      // Saving without changes on a "check this answer" question = the student confirmed it is right.
+      if (q.answerUncertain) { delete q.answerUncertain; delete q.uncertainReason; q.answerChecked = true; return { ok: true, changed: true, question: q }; }
+      return { ok: true, changed: false, question: q };
+    }
     if (!q.original) q.original = before;
     q.question = v.value.question; q.choices = v.value.choices; q.answerIndex = v.value.answerIndex;
     q.answer = v.value.answer; q.explanation = v.value.explanation;
-    delete q.requiresVisual;
+    delete q.requiresVisual; delete q.answerUncertain; delete q.uncertainReason;   // the student has looked at it now
     if (same(plain(q), q.original)) { delete q.original; delete q.editedByUser; delete q.editedAt; }   // edited back to the original
     else { q.editedByUser = true; q.editedAt = new Date().toISOString(); }
     return { ok: true, changed: true, question: q };

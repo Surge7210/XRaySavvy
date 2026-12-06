@@ -63,10 +63,11 @@ const RESPONSE_SCHEMA = {
           answer: { type: 'STRING', description: 'The correct answer in a few words' },
           explanation: { type: 'STRING', description: '1-3 sentences explaining why the answer is correct (mechanism or reasoning), based only on the provided text; not a restatement of the answer' },
           sourceHint: { type: 'STRING', description: 'Where in the notes this came from, e.g. "Slide 12" or "Page 3"' },
+          answerUncertain: { type: 'BOOLEAN', description: 'true if you are NOT sure the answer you chose is right (for a graded exam: the question was marked wrong and no correction is visible, or the marks were unclear). false when the answer is clear from the text or from the marks on a graded exam.' },
           requiresVisual: { type: 'BOOLEAN', description: 'true if answering needs to SEE a picture, figure, diagram, photo, radiograph, label, arrow or slide (such a question should not be written at all). false if the question and its choices are fully answerable from words alone.' }
         },
         required: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint', 'requiresVisual'],
-        propertyOrdering: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint', 'requiresVisual']
+        propertyOrdering: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint', 'requiresVisual', 'answerUncertain']
       }
     }
   },
@@ -168,6 +169,103 @@ function json(data, status, cors) {
   });
 }
 
+// BEGIN GRADED_EXAM_CORE
+// Photos of a GRADED exam: the photo reader (OCR_PROMPT) writes the teacher's marks as tags next to the text:
+//   "[PICKED]" after the choice the student chose, "[MARKED CORRECT]" / "[MARKED WRONG]" on the question line, and
+//   "[CORRECTION: C]" or "[CORRECTION: text]" when the teacher wrote or circled the right answer.
+// These helpers (1) tell the question writer to trust the marks and (2) double-check its answers against them afterwards,
+// so a question the student got RIGHT can never be silently changed. Pure functions, unit-tested in tests/graded-exam.test.js.
+const GRADED_TAG_RE = /\[(?:PICKED|MARKED CORRECT|MARKED WRONG|CORRECTION:[^\]]*)\]/gi;
+function gxHasMarks(text) { return /\[(?:PICKED|MARKED CORRECT|MARKED WRONG|CORRECTION:)/i.test(String(text || '')); }
+function gxStrip(s) { return String(s == null ? '' : s).replace(GRADED_TAG_RE, ' ').replace(/\s+/g, ' ').trim(); }
+function gxNorm(s) { return gxStrip(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function gxWords(s) { return new Set(gxNorm(s).split(' ').filter(w => w.length > 2)); }
+function gxSim(a, b) {
+  const A = gxWords(a), B = gxWords(b); if (!A.size || !B.size) return 0;
+  let n = 0; for (const w of A) if (B.has(w)) n++;
+  return n / Math.min(A.size, B.size);
+}
+// Splits the exam text into question blocks and reads the marks in each: [{ stem, choices:[{letter,text}], picked, correct, wrong, correction }]
+function gxParse(text) {
+  const blocks = []; let cur = null;
+  const startRe = /^\s*(?:Q(?:uestion)?\.?\s*)?\d{1,3}\s*[.)]\s+(.*)$/i, choiceRe = /^\s*(?:[-•*]\s*)?\(?([A-Ha-h])[.)]\s+(.*)$/;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const s = startRe.exec(line);
+    if (s) { cur = { stem: gxStrip(s[1]), choices: [], picked: null, correct: false, wrong: false, correction: '' }; blocks.push(cur); }
+    else if (/^\s*---\s*(?:Photo|Slide|Page)\s*\d+\s*---\s*$/i.test(line)) { cur = null; continue; }
+    if (!cur) continue;
+    const c = !s && choiceRe.exec(line);
+    if (c) {
+      const ch = { letter: c[1].toUpperCase(), text: gxStrip(c[2]) };
+      cur.choices.push(ch);
+      if (/\[PICKED\]/i.test(line)) cur.picked = ch;
+    } else if (!s && !cur.choices.length && line.trim() && !/\[(?:MARKED|CORRECTION)/i.test(line)) {
+      cur.stem = (cur.stem + ' ' + gxStrip(line)).trim();   // a stem that wraps onto a second line
+    }
+    if (/\[MARKED CORRECT\]/i.test(line)) cur.correct = true;
+    if (/\[MARKED WRONG\]/i.test(line)) cur.wrong = true;
+    const k = /\[CORRECTION:\s*([^\]]*)\]/i.exec(line); if (k) cur.correction = k[1].trim();
+  }
+  return blocks.filter(b => b.choices.length >= 2 || b.correct || b.wrong);
+}
+// The choice text the exam says is right, or '' if the marks don't say.
+function gxTrusted(b) {
+  if (b.correction) {
+    const m = /^\(?([A-Ha-h])\)?(?:[.):]\s*(.*))?$/.exec(b.correction.trim());
+    if (m) { const ch = b.choices.find(c => c.letter === m[1].toUpperCase()); if (ch) return ch.text; if (m[2]) return gxStrip(m[2]); }
+    return gxStrip(b.correction);
+  }
+  if (b.correct && !b.wrong && b.picked) return b.picked.text;
+  return '';
+}
+// Checks the AI's finished questions against the marks. Changes only multiple choice questions that match an exam question.
+// Returns { questions, fixed, flagged }.
+function gxApply(questions, text) {
+  const out = { questions, fixed: 0, flagged: 0 };
+  if (!gxHasMarks(text)) return out;
+  const blocks = gxParse(text);
+  for (const q of questions) {
+    if (!q || q.type !== 'mc' || !Array.isArray(q.choices) || q.choices.length < 2) continue;
+    const qn = q.choices.map(gxNorm);
+    let best = null, bestScore = 0;
+    for (const b of blocks) {
+      const bn = new Set(b.choices.map(c => gxNorm(c.text)));
+      let n = 0; for (const c of qn) if (bn.has(c)) n++;
+      if (n < Math.max(2, Math.ceil(qn.length * 0.75))) continue;
+      const stem = gxSim(q.question, b.stem);
+      if (qn.length < 3 && stem < 0.5) continue;           // True/False style choices match everything: the stem must match too
+      const score = n + stem;
+      if (score > bestScore) { best = b; bestScore = score; }
+    }
+    if (!best) continue;
+    const trusted = gxTrusted(best), tn = gxNorm(trusted);
+    if (tn) {
+      const at = qn.indexOf(tn);
+      if (at < 0) { q.answerUncertain = true; q.uncertainReason = 'The AI reworded this question and could not match it to the answer marked on your exam.'; out.flagged++; continue; }
+      if (at !== q.answerIndex) { q.answerIndex = at; q.answer = q.choices[at]; out.fixed++; }
+      q.answerUncertain = false; delete q.uncertainReason;
+      q.gradedFrom = best.correction ? 'correction' : 'marked';
+    } else if (best.wrong) {
+      // Marked wrong and no correction visible: the AI's pick is a guess, so say so (and never keep the answer the teacher marked wrong).
+      const pick = best.picked ? gxNorm(best.picked.text) : '';
+      q.answerUncertain = true;
+      q.uncertainReason = q.uncertainReason || 'You got this one wrong and no correction was visible on the exam, so the AI picked the answer. Please double-check it.';
+      out.flagged++;
+    }
+  }
+  return out;
+}
+// END GRADED_EXAM_CORE
+
+const GRADED_EXAM_RULE = [
+  'GRADED EXAM RULES (the notes contain a graded exam; the teacher\'s marks were written as tags: [PICKED] after the choice the student chose, [MARKED CORRECT] or [MARKED WRONG] on the question line, [CORRECTION: ...] for the teacher\'s right answer):',
+  '- A question tagged [MARKED CORRECT]: the correct answer is the choice tagged [PICKED]. Keep that exact choice as the answer even if you would have chosen another. Never change or "fix" it.',
+  '- A question tagged [MARKED WRONG] with a [CORRECTION: ...]: the correct answer is the teacher\'s correction (a letter means that choice).',
+  '- A question tagged [MARKED WRONG] with no correction: the [PICKED] choice is wrong. Choose among the other choices only if the notes make it clear; if you are not sure, still give your best pick but set answerUncertain to true.',
+  '- A question with no tags: only write it if the answer is clear from the text; otherwise skip it. Set answerUncertain to true whenever you are not sure the answer is right.',
+  '- Keep each exam question and its choices as written (you may tidy spelling). Never put the tags, "PICKED", "MARKED" or "CORRECTION" in any question, choice or explanation.'
+].join('\n');
+
 // The student takes the quiz WITHOUT the slides/pictures in front of them. Used by every question prompt.
 const TEXT_ONLY_RULE = [
   'TEXT-ONLY RULE (very important): the student answers on their own, with NO access to the slides, pages, pictures or the notes. Every question and every answer choice must be fully answerable from words alone.',
@@ -199,6 +297,7 @@ function buildPrompt(text, count, type, focus) {
     TERM_LIST_RULE,
     'No duplicate questions. Do not ask about file names or formatting.',
     TEXT_ONLY_RULE,
+    gxHasMarks(text) ? GRADED_EXAM_RULE : '',
     '',
     '=== STUDY NOTES START ===',
     text,
@@ -215,11 +314,11 @@ function sanitize(list, wantType, stats) {
   const seen = new Set();
   for (const q of Array.isArray(list) ? list : []) {
     if (!q || typeof q !== 'object') continue;
-    const question = cleanStr(q.question, 600);
+    const question = gxStrip(cleanStr(q.question, 700)).slice(0, 600);
     if (!question) continue;
     const key = question.toLowerCase();
     if (seen.has(key)) continue;
-    let choices = Array.isArray(q.choices) ? q.choices.map(c => cleanStr(c, 300)).filter(Boolean).slice(0, 6) : [];
+    let choices = Array.isArray(q.choices) ? q.choices.map(c => gxStrip(cleanStr(c, 400)).slice(0, 300)).filter(Boolean).slice(0, 6) : [];
     let type = q.type === 'mc' || q.type === 'short' ? q.type : (choices.length >= 2 ? 'mc' : 'short');
     if (wantType === 'mc') type = 'mc';
     let answer = cleanStr(q.answer, 300);
@@ -242,11 +341,13 @@ function sanitize(list, wantType, stats) {
     // Drop anything that needs a picture / label / slide the student can't see (see QUESTION_FILTER_CORE).
     if (qfVisualReason({ question, choices, answer, requiresVisual: q.requiresVisual })) { if (stats) stats.dropped = (stats.dropped || 0) + 1; continue; }
     seen.add(key);
-    out.push({
+    const item = {
       type, question, choices, answerIndex, answer,
-      explanation: cleanStr(q.explanation, 800),
+      explanation: gxStrip(cleanStr(q.explanation, 900)).slice(0, 800),
       sourceHint: cleanStr(q.sourceHint, 80)
-    });
+    };
+    if (q.answerUncertain === true) { item.answerUncertain = true; item.uncertainReason = cleanStr(q.uncertainReason, 200) || 'The AI was not sure of this answer. Please double-check it.'; }
+    out.push(item);
   }
   return out;
 }
@@ -364,10 +465,16 @@ function buildAskPrompt(text, question, context) {
 const OCR_PROMPT = [
   'You are transcribing a photo or screenshot of a radiologic technology student\'s study material (handout, slide, notes or textbook page).',
   'Transcribe ALL of the readable text faithfully, in normal reading order (top to bottom; for multiple columns, finish the left column before the right).',
-  'Copy the words exactly as written: keep medical spelling, numbers, units, abbreviations and symbols. Do not summarize, explain, correct, translate or add anything.',
+  'Copy the words exactly as written: keep medical spelling, numbers, units, abbreviations and symbols. Do not summarize, explain, correct, translate or add anything (the only additions allowed are the grading tags below).',
   'Keep the structure with plain-text lines: titles/headings on their own line, list items on their own line starting with "- ", and paragraphs as paragraphs.',
   'For a terminology/vocabulary list or a table of term + definition, write each pair on ONE line as "Term -- definition" (even if the original uses a colon, dash, columns or bold), in the original order.',
   'For other tables, write one row per line with cells separated by " | ".',
+  'GRADED TESTS: if the page is a test or quiz that has been graded (you can see a teacher\'s marks such as check marks, X marks, red ink, points or a score), also copy the marks as tags, only where you can really see them, and never guess:',
+  '- Write [PICKED] at the end of the line of the answer choice the student chose (circled, bubbled, checked or written in).',
+  '- Write [MARKED CORRECT] at the end of the question line when the teacher marked it right (check mark, full points), or when the page only marks wrong answers and this one has no mark.',
+  '- Write [MARKED WRONG] at the end of the question line when the teacher marked it wrong (X, slash, points taken off).',
+  '- If the teacher wrote or circled the right answer on a wrong question, write [CORRECTION: C] with the choice letter, or [CORRECTION: the words they wrote].',
+  '- If you cannot tell whether a question was marked right or wrong, add NO tag to it. On pages that are not graded tests, add no tags at all.',
   'If a word is truly unreadable write [illegible]. Ignore phone status bars, app buttons and other screen chrome that is not part of the material.',
   'If the image has no readable study text at all, reply with exactly: NO_TEXT',
   'Reply with only the transcription (no preamble, no markdown code fences).'
@@ -920,9 +1027,11 @@ async function route(request, env, cors) {
       const r = await callGemini(env, cors, buildPrompt(text, ask, type, focus), RESPONSE_SCHEMA);
       if (r.error) return r.error;
       const stats = { dropped: 0 };
-      const questions = sanitize(Array.isArray(r.parsed) ? r.parsed : r.parsed.questions, type, stats).slice(0, count);
+      const made = sanitize(Array.isArray(r.parsed) ? r.parsed : r.parsed.questions, type, stats);
+      const graded = gxApply(made, text);   // graded exam: marks beat the AI's own pick (no-op when the text has no marks)
+      const questions = made.slice(0, count);
       if (!questions.length) return json({ error: 'empty', message: stats.dropped ? 'Every question the AI wrote needed a picture from the slides, so none were kept. Try again, or upload a file with more text.' : 'Gemini could not make questions from this text.' }, 502, cors);
-      return json({ questions, filtered: stats.dropped, short: questions.length < count ? count - questions.length : 0, model: MODEL }, 200, cors);
+      return json({ questions, filtered: stats.dropped, gradedFixed: graded.fixed, gradedFlagged: graded.flagged, short: questions.length < count ? count - questions.length : 0, model: MODEL }, 200, cors);
     }
 
     // ---- Learn mode: one section's summary + questions ----
