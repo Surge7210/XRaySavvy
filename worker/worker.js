@@ -39,7 +39,7 @@ const MAX_OCR_BODY_BYTES = 8 * 1024 * 1024;   // whole 'ocr' request body
 const MAX_OCR_IMAGES = 4;                     // photos per request (the page sends 1 at a time)
 const MAX_IMAGE_B64_CHARS = 4 * 1024 * 1024;  // ~3 MB per photo after base64
 const OCR_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
-const ACTIONS = ['questions', 'section', 'explain', 'ask', 'ocr', 'projections'];
+const ACTIONS = ['questions', 'section', 'explain', 'ask', 'ocr', 'projections', 'tutor_describe', 'tutor_ask'];
 // Tried when MODEL is overloaded/unavailable (HTTP 5xx or 404) or out of quota (HTTP 429).
 const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 // Usage dashboard (admin.html). These are public values: the publishable key is already in auth.js.
@@ -618,6 +618,142 @@ function sanitizeProjections(list, text) {
   return [...byKey.values()].slice(0, MAX_PROJECTIONS);
 }
 
+// ---------------- Physics Tutor (admin page; owner-only for now) ----------------
+// Every tutor call checks the caller's Supabase JWT with the tutor_access() RPC BEFORE any Gemini call.
+// tutor_describe needs an admin (private.app_admins); tutor_ask needs can_use (admin now; signed-in users
+// only if the physics_tutor_all_registered flag is turned on in the database). Slide search runs with the
+// caller's own JWT, so Row Level Security decides which slides the Worker can see.
+const TUTOR_MAX_SOURCES = 8;
+const TUTOR_SOURCE_CHARS = 2600;
+async function tutorAuth(request) {
+  const m = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  if (!m) return { error: ['unauthorized', 'Please log in first.', 401] };
+  let r;
+  try {
+    r = await fetch(SUPABASE_URL + '/rest/v1/rpc/tutor_access', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + m[1], apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' }, body: '{}'
+    });
+  } catch (e) { return { error: ['auth_unavailable', 'Could not check your login right now. Try again.', 502] }; }
+  if (r.status === 401 || r.status === 403) return { error: ['unauthorized', 'Your login expired. Log in again.', 401] };
+  if (!r.ok) return { error: ['auth_unavailable', 'Could not check your login right now. Try again.', 502] };
+  let a = null; try { a = await r.json(); } catch (e) { /* ignore */ }
+  return { token: m[1], admin: !!(a && a.admin === true), canUse: !!(a && a.can_use === true) };
+}
+async function tutorRpc(token, fn, args) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args)
+  });
+  if (!r.ok) throw new Error(fn + ' HTTP ' + r.status);
+  return r.json();
+}
+const TUTOR_DESCRIBE_SCHEMA = {
+  type: 'object',
+  properties: {
+    visibleText: { type: 'string' },
+    description: { type: 'string' },
+    topics: { type: 'array', items: { type: 'string' } }
+  },
+  required: ['visibleText', 'description', 'topics']
+};
+function buildTutorDescribePrompt(deck, slideNo, text) {
+  return [
+    'You are indexing one slide from a radiologic technology PHYSICS class deck so a tutor can search and explain it later.',
+    'Look at the slide image carefully. Fill three fields:',
+    '1) visibleText: transcribe the readable words on the slide in reading order (titles, bullets, labels, table cells as "a | b"). Copy numbers, units and symbols exactly. Use an empty string if there is no text.',
+    '2) description: describe everything visual that carries information, in plain sentences: diagrams (what is drawn, every label and what its arrow/line points to), charts and graphs (axes, units, curve shapes, trends, key values), formulas (write them in plain text, e.g. I1/I2 = (D2/D1)^2, and say what each symbol means if the slide says it), tables, equipment and its parts (x-ray tube, cathode, filament, anode, rotor, stator, focal spot, collimator, grid, image receptor, etc.) and how they connect. Say which details are important for a test. Do not describe decoration, logos or backgrounds. Do not invent anything that is not on the slide. Distances: if the slide shows centimeters, keep the slide value and add the inches equivalent in parentheses.',
+    '3) topics: 1-6 short physics topic names for this slide (e.g. "inverse square law", "anode heel effect").',
+    'Never transcribe patient names, dates of birth, record numbers or other identifying details; write [patient info removed] instead.',
+    'DECK: ' + deck + ' | SLIDE: ' + slideNo,
+    text ? notesBlock(text, 'TEXT ALREADY EXTRACTED FROM THIS SLIDE (may be incomplete)') : ''
+  ].filter(Boolean).join('\n');
+}
+const TUTOR_ASK_SCHEMA = {
+  type: 'object',
+  properties: {
+    covered: { type: 'boolean' },
+    answer: { type: 'string' },
+    citations: { type: 'array', items: { type: 'integer' } },
+    generalNote: { type: 'string' },
+    topic: { type: 'string' }
+  },
+  required: ['covered', 'answer', 'citations', 'generalNote', 'topic']
+};
+function buildTutorAskPrompt(question, sources, corrections) {
+  const src = sources.map((s, i) => '[S' + (i + 1) + '] Deck "' + s.deck_name + '", slide ' + s.slide_no + '\nSlide text: ' + (s.text_content || '(none)').slice(0, TUTOR_SOURCE_CHARS) +
+    (s.picture_desc ? '\nPicture description: ' + s.picture_desc.slice(0, TUTOR_SOURCE_CHARS) : '')).join('\n\n');
+  const cor = corrections.map((c, i) => '[C' + (i + 1) + '] Topic: ' + (c.topic || '-') + ' | Question: ' + c.question + '\nCorrect answer (from the instructor\'s student, authoritative): ' + c.correct_answer).join('\n\n');
+  return [
+    'You are a friendly physics tutor for a radiologic technology student. Answer ONLY from the student\'s own class slides (SOURCES) and CORRECTIONS below.',
+    'Rules:',
+    '- CORRECTIONS are authoritative. If a correction applies to the question, follow it even if a slide or your own knowledge says otherwise.',
+    '- In "answer", use only facts from the SOURCES and CORRECTIONS. After each fact, cite the source like [S2] (or [C1] for a correction). Never cite a source that does not support the fact. Keep it short and clear, in simple words; use **double asterisks** for key terms; short lists are fine.',
+    '- Use inches for distances (e.g. SID 40 inches). If a source gives centimeters, convert to inches.',
+    '- Set covered to true only if the SOURCES/CORRECTIONS actually answer the question. If they do not (or only barely), set covered to false and make "answer" one plain sentence saying the uploaded slides do not cover this.',
+    '- "citations": the numbers of the S sources you used (e.g. [2, 5]); empty if none.',
+    '- "generalNote": only when covered is false or the answer is incomplete, give 1-3 sentences of standard radiologic physics knowledge that may help; the page labels it "General knowledge — double-check". Otherwise an empty string. Never invent numbers you are not sure about.',
+    '- "topic": a short physics topic name for this question (e.g. "inverse square law").',
+    '- If the question is about a real patient (names, dates of birth, record numbers, a specific person\'s case), do not answer it; set covered to false and say kindly in "answer" that patient information can\'t be used.',
+    '',
+    'QUESTION: ' + question,
+    '',
+    sources.length ? 'SOURCES:\n' + src : 'SOURCES: (no matching slides were found)',
+    corrections.length ? '\nCORRECTIONS:\n' + cor : ''
+  ].filter(Boolean).join('\n');
+}
+async function tutorRoute(action, body, request, env, cors) {
+  const auth = await tutorAuth(request);
+  if (auth.error) return json({ error: auth.error[0], message: auth.error[1] }, auth.error[2], cors);
+  if (action === 'tutor_describe') {
+    if (!auth.admin) return json({ error: 'forbidden', message: 'Only the owner can add tutor material.' }, 403, cors);
+    const im = readImages(body);
+    if (im.error) return json({ error: im.error[0], message: im.error[1] }, im.error[0] === 'too_large' ? 413 : 400, cors);
+    const deck = cleanStr(body.deck, 120) || 'Deck';
+    const slideNo = Math.max(1, Math.min(2000, parseInt(body.slideNo, 10) || 1));
+    const text = cleanText(body.text, 8000);
+    const r = await callGemini(env, cors, buildTutorDescribePrompt(deck, slideNo, text), TUTOR_DESCRIBE_SCHEMA, { parts: im.images.slice(0, 1), temperature: 0.1, maxOutputTokens: 4096 });
+    if (r.error) return r.error;
+    const p = r.parsed || {};
+    const description = cleanText(p.description, 8000);
+    const topics = (Array.isArray(p.topics) ? p.topics : []).map(t => cleanStr(t, 80)).filter(Boolean).slice(0, 6);
+    if (!description) return json({ error: 'empty', message: 'Gemini did not describe this slide. Try again.' }, 502, cors);
+    return json({ description: description + (topics.length ? '\nTopics: ' + topics.join(', ') : ''), visibleText: cleanText(p.visibleText, 8000), topics, model: MODEL }, 200, cors);
+  }
+  // tutor_ask
+  if (!auth.canUse) return json({ error: 'forbidden', message: 'The Physics Tutor is not available for this account yet.' }, 403, cors);
+  const question = cleanStr(body.question, MAX_QUESTION_CHARS);
+  if (question.length < 3) return json({ error: 'no_question', message: 'Type a question first.' }, 400, cors);
+  let sources = [], corrections = [];
+  try {
+    [sources, corrections] = await Promise.all([
+      tutorRpc(auth.token, 'tutor_search', { q: question, n: TUTOR_MAX_SOURCES }),
+      tutorRpc(auth.token, 'tutor_match_corrections', { q: question, n: 5 })
+    ]);
+  } catch (e) { return json({ error: 'search_failed', message: 'Could not search your slides right now. Try again.' }, 502, cors); }
+  sources = Array.isArray(sources) ? sources.slice(0, TUTOR_MAX_SOURCES) : [];
+  corrections = Array.isArray(corrections) ? corrections.slice(0, 5) : [];
+  const r = await callGemini(env, cors, buildTutorAskPrompt(question, sources, corrections), TUTOR_ASK_SCHEMA, { temperature: 0.2, maxOutputTokens: 4096 });
+  if (r.error) return r.error;
+  const p = r.parsed || {};
+  const used = [...new Set((Array.isArray(p.citations) ? p.citations : []).map(n => parseInt(n, 10)).filter(n => n >= 1 && n <= sources.length))];
+  let answer = cleanText(p.answer, 6000);
+  const citedCorr = [];
+  // Inline [S2] markers become readable "(Deck, slide 4)" labels; unknown markers are dropped.
+  answer = answer.replace(/\[S(\d+)\]/g, (m, n) => { const s = sources[parseInt(n, 10) - 1]; if (!s) return ''; if (!used.includes(parseInt(n, 10))) used.push(parseInt(n, 10)); return '(' + s.deck_name + ', slide ' + s.slide_no + ')'; })
+    .replace(/\[C(\d+)\]/g, (m, n) => { const c = corrections[parseInt(n, 10) - 1]; if (!c) return ''; if (!citedCorr.includes(c.id)) citedCorr.push(c.id); return '(your correction)'; })
+    .replace(/\)\(/g, ') (').replace(/[ \t]+([.,;:!?])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim();
+  const covered = p.covered === true && (used.length > 0 || /your correction/.test(answer));
+  if (!answer) return json({ error: 'empty', message: 'Gemini did not send an answer. Try again.' }, 502, cors);
+  return json({
+    question, covered, answer,
+    generalNote: cleanText(p.generalNote, 1500),
+    topic: cleanStr(p.topic, 120),
+    citations: used.map(n => { const s = sources[n - 1]; return { id: s.id, deck: s.deck_name, slideNo: s.slide_no, imagePath: s.image_path || null }; }),
+    correctionsUsed: citedCorr,
+    sourcesSearched: sources.length,
+    model: MODEL
+  }, 200, cors);
+}
+
 // ---------------- Usage counting ----------------
 // One Durable Object instance ("global") holds a tiny SQLite table: (hour bucket UTC, key) -> count.
 // Each Worker request = 1 DO call + 1 upsert per key (usually 2-3 small rows). Atomic, no lost increments.
@@ -766,6 +902,8 @@ async function route(request, env, cors) {
       }
       return json({ text: out, truncated: r.finishReason === 'MAX_TOKENS', model: MODEL }, 200, cors);
     }
+    // ---- Physics Tutor (JWT + admin/flag check happens inside, before any Gemini call) ----
+    if (action === 'tutor_describe' || action === 'tutor_ask') return tutorRoute(action, body, request, env, cors);
     if (rawLen > MAX_BODY_BYTES) return json({ error: 'too_large', message: 'That chunk is too big. Try a smaller file.' }, 413, cors);
 
     const text = typeof body.text === 'string' ? body.text.trim() : '';

@@ -110,3 +110,22 @@ https://ai.google.dev/gemini-api/docs/models, then tap **Deploy** again.
 `BEGIN QUESTION_FILTER_CORE` and `END QUESTION_FILTER_CORE`). The same filter lives in `question-filter.js` for the page.
 If you change the filter, edit `question-filter.js`, run `node tools/sync-question-filter.js`, run
 `node --test tests/question-filter.test.js`, then re-paste `worker/worker.js` into the Worker and **Deploy**.
+
+---
+
+## Physics Tutor actions (admin page, owner-only)
+
+The Worker also has `tutor_describe` (AI picture description of one slide image) and `tutor_ask`
+(answer a question from your uploaded physics slides, with slide citations). Before spending any Gemini
+call, the Worker checks the caller's Supabase login with the `tutor_access()` database function:
+
+- `tutor_describe` only works for an admin (your account, in `private.app_admins`).
+- `tutor_ask` works for an admin, or for any signed-in user once the database flag
+  `physics_tutor_all_registered` is turned on (it is **off**). The page has a matching
+  `PHYSICS_TUTOR_ALL_REGISTERED = false` in `physics-tutor.js`. Both must be on for classmates.
+
+Slide search runs with the caller's own login, so Row Level Security decides which slides the Worker sees.
+No new secrets are needed; it uses the same `GEMINI_API_KEY`.
+
+Deploying from a computer (optional): in the `worker` folder run `npx wrangler deploy`.
+To undo a bad deploy: `npx wrangler rollback` (pick the previous version).
