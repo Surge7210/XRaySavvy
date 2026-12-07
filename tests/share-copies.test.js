@@ -60,3 +60,12 @@ test('the real Exam 4 situation: two identical untouched copies 51 ms apart -> k
   const plan = SC.tidyPlan([copy('mxcyfp8jkn6w36', '2026-12-07T07:34:20.803Z'), copy('mxcyfp9y017y37', '2026-12-07T07:34:20.854Z')]);
   assert.deepStrictEqual([plan[0].keep[0].id, plan[0].remove[0].id], ['mxcyfp8jkn6w36', 'mxcyfp9y017y37']);
 });
+
+test('tidyPlan is a planner only: it never mutates the decks and never deletes anything', () => {
+  const a = copy('a', '2026-12-07T07:00:00Z'), b = copy('b', '2026-12-07T07:01:00Z');
+  const before = JSON.stringify([a, b]);
+  const plan = SC.tidyPlan([a, b]);
+  assert.ok(plan.length === 1 && plan[0].remove.map(d => d.id).join() === 'b');
+  assert.strictEqual(JSON.stringify([a, b]), before, 'the input decks are unchanged');
+  assert.strictEqual(a.id, 'a'); assert.strictEqual(b.id, 'b');
+});

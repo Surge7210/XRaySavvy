@@ -269,12 +269,38 @@ const installFakeSupabase = (page, shares) => page.evaluate(shares => {
     const seed = [copy('c1', '2026-12-07T04:30:47.853Z'), copy('c2', '2026-12-07T04:30:47.891Z'), copy('c3', '2026-12-07T04:30:47.919Z', { attempts: [{ date: '2026-12-07T05:23:19.000Z', score: 1, total: 2, mode: 'all' }] }),
       copy('e1', '2026-12-07T07:34:20.803Z', { sourceShareId: 'P3sAqnxtF3Zp', name: 'Physics Unit Exam 4', sourceTitle: 'Physics Unit Exam 4' }), copy('e2', '2026-12-07T07:34:20.854Z', { sourceShareId: 'P3sAqnxtF3Zp', name: 'Physics Unit Exam 4', sourceTitle: 'Physics Unit Exam 4' }), bigDeck(1, 10)];
     const { ctx, page } = await newPage(b, { initScripts: [{ fn: arr => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('xraysavvy.decks.v1', arr); localStorage.setItem('__seeded', '1'); } }, arg: JSON.stringify(seed) }] });
+    const idsOf = async () => (await decksOf(page)).map(d => d.id).sort().join();
+    const allSix = 'big1,c1,c2,c3,e1,e2';
     await page.goto(URL_, { waitUntil: 'load' }); await page.waitForTimeout(1500);
+    const migrated = await page.evaluate(async () => { await DeckDB.ready; return { mode: DeckDB.mode, ls: localStorage.getItem('xraysavvy.decks.v1') }; });
+    ok('existing duplicates were migrated to IndexedDB (old localStorage key gone)', migrated.mode === 'idb' && migrated.ls === null, JSON.stringify(migrated));
+    ok('migration left every existing duplicate in place (6 decks, same ids)', (await idsOf()) === allSix, await idsOf());
+    // sync uploads them all and must not collapse or delete any of them
+    await installFakeSupabase(page, {});
+    await page.evaluate(() => DeckSync.run()); await page.waitForTimeout(2000);
+    ok('sync left every existing duplicate in place locally', (await idsOf()) === allSix, await idsOf());
+    ok('sync uploaded every copy to the account (none marked deleted)', await page.evaluate(() => {
+      const rows = [...__remote.values()];
+      const ids = rows.filter(r => !r.deleted).map(r => r.client_id).sort().join();
+      return ids === 'big1,c1,c2,c3,e1,e2' && rows.every(r => !r.deleted);
+    }));
+    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
+    ok('after a reload the duplicates are still all there', (await idsOf()) === allSix, await idsOf());
     await page.evaluate(() => window.showMyDecks()); await page.waitForTimeout(700);
     ok('My Decks offers to merge the extra copies (3 untouched extras: 2 of Exam 1, 1 of Exam 4)', /3 extra copies/.test(await page.textContent('#tidyNote').catch(() => '')), await page.textContent('#tidyNote').catch(() => '(none)'));
-    ok('nothing was removed just by showing the offer', (await decksOf(page)).length === 6);
+    ok('nothing was removed just by showing the offer', (await idsOf()) === allSix);
     if (SHOTS) await page.screenshot({ path: SHOTS + '06-merge-offer.png' });
-    let confirmText = ''; page.removeAllListeners('dialog'); page.on('dialog', d => { confirmText = d.message(); d.accept(); });
+    // Cancel / dismiss: the confirm is refused, so nothing is written
+    let confirmText = '';
+    page.removeAllListeners('dialog');
+    page.on('dialog', d => { confirmText = d.message(); d.dismiss(); });
+    await page.click('#tidyBtn'); await page.waitForTimeout(800);
+    ok('Cancel on the merge confirm leaves every deck untouched', (await idsOf()) === allSix, await idsOf());
+    ok('the Merge offer is still there after Cancel', (await page.locator('#tidyNote').count()) === 1 && (await page.locator('#tidyBtn').count()) === 1);
+    ok('the canceled dialog was the merge confirm', /Merge duplicate copies\?/.test(confirmText), confirmText);
+    // now accept
+    page.removeAllListeners('dialog');
+    page.on('dialog', d => { confirmText = d.message(); d.accept(); });
     await page.click('#tidyBtn'); await page.waitForTimeout(1200);
     const left = await decksOf(page);
     ok('the dialog explains what is kept and removed', /keep 1, remove 2/.test(confirmText) && /keep 1, remove 1/.test(confirmText), confirmText);

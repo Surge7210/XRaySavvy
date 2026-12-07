@@ -100,3 +100,16 @@ test('shared links: one save per link at a time, a failed save is never "saved",
   assert.ok(html.includes("where === 'account' ? 'Saved to your account.") && html.includes("'Not saved. '"));
   assert.ok(html.includes('id="tidyNote"') || html.includes("id: 'tidyNote'"));
 });
+
+test('existing duplicate shared decks are only removed after the Merge button and its confirm; Cancel does nothing', () => {
+  // tidyPlan is used only to decide whether to show the offer, never to write
+  assert.ok(/const tidy = ShareCopies\.tidyPlan\(shared\);\s*if \(tidy\.length\) list\.append\(tidyNote\(tidy\)\)/.test(html));
+  const tidy = /function tidyNote\(plan\) \{([\s\S]*?)\n\}\nasync function renderDecks/.exec(html);
+  assert.ok(tidy, 'tidyNote found');
+  const body = tidy[1];
+  assert.ok(/if \(!confirm\('Merge duplicate copies\?/.test(body), 'Merge must ask first');
+  assert.ok(/if \(!confirm\([\s\S]*?\)\) return;/.test(body), 'Cancel / dismiss returns before any write');
+  const parts = body.split(/if \(!confirm\([\s\S]*?\)\) return;/);
+  assert.ok(!/DeckStore\.remove/.test(parts[0]), 'nothing is removed before the confirm');
+  assert.ok(/for \(const d of p\.remove\) await DeckStore\.remove\(d\.id\)/.test(parts[1] || ''), 'removes happen only after confirm');
+});
