@@ -8,6 +8,7 @@
 const fs = require('fs');
 const { webkit, devices } = require(process.env.PLAYWRIGHT_CORE || '/usr/local/lib/pnpm/5/node_modules/playwright-core');
 const fake = require('./fake.js');
+const IDB = require('./idb.js');
 const args = process.argv.slice(2);
 const opt = n => { const a = args.find(x => x.startsWith('--' + n + '=')); return a ? a.slice(n.length + 3) : null; };
 const URL_ = args.find(a => !a.startsWith('--')) || 'http://localhost:8099/upload.html';
@@ -42,7 +43,7 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
     });
   }
   const shot = async n => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: SHOTS + n + '.png' }); } };
-  const decks = () => page.evaluate(() => JSON.parse(localStorage.getItem('xraysavvy.decks.v1') || '[]'));
+  const decks = () => IDB.readDecks(page);
   const deck = async () => (await decks()).find(d => d.questions && d.questions.length) || null;
   const crKey = id => 'xraysavvy.cram.' + id;
   const saved = id => page.evaluate(k => JSON.parse(localStorage.getItem(k) || 'null'), crKey(id));
@@ -206,12 +207,12 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
 
   // ---- 9. corrupt / mismatched saves quietly fall back to Retake ----
   const corrupt = async (label, mutate) => {
-    await page.evaluate(([id, src]) => {
+    await page.evaluate(async ([id, src]) => {
       const f = new Function('s', 'return (' + src + ')(s)');
-      const all = JSON.parse(localStorage.getItem('xraysavvy.decks.v1'));
-      const d = all.find(x => x.id === id), base = d.cramSession;
+      await DeckDB.ready;
+      const d = DeckDB.live().find(x => x.id === id), base = JSON.parse(localStorage.getItem('xraysavvy.cram.' + id) || 'null') || d.cramSession;   // the live run on this device is the base (the deck copy is written on a delay)
       const out = f(JSON.parse(JSON.stringify(base)));
-      d.cramSession = out; localStorage.setItem('xraysavvy.decks.v1', JSON.stringify(all));
+      d.cramSession = out; await DeckDB.commit([d]);
       if (out === 'GARBAGE') localStorage.setItem('xraysavvy.cram.' + id, '{not json'); else localStorage.setItem('xraysavvy.cram.' + id, JSON.stringify(out));
     }, [d0.id, mutate.toString()]);
     await reload(); await myDecks();
@@ -254,12 +255,13 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
       removedByUser: [{ id: 'rb1', type: 'mc', question: 'Deleted by me', choices: ['a', 'b'], answerIndex: 0, answer: 'a' }],
       futureField: { keep: ['me', 1, true] }
     };
-    const raw0 = JSON.stringify([seed]);
-    await pg.goto(URL_, { waitUntil: 'load' }); await pg.waitForTimeout(1000);
-    await pg.evaluate(r => localStorage.setItem('xraysavvy.decks.v1', r), raw0);
-    await pg.reload({ waitUntil: 'load' }); await pg.waitForTimeout(1200);
-    const rawNow = () => pg.evaluate(() => localStorage.getItem('xraysavvy.decks.v1'));
-    const ldeck = async () => JSON.parse(await rawNow())[0];
+    // A pre-IndexedDB browser: the decks are in localStorage when the page first loads, so this also exercises the one-time migration.
+    const raw0 = JSON.stringify(seed);
+    await pg.addInitScript(r => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('xraysavvy.decks.v1', r); localStorage.setItem('__seeded', '1'); } }, JSON.stringify([seed]));
+    await pg.goto(URL_, { waitUntil: 'load' }); await pg.waitForTimeout(1800);
+    const rawNow = async () => JSON.stringify((await IDB.readDecks(pg)).find(d => d.id === 'legacy1'));
+    const ldeck = async () => JSON.parse(await rawNow());
+    ok('the legacy localStorage deck was moved to IndexedDB, byte for byte, and the old key is gone', (await rawNow()) === raw0 && (await pg.evaluate(() => localStorage.getItem('xraysavvy.decks.v1'))) === null, (await rawNow()).slice(0, 120));
     await pg.evaluate(() => window.showMyDecks()); await pg.waitForTimeout(500);
     ok('legacy deck (no resume field): loading the page and opening My Decks does not rewrite the record at all', (await rawNow()) === raw0);
     const labels = await pg.locator('.deck .row button').allTextContents();
@@ -310,7 +312,7 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
     });
     const remoteBefore = await pg.evaluate(() => JSON.stringify(__remote.get('remote1').data));
     await pg.evaluate(() => DeckSync.run()); await pg.waitForTimeout(1500);
-    const local2 = JSON.parse(await rawNow()), up = await pg.evaluate(() => JSON.parse(JSON.stringify(__remote.get('legacy1') || null)));
+    const local2 = await IDB.readDecks(pg), up = await pg.evaluate(() => JSON.parse(JSON.stringify(__remote.get('legacy1') || null)));
     let upSame = true, upWhy = '';
     try { assert.deepStrictEqual(up && up.data, local2.find(d => d.id === 'legacy1')); } catch (e) { upSame = false; upWhy = e.message.slice(0, 300); }
     ok('sync uploads the legacy deck whole: every field (including unknown ones) arrives unchanged', !!up && upSame, upWhy);

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261207b -->
+<!-- build:20261207c -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -37,7 +37,8 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="XRaySavvy: a shared radiography study deck">
 <meta name="twitter:description" content="Preview this shared study deck, then create a free account to see the rest and save it for later.">
-<script src="./auth.js?v=13"></script>
+<script src="./deck-storage.js?v=1"></script>
+<script src="./auth.js?v=14"></script>
 <script src="./holiday.js?v=20261201a"></script>
 <script src="./track.js?v=1" defer></script>
 <style>
@@ -89,6 +90,9 @@ main{max-width:800px;margin:0 auto;padding:1rem}
 .share-gate .btn{flex:1 1 8rem;min-height:44px}
 .sv-preview-note{margin-top:0.45rem}
 .sv-saved{margin-top:0.55rem;color:var(--good);font-size:0.9rem}
+.sv-saved.err{color:#ff8a80}
+.tidy-note{margin:0.4rem 0 0.8rem;padding:0.6rem 0.75rem;border:1px dashed var(--border);border-radius:10px;font-size:0.88rem;color:var(--muted,#9fb0c4)}
+.tidy-note .btn{margin-top:0.5rem}
 .deck-group{margin:1rem 0 0.4rem;font-size:0.92rem;color:var(--muted);font-weight:650}
 #rGate{margin-top:0.9rem}
 
@@ -508,6 +512,7 @@ body.picbox-open{overflow:hidden}
 <script src="./question-filter.js?v=3"></script>
 <script src="./deck-edit.js?v=4"></script>
 <script src="./quiz-resume.js?v=1"></script>
+<script src="./share-copies.js?v=1"></script>
 <script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
 <script>
 // ===================== CONNECTION =====================
@@ -993,18 +998,21 @@ function ghostJumpScare() {
 
 // ===================== STORAGE MODULE =====================
 // All deck storage goes through DeckStore. Every method returns a Promise, so a
-// cloud backend (Firebase, Supabase, etc.) can replace localStorage later
+// cloud backend (Firebase, Supabase, etc.) can replace the local store later
 // without changing the rest of the page.
+// Decks live in IndexedDB (deck-storage.js: DeckDB) because Safari caps localStorage at ~5 MB per site; DeckDB migrates the old
+// localStorage decks once, falls back to localStorage if IndexedDB is unavailable, and keeps every deck in one in-memory list that is
+// loaded before `DeckStore.ready` resolves. A write only resolves once the browser has really stored it, and rejects (with a clear
+// message, and the in-memory copy rolled back) when it could not, so nothing is ever reported as saved when it was not.
 const DeckStore = (() => {
-  const KEY = 'xraysavvy.decks.v1';
-  function readAll() {
-    try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v : []; }
-    catch (e) { return []; }
-  }
-  function writeAll(decks, fromSync) {
-    try { localStorage.setItem(KEY, JSON.stringify(decks)); }
-    catch (e) { throw new Error('Could not save — this browser\'s storage is full. Delete or export some decks.'); }
-    if (!fromSync && window.DeckSync) DeckSync.schedule();
+  const live = () => DeckDB.live();
+  const find = id => live().find(d => d.id === id);
+  const copyOf = d => (d ? DeckDB.clone(d) : d);   // what callers get is always their own copy (they may change it freely)
+  const ready = DeckDB.ready;
+  function commit(puts, dels, fromSync) {
+    const p = DeckDB.commit(puts, dels);
+    if (!fromSync && window.DeckSync) p.then(() => DeckSync.schedule(), () => {});
+    return p;
   }
   // _mod = last change time used for account sync (newest wins). Kept apart from updatedAt so list order is unchanged.
   const touch = d => { if (d) { d._mod = new Date().toISOString(); if (window.DeckSync) DeckSync.dirty(d.id); } return d; };
@@ -1033,73 +1041,83 @@ const DeckStore = (() => {
   }
   return {
     newId: uid,
-    async list() { return readAll().sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)); },
-    async get(id) { return readAll().find(d => d.id === id) || null; },
+    ready,
+    async list() { await ready; return live().map(copyOf).sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)); },
+    async get(id) { await ready; return copyOf(find(id)) || null; },
     async save(deck) {
-      const all = readAll(); const d = normalizeDeck(deck);
+      await ready;
+      const d = normalizeDeck(deck);
       d.updatedAt = new Date().toISOString(); touch(d);
-      const i = all.findIndex(x => x.id === d.id);
-      if (i >= 0) all[i] = d; else all.push(d);
-      writeAll(all); return d;
+      await commit([copyOf(d)]);   // the stored copy is separate from the object the caller keeps using
+      return d;
     },
     async rename(id, name) {
-      const all = readAll(); const d = all.find(x => x.id === id); if (!d) return null;
-      d.name = String(name).slice(0, 120); d.updatedAt = new Date().toISOString(); touch(d); writeAll(all); return d;
+      await ready; const d = find(id); if (!d) return null;
+      d.name = String(name).slice(0, 120); d.updatedAt = new Date().toISOString(); touch(d); await commit([d]); return copyOf(d);
     },
-    async remove(id) { if (window.DeckSync) DeckSync.tombstone(id); writeAll(readAll().filter(d => d.id !== id)); },
+    async remove(id) { await ready; if (window.DeckSync) DeckSync.tombstone(id); await commit([], [id]); },
     // Record one answer: updates per-question stats and the deck's missed list.
     async recordAnswer(id, qid, correct) {
-      const all = readAll(); const d = all.find(x => x.id === id); if (!d) return;
+      await ready; const d = find(id); if (!d) return;
       const q = d.questions.find(x => x.id === qid); if (!q) return;
       q.stats = q.stats || { right: 0, wrong: 0 };
       if (correct) { q.stats.right++; d.missed = d.missed.filter(x => x !== qid); }
       else { q.stats.wrong++; q.stats.lastMissed = new Date().toISOString(); if (!d.missed.includes(qid)) d.missed.push(qid); }
-      touch(d); writeAll(all);
+      touch(d); await commit([d]);
     },
     // Exam Cram auto-save copy kept on the deck itself (synced with the deck; no updatedAt change, so list order stays put).
+    // Best effort (the same run is also saved on this device by CramSave): never throws.
     setCramSession(id, sess) {
-      const all = readAll(); const d = all.find(x => x.id === id); if (!d || d.demo) return;
-      d.cramSession = sess; touch(d); writeAll(all);
+      if (!DeckDB.isReady) return Promise.resolve(false);
+      const d = find(id); if (!d || d.demo) return Promise.resolve(false);
+      d.cramSession = sess; touch(d);
+      return commit([d]).then(() => true, e => { console.warn('[DeckStore] could not save the resume point', e && e.message); return false; });
     },
     async recordAttempt(id, score, total, mode) {
-      const all = readAll(); const d = all.find(x => x.id === id); if (!d) return;
+      await ready; const d = find(id); if (!d) return;
       d.attempts.push({ date: new Date().toISOString(), score, total, mode });
-      d.attempts = d.attempts.slice(-50); d.updatedAt = new Date().toISOString(); touch(d); writeAll(all);
+      d.attempts = d.attempts.slice(-50); d.updatedAt = new Date().toISOString(); touch(d); await commit([d]);
     },
-    async exportJSON() { return JSON.stringify({ app: 'XRaySavvy', version: 1, exportedAt: new Date().toISOString(), decks: readAll() }, null, 2); },
+    async exportJSON() { await ready; return JSON.stringify({ app: 'XRaySavvy', version: 1, exportedAt: new Date().toISOString(), decks: live() }, null, 2); },
     async importJSON(text) {
+      await ready;
       const data = JSON.parse(text);
       const incoming = Array.isArray(data) ? data : (data && data.decks) || (data && data.questions ? [data] : []);
-      const all = readAll(); let n = 0;
+      const puts = [];
       for (const raw of incoming) {
         const d = normalizeDeck(raw); if (!d) continue;
-        touch(d);
-        const i = all.findIndex(x => x.id === d.id);
-        if (i >= 0) all[i] = d; else all.push(d);
-        n++;
+        touch(d); puts.push(d);
       }
-      writeAll(all); return n;
+      if (puts.length) await commit(puts);
+      return puts.length;
     },
     // Student edits (deck-edit.js): kind = 'add' | 'edit' | 'restore' | 'delete'. Changes ONE question in the stored deck and syncs it.
     // Only the student's own saved decks are ever passed here (see canEditDeck in upload.html).
     async mutateQuestion(id, kind, qid, edit) {
-      const all = readAll(); const d = all.find(x => x.id === id);
+      await ready; const d = find(id);
       if (!d || d.demo || !window.DeckEdit) return { ok: false, error: 'missing' };
       const r = kind === 'add' ? DeckEdit.addQuestion(d, edit) : kind === 'edit' ? DeckEdit.applyEdit(d, qid, edit) : kind === 'restore' ? DeckEdit.restoreOriginal(d, qid) : DeckEdit.deleteQuestion(d, qid);
-      if (r.ok && r.changed !== false) { touch(d); writeAll(all); }
+      if (r.ok && r.changed !== false) { touch(d); await commit([d]); }
       return r;
     },
     // Clean every saved deck once (and again after an account sync): saved crams made before the picture filter
     // existed lose their picture-dependent questions. The originals stay in deck.removedVisual.
     cleanAllVisual() {
-      const all = readAll(); let n = 0;
-      for (const d of all) { if (d && d.id && !d.shared) { const k = cleanVisual(d); if (k) { n += k; touch(d); } } }
-      if (n) writeAll(all);
+      if (!DeckDB.isReady) return 0;
+      const changed = []; let n = 0;
+      for (const d of live()) { if (d && d.id && !d.shared) { const k = cleanVisual(d); if (k) { n += k; touch(d); changed.push(d); } } }
+      if (changed.length) commit(changed, [], true).catch(e => console.warn('[DeckStore] clean-up not saved', e && e.message));
       return n;
     },
-    // used by DeckSync only
-    _readAll: readAll,
-    _writeAll: decks => writeAll(decks, true)
+    // used by DeckSync (and the shared-link code) only. _readAll gives the decks themselves: read them, do not change them.
+    // _writeAll(all) stores a list built from _readAll: new/replaced decks are written, decks left out are removed.
+    _readAll() { return DeckDB.isReady ? live().slice() : []; },
+    _writeAll(decks) {
+      const have = new Map(live().map(d => [d.id, d])), keep = new Set(decks.map(d => d.id));
+      const puts = decks.filter(d => have.get(d.id) !== d), dels = [...have.keys()].filter(id => !keep.has(id));
+      return (puts.length || dels.length) ? commit(puts, dels, true) : Promise.resolve(0);
+    },
+    _commit: commit
   };
 })();
 
@@ -4321,6 +4339,28 @@ async function addPhotosSheet(deckId, files) {
     } catch (e) { console.error(e); fail((e && e.message) || 'Something went wrong.'); }
   };
 }
+// Extra copies of the same shared link (made by an old bug that saved a link from two places at once) can be merged into one.
+// Only copies with no activity at all are offered for removal, one copy is always kept, and nothing happens until the student confirms.
+function tidyNote(plan) {
+  const nRemove = plan.reduce((n, p) => n + ShareCopies.copySets(p.remove).length, 0);
+  const box = el('div', { class: 'tidy-note', id: 'tidyNote' },
+    el('div', null, '🧹 ' + nRemove + (nRemove === 1 ? ' extra copy' : ' extra copies') + ' of shared decks found. Some shared links were saved more than once by accident. Each extra is untouched and identical to the copy you keep.'));
+  box.append(el('button', { class: 'btn btn-secondary btn-sm', id: 'tidyBtn', type: 'button', onclick: async () => {
+    const lines = plan.map(p => '• ' + p.name + ': keep 1, remove ' + p.remove.length + ' untouched extra' + (p.remove.length === 1 ? '' : 's') + (p.leftAlone.length ? ' (' + p.leftAlone.length + ' more with your progress stay)' : '')).join('\n');
+    if (!confirm('Merge duplicate copies?\n\n' + lines + '\n\nThe copy you keep (the one with your progress, or the oldest) is not changed. Nothing with your answers, edits or progress is removed.')) return;
+    try {
+      for (const p of plan) {
+        let map = {}; try { map = JSON.parse(localStorage.getItem('xraysavvy.savedShares') || '{}') || {}; } catch (e) {}
+        map[p.shareId] = (p.keep.find(d => d.mode === 'learn') || p.keep[0]).id;   // reuse the kept copy from now on
+        try { localStorage.setItem('xraysavvy.savedShares', JSON.stringify(map)); } catch (e) {}
+        for (const d of p.remove) await DeckStore.remove(d.id);
+      }
+      $('deckMsg').textContent = 'Merged ' + nRemove + ' duplicate cop' + (nRemove === 1 ? 'y' : 'ies') + '.';
+    } catch (e) { $('deckMsg').textContent = e.message || 'Could not merge.'; }
+    renderDecks();
+  } }, 'Merge duplicates'));
+  return box;
+}
 async function renderDecks() {
   exitDeckCtx();
   const list = $('deckList'); list.innerHTML = '';
@@ -4330,7 +4370,9 @@ async function renderDecks() {
   const mine = decks.filter(d => !d.sourceShareId);
   if (shared.length) {
     list.append(el('h3', { class: 'deck-group' }, 'Shared with me'));
-    list.append(el('div', { class: 'muted small', style: 'margin:-0.15rem 0 0.55rem' }, 'Copies saved to your account. Rename or delete them here — the original file stays with the owner.'));
+    const tidy = ShareCopies.tidyPlan(shared);
+    if (tidy.length) list.append(tidyNote(tidy));
+    list.append(el('div', { class: 'muted small', style: 'margin:-0.15rem 0 0.55rem' }, 'Your own copies of shared links (they sync to your account when you\'re logged in). Rename or delete them here — the original file stays with the owner.'));
     shared.forEach(d => paintDeckRow(d, list));
   }
   if (mine.length) {
@@ -4360,7 +4402,8 @@ $('importInput').addEventListener('change', async e => {
 window.DeckSync = (() => {
   const TOMBS = 'xraysavvy.deckTombs.v1';
   let timer = null, running = false, again = false, lastOk = null, lastErr = '';
-  const dirtySet = new Set();
+  const dirtySet = new Set(), syncWaiters = [];
+  const fireSynced = () => { syncWaiters.splice(0).forEach(f => { try { f(); } catch (e) {} }); };
   const ms = t => { const n = Date.parse(t || ''); return isNaN(n) ? 0 : n; };
   const modOf = d => d._mod || d.updatedAt || d.createdAt;
   const tombs = () => { try { return JSON.parse(localStorage.getItem(TOMBS) || '{}') || {}; } catch (e) { return {}; } };
@@ -4378,6 +4421,7 @@ window.DeckSync = (() => {
     const dirtyAtStart = [...dirtySet];
     let up = 0, down = 0, del = 0;
     try {
+      await DeckStore.ready;   // decks are loaded from this device's storage first
       const sb = await XRS.client();
       const sess = (await sb.auth.getSession()).data.session;
       if (!sess) { status(''); return; }
@@ -4440,32 +4484,40 @@ window.DeckSync = (() => {
           const i = all.findIndex(x => x.id === id);
           if (i >= 0 && ms(modOf(all[i])) <= ms((R.get(id) || {}).updated_at)) { all.splice(i, 1); del++; }
         }
-        DeckStore._writeAll(all);
+        await DeckStore._writeAll(all);   // rejects (and nothing changes) if this device could not store them
         DeckStore.cleanAllVisual();   // decks pulled from the account may predate the picture filter
         if (currentScreen === 'decks') renderDecks();
       }
       dirtyAtStart.forEach(id => dirtySet.delete(id));
       lastOk = new Date(); lastErr = '';
+      setTimeout(fireSynced, 0);
       status('✓ Synced ' + lastOk.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (up || down || del ? ' (' + [up && up + ' up', down && down + ' down', del && del + ' removed'].filter(Boolean).join(', ') + ')' : ''));
     } catch (e) {
       lastErr = e.message || String(e);
       console.warn('[DeckSync]', e);
       status('⚠️ Not synced yet — ' + (/fetch|network|load/i.test(lastErr) ? 'no connection' : lastErr) + '. Your decks are safe on this device.');
+      setTimeout(fireSynced, 0);
     } finally {
       running = false;
       if (again) schedule(500);
     }
   }
+  // Only said when it matters: this browser could not open its roomy deck storage, so the old ~5 MB limit applies.
+  function storageNote() {
+    if (!window.DeckDB || !DeckDB.isReady) return '';
+    if (DeckDB.degraded) return ' ' + DeckDB.degraded;
+    return DeckDB.mode === 'localStorage' ? ' This browser only allows a small amount of deck storage here, so Export old decks if you ever see "storage is full".' : '';
+  }
   function updateUI() {
     const inn = loggedIn();
     const w = $('deckWhere'), bar = $('syncBar');
-    if (w) w.textContent = inn ? 'Saved on this device and synced to your account (' + (XRS.user.email || '') + '), so they show up when you log in on another phone or computer.' : 'Saved on this phone/browser only. Use Export to back them up — or log in to sync them across devices.';
+    if (w) w.textContent = (inn ? 'Saved on this device and synced to your account (' + (XRS.user.email || '') + '), so they show up when you log in on another phone or computer.' : 'Saved on this phone/browser only. Use Export to back them up — or log in to sync them across devices.') + storageNote();
     if (bar) bar.classList.toggle('hidden', !inn);
   }
   // Leaving the page: one conditional update per changed deck ("only if the server copy is older"),
   // sent with keepalive. New decks and anything that doesn't make it are synced on the next visit.
   async function flushSoon() {
-    if (!loggedIn() || !dirtySet.size) return;
+    if (!loggedIn() || !dirtySet.size || !DeckDB.isReady) return;
     clearTimeout(timer); timer = null;
     try {
       const sb = await XRS.client();
@@ -4479,10 +4531,17 @@ window.DeckSync = (() => {
     } catch (e) {}
   }
   function dirty(id) { if (id) dirtySet.add(id); }
-  return { schedule, run, tombstone, updateUI, flushSoon, dirty };
+  // Where a deck really is: 'account' (a sync after its last change succeeded), 'failed' (the last sync failed), or 'pending'/'device'.
+  function where(id) {
+    if (!loggedIn()) return 'device';
+    if (dirtySet.has(id)) return lastErr && !running ? 'failed' : 'pending';
+    return lastOk ? 'account' : 'pending';
+  }
+  const lastError = () => /fetch|network|load/i.test(lastErr) ? 'no connection right now' : lastErr;
+  return { schedule, run, tombstone, updateUI, flushSoon, dirty, where, lastError, onSync: f => { syncWaiters.push(f); } };
 })();
 $('syncNowBtn').addEventListener('click', () => DeckSync.run());
-try { DeckStore.cleanAllVisual(); } catch (e) { console.warn('[QuestionFilter] clean failed', e); }   // saved crams made before the picture filter existed
+DeckStore.ready.then(() => { try { DeckStore.cleanAllVisual(); } catch (e) { console.warn('[QuestionFilter] clean failed', e); } });   // saved crams made before the picture filter existed
 if (window.XRS) {
   XRS.on(u => { DeckSync.updateUI(); if (u) DeckSync.schedule(200); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') DeckSync.schedule(300); else DeckSync.flushSoon(); });
@@ -4490,6 +4549,8 @@ if (window.XRS) {
   if (XRS.user) DeckSync.schedule(800);
 }
 DeckSync.updateUI();
+DeckDB.ready.then(() => DeckSync.updateUI());
+DeckDB.onChange(() => { DeckSync.updateUI(); if (currentScreen === 'decks') renderDecks(); });   // another tab changed a deck, or the storage opened after a retry
 
 // ===================== SHARED DECKS (read-only links) =====================
 // Owner taps Share -> we store an immutable SNAPSHOT (title, section summaries + key points, questions)
@@ -4873,7 +4934,19 @@ const SharedView = (() => {
   function savedMap() { try { const v = JSON.parse(localStorage.getItem(SAVED) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
   async function savedDeckFor(id) {
     const m = savedMap()[id]; if (!m) return null;
-    const d = await DeckStore.get(m); return d || null;
+    let d = await DeckStore.get(m);
+    if (!d) { try { await DeckDB.refresh([m]); } catch (e) {} d = await DeckStore.get(m); }   // another tab may have just saved it
+    return d || null;
+  }
+  // One save per link at a time: the page-open save and the sign-in event used to run side by side and each made its own copy.
+  // Same tab: the second caller waits for (and shares) the first one's result. Other tabs: a Web Lock queues them, and the
+  // lookup inside re-checks before it creates anything.
+  const saving = new Map();
+  function oneSavePerLink(shareId, fn) {
+    if (saving.has(shareId)) return saving.get(shareId);
+    const locks = typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request ? navigator.locks : null;
+    const p = (locks ? locks.request('xrs-share-save-' + shareId, () => fn()) : fn()).finally(() => saving.delete(shareId));
+    saving.set(shareId, p); return p;
   }
   function paintSaveBtn(btn) {
     btn.disabled = false; btn.textContent = 'Save to My Decks';
@@ -4942,10 +5015,21 @@ const SharedView = (() => {
       paintSaveBtn(saveBtn);
       card.append(saveBtn, el('div', { class: 'muted small', style: 'margin-top:0.5rem' },
         'Read-only: you can study this deck but not change it. Saving makes your own separate copy' + (window.XRS && XRS.user ? '.' : ' (free account).')));
-      if (state.justSaved || (window.XRS && XRS.user)) {
+      if (state.justSaved || state.saveError || (window.XRS && XRS.user)) {
         const note = el('div', { class: 'sv-saved', id: 'svSavedNote' }, '');
-        savedDeckFor(state.id).then(d => { if (d && note.isConnected) note.textContent = 'Saved to your account. You can reopen it under My Decks → Shared with me.'; });
-        card.append(note);
+        // Say only what is true: "Saved to your account" only once the sync really sent it; until then it is saved on this device.
+        const paint = () => savedDeckFor(state.id).then(d => {
+          if (!note.isConnected) return;
+          if (d) {
+            const where = window.DeckSync ? DeckSync.where(d.id) : 'device';
+            note.classList.remove('err');
+            note.textContent = where === 'account' ? 'Saved to your account. You can reopen it under My Decks → Shared with me.'
+              : where === 'failed' ? 'Saved on this device (under My Decks → Shared with me), but it hasn\'t reached your account yet: ' + DeckSync.lastError()
+              : 'Saved on this device (under My Decks → Shared with me). Syncing to your account…';
+            if (where === 'pending' && window.DeckSync) DeckSync.onSync(paint);
+          } else if (state.saveError) { note.classList.add('err'); note.textContent = 'Not saved. ' + state.saveError; }
+        });
+        paint(); card.append(note);
       }
     }
   }
@@ -4965,45 +5049,56 @@ const SharedView = (() => {
   async function findExistingCopy(shareId) {
     const mapped = await savedDeckFor(shareId);
     if (mapped) return mapped;
-    const local = (await DeckStore.list()).find(d => d.sourceShareId === shareId);
+    const local = ShareCopies.pickCopy((await DeckStore.list()).filter(d => d.sourceShareId === shareId));
     if (local) { rememberSaved(shareId, local.id); return local; }
     if (!(window.XRS && XRS.user)) return null;
     try {
       const sb = await XRS.client();
       const r = await sb.from('decks').select('client_id,data,updated_at').eq('deleted', false).filter('data->>sourceShareId', 'eq', shareId).limit(8);
       if (r.error || !r.data || !r.data.length) return null;
-      const all = DeckStore._readAll();
-      let first = null;
+      const have = DeckStore._readAll(), puts = [], found = [];
       for (const row of r.data) {
         const d = row.data;
         if (!d || !Array.isArray(d.questions)) continue;
         d.id = row.client_id; d._mod = row.updated_at || d._mod;
-        const i = all.findIndex(x => x.id === d.id);
-        if (i >= 0) { if (!all[i].sourceShareId) all[i].sourceShareId = shareId; }
-        else all.push(d);
-        if (!first) first = d;
+        const cur = have.find(x => x.id === d.id);
+        if (cur) { if (!cur.sourceShareId) { cur.sourceShareId = shareId; puts.push(cur); } found.push(cur); }
+        else { puts.push(d); found.push(d); }
       }
-      DeckStore._writeAll(all);
+      if (puts.length) await DeckStore._commit(puts, [], true);
+      const first = ShareCopies.pickCopy(found);
       if (first) rememberSaved(shareId, first.id);
       return first ? ((await DeckStore.get(first.id)) || first) : null;
     } catch (e) { return null; }
   }
-  async function doSave(id, c) {
-    if (!c || c.preview) return null; // never persist a trimmed preview as the user's copy
-    const existing = await findExistingCopy(id); if (existing) return existing;
-    const b = copyDecks(c, id);
-    if (b.cram) await saveDeckSafe(b.cram);
-    if (b.learn) await saveDeckSafe(b.learn);
-    const first = b.learn || b.cram;
-    if (first) rememberSaved(id, first.id);
-    return first;
+  // Saves ONE copy of the link (or finds the one that exists). Throws, with a clear message, if this device could not store it:
+  // a half-saved Learn+Cram pair is rolled back, and the link is only remembered as saved once its deck really is.
+  function doSave(id, c) {
+    if (!c || c.preview) return Promise.resolve(null); // never persist a trimmed preview as the user's copy
+    return oneSavePerLink(id, async () => {
+      const existing = await findExistingCopy(id); if (existing) return existing;
+      const b = copyDecks(c, id), done = [];
+      try {
+        if (b.cram) { await DeckStore.save(b.cram); done.push(b.cram.id); }
+        if (b.learn) { await DeckStore.save(b.learn); done.push(b.learn.id); }
+      } catch (e) {
+        if (done.length) { try { await DeckStore._commit([], done, true); } catch (e2) {} }
+        throw e;
+      }
+      const first = b.learn || b.cram;
+      if (first) rememberSaved(id, first.id);
+      return first;
+    });
   }
   // Auto-save a full shared file to the signed-in user's account (My Decks / Shared with me).
+  // On failure it returns null and keeps the reason in state.saveError so the page can say so (never "saved" when it was not).
   async function autoSave(id, c) {
     if (!(window.XRS && XRS.user) || !c || c.preview) return null;
-    const already = await findExistingCopy(id);
-    if (already) return already;
-    try { return await doSave(id, c); } catch (e) { return null; }
+    try {
+      const d = await doSave(id, c);
+      if (d && state && state.id === id) state.saveError = '';
+      return d;
+    } catch (e) { if (state && state.id === id) state.saveError = (e && e.message) || 'Could not save this deck.'; return null; }
   }
   async function saveCopy(btn) {
     if (!state || !state.data) return;
@@ -5020,9 +5115,10 @@ const SharedView = (() => {
       return;
     }
     btn.disabled = true; btn.textContent = 'Saving…';
-    try { await doSave(state.id, state.data); btn.textContent = 'Saved ✓ Open My Decks'; }
-    catch (e) { btn.textContent = 'Couldn\'t save. Tap to retry'; }
+    try { await doSave(state.id, state.data); state.saveError = ''; btn.textContent = 'Saved ✓ Open My Decks'; }
+    catch (e) { state.saveError = (e && e.message) || 'Could not save this deck.'; btn.textContent = 'Couldn\'t save. Tap to retry'; }
     finally { btn.disabled = false; }
+    if (currentScreen === 'share') show();
   }
   let resuming = false;
   async function resumePendingSave() {
@@ -5083,6 +5179,6 @@ window.addEventListener('pageshow', ev => {
 SharedView.resumePendingSave();
 </script>
 <!-- Reserved (disabled): <script src="./upload-flashcards.js?v=3"></script> -->
-<script src="./study-zen.js?v=20261207b"></script>
+<script src="./study-zen.js?v=20261207c"></script>
 </body>
 </html>

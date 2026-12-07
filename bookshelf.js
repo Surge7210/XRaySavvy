@@ -26,7 +26,9 @@
 
   // ---------- reading decks (read-only) ----------
   function readDecks() {
-    var v; try { v = JSON.parse(get(DECKS_KEY) || '[]'); } catch (e) { v = []; }
+    var v;
+    if (window.DeckDB) v = DeckDB.isReady ? DeckDB.live() : [];   // decks live in IndexedDB now (deck-storage.js)
+    else { try { v = JSON.parse(get(DECKS_KEY) || '[]'); } catch (e) { v = []; } }
     if (!Array.isArray(v)) return [];
     return v.filter(function (d) { return d && d.id && Array.isArray(d.questions) && !d.demo; });
   }
@@ -303,6 +305,7 @@
     }, 600);
   }
   window.addEventListener('storage', function (e) { if (e.key === DECKS_KEY && isOwner() && !active) renderShelf(); });
+  if (window.DeckDB) { DeckDB.ready.then(function () { if (isOwner() && !active) renderShelf(); }); DeckDB.onChange(function () { if (isOwner() && !active) renderShelf(); }); }
 
   // ---------- dialogs ----------
   function dialog(build) {

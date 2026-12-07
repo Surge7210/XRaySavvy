@@ -357,7 +357,11 @@
   }
 
   // My Decks: decks live in this browser's localStorage (synced in when logged in), so the count is cheap.
-  function deckCount() { try { var v = JSON.parse(localStorage.getItem('xraysavvy.decks.v1') || '[]'); return Array.isArray(v) ? v.length : 0; } catch (e) { return 0; } }
+  // (Decks now live in IndexedDB via deck-storage.js / DeckDB; DeckDB.count() is cheap and works before it has finished loading.)
+  function deckCount() {
+    if (window.DeckDB) { try { return DeckDB.count(); } catch (e) { return 0; } }
+    try { var v = JSON.parse(localStorage.getItem('xraysavvy.decks.v1') || '[]'); return Array.isArray(v) ? v.length : 0; } catch (e) { return 0; }
+  }
   function openMyDecks() {
     closeSheet();
     if (window.showMyDecks) window.showMyDecks(); // only upload.html defines it
@@ -367,8 +371,17 @@
   // Saved copies of shared links live on THIS user's `decks` rows (own-user RLS).
   // Rename/delete never write to shared_decks (the owner's original file).
   var DECKS_KEY = 'xraysavvy.decks.v1', TOMBS_KEY = 'xraysavvy.deckTombs.v1', SAVED_SHARES_KEY = 'xraysavvy.savedShares';
-  function readUserDecks() { try { var v = JSON.parse(localStorage.getItem(DECKS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  // With DeckDB (every page that loads deck-storage.js) these use the live deck list; otherwise the old localStorage list.
+  function readUserDecks() {
+    if (window.DeckDB) return DeckDB.isReady ? DeckDB.live().slice() : [];
+    try { var v = JSON.parse(localStorage.getItem(DECKS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  }
   function writeUserDecks(all) { try { localStorage.setItem(DECKS_KEY, JSON.stringify(all)); } catch (e) { } }
+  // Store changed decks / remove decks by id. Resolves only when really stored; throws a clear message when not.
+  async function storeDecks(all, changed, removedIds) {
+    if (window.DeckDB) { await DeckDB.ready; await DeckDB.commit(changed || [], removedIds || []); return; }
+    writeUserDecks(all);
+  }
   function listSavedShares() {
     var map = {};
     readUserDecks().forEach(function (d) {
@@ -409,7 +422,7 @@
       changed.push(d);
     });
     if (!changed.length) return null;
-    writeUserDecks(all);
+    await storeDecks(all, changed, []);
     if (window.DeckSync) DeckSync.schedule(200);
     else await pushSavedDeckRows(changed, false);
     return name;
@@ -419,7 +432,7 @@
     var all = readUserDecks();
     var gone = all.filter(function (d) { return d && d.sourceShareId === shareId; });
     if (!gone.length) return;
-    writeUserDecks(all.filter(function (d) { return !d || d.sourceShareId !== shareId; }));
+    await storeDecks(all.filter(function (d) { return !d || d.sourceShareId !== shareId; }), [], gone.map(function (d) { return d.id; }));
     var when = new Date().toISOString(), tombs = {};
     try { tombs = JSON.parse(localStorage.getItem(TOMBS_KEY) || '{}') || {}; } catch (e) { tombs = {}; }
     gone.forEach(function (d) {
@@ -455,7 +468,7 @@
     var cancel = h('button', { type: 'button', class: 'xrs-go sec', text: 'Cancel', onclick: closeShareDlg });
     save.onclick = async function () {
       save.disabled = true;
-      try { await renameSavedShare(shareId, inp.value); closeShareDlg(); if (onDone) onDone(); } finally { save.disabled = false; }
+      try { await renameSavedShare(shareId, inp.value); closeShareDlg(); if (onDone) onDone(); } catch (e) { alert((e && e.message) || 'Could not save that change.'); } finally { save.disabled = false; }
     };
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
     openShareDlg('Rename saved link', [
@@ -472,7 +485,7 @@
     var cancel = h('button', { type: 'button', class: 'xrs-go sec', text: 'Cancel', onclick: closeShareDlg });
     go.onclick = async function () {
       go.disabled = true;
-      try { await removeSavedShare(shareId); closeShareDlg(); if (onDone) onDone(); } finally { go.disabled = false; }
+      try { await removeSavedShare(shareId); closeShareDlg(); if (onDone) onDone(); } catch (e) { alert((e && e.message) || 'Could not remove that.'); } finally { go.disabled = false; }
     };
     openShareDlg('Remove from your account?', [
       h('p', { text: 'Remove “' + label + '” from your account?' + extra + ' This only deletes your saved copy. The original shared file is not changed.' })
