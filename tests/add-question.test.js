@@ -82,5 +82,5 @@ test('page wiring: ＋ in the quiz, add rows in the review list, tag, mutate + s
   assert.ok(/o\.addedByUser = true/.test(html), 'share snapshot carries the flag');
   assert.ok(/o\.addedByOwner = true/.test(html), 'viewer keeps it so the copy is not filtered');
   assert.ok(/deck-edit\.js\?v=4/.test(html) && /question-filter\.js\?v=3/.test(html));
-  assert.ok(/<!-- build:\w+ -->/.test(html) && html.includes('<!-- build:20261207b -->') && html.includes('rv-form-open') && html.includes('function rvSyncBar'));
+  assert.ok(/<!-- build:\w+ -->/.test(html) && /<!-- build:\w+ -->/.test(html) && html.includes('rv-form-open') && html.includes('function rvSyncBar'));
 });

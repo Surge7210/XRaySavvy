@@ -6,6 +6,7 @@
 const fs = require('fs');
 const { webkit, devices } = require(process.env.PLAYWRIGHT_CORE || '/usr/local/lib/pnpm/5/node_modules/playwright-core');
 const fake = require('./fake.js');
+const IDB = require('./idb.js');
 const args = process.argv.slice(2);
 const opt = n => { const a = args.find(x => x.startsWith('--' + n + '=')); return a ? a.slice(n.length + 3) : null; };
 const URL_ = args.find(a => !a.startsWith('--')) || 'http://localhost:8099/upload.html';
@@ -39,7 +40,7 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
     });
   }
   const shot = async n => { await page.waitForSelector('.qa-toast', { state: 'detached', timeout: 5000 }).catch(() => {}); if (SHOTS) await page.screenshot({ path: SHOTS + n + '.png' }); };
-  const decks = () => page.evaluate(() => JSON.parse(localStorage.getItem('xraysavvy.decks.v1') || '[]'));
+  const decks = () => IDB.readDecks(page);
   const cramDeck = async () => (await decks()).find(d => d.questions && d.questions.length) || null;
   const card = () => page.locator('.rv-addcard');
   const fill = async (root, o) => {

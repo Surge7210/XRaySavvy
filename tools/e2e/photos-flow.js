@@ -2,6 +2,7 @@
 // The AI Worker is faked, so this uses only test data and no AI quota.
 //   cd <repo> && python3 -m http.server 8099 &   then   node tools/e2e/photos-flow.js http://localhost:8099/upload.html [--proxy]
 const { webkit, devices } = require(process.env.PLAYWRIGHT_CORE || '/usr/local/lib/pnpm/5/node_modules/playwright-core');
+const IDB = require('./idb.js');
 const args = process.argv.slice(2);
 const URL_ = args.find(a => !a.startsWith('--')) || 'http://localhost:8099/upload.html';
 const PROXY = args.includes('--proxy');
@@ -74,7 +75,7 @@ const photos = (n, p) => Array.from({ length: n }, (_, i) => ({ name: (p || 'p')
   await page.waitForSelector('.shr-msg.ok', { timeout: 120000 });
   const msg = await page.textContent('.shr-sheet');
   ok('3 new photos read and questions added', calls.ocr - before === 3 && /Added \d+ new question/.test(msg), msg.replace(/\s+/g, ' ').slice(0, 220));
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('xraysavvy.decks.v1')).find(d => d.id === 'seeddeck'));
+  const saved = (await IDB.readDecks(page)).find(d => d.id === 'seeddeck');
   ok('old questions kept, new ones appended, duplicate skipped', saved.questions.length === 3 + 6 && saved.questions.slice(0, 3).every((q, i) => q.id === 'seedq' + (i + 1)) && saved.questions.filter(q => q.question === 'Seed question 1?').length === 1, 'n=' + saved.questions.length);
   ok('deck text got the new photos numbered after the old one', saved.src.parts.length === 4 && /^--- Photo 2 ---/.test(saved.src.parts[1]) && /^--- Photo 4 ---/.test(saved.src.parts[3]), saved.src.parts.map(p => p.slice(0, 15)).join(' | '));
   ok('new questions have ids and stats', saved.questions.slice(3).every(q => q.id && q.stats));
@@ -88,7 +89,7 @@ const photos = (n, p) => Array.from({ length: n }, (_, i) => ({ name: (p || 'p')
   await page.screenshot({ path: '/tmp/photos-review.png', fullPage: false });
   await page.locator('#rvList .rv-check .btn').click();
   await page.waitForTimeout(500);
-  ok('"This answer is right" clears the flag and it stays cleared', (await page.locator('#rvList .q-check-tag').count()) === 0 && !(await page.evaluate(() => JSON.parse(localStorage.getItem('xraysavvy.decks.v1'))[0].questions.some(q => q.answerUncertain))));
+  ok('"This answer is right" clears the flag and it stays cleared', (await page.locator('#rvList .q-check-tag').count()) === 0 && !((await IDB.readDecks(page)).find(d => d.id === 'seeddeck').questions.some(q => q.answerUncertain)));
   ok('no JS errors', errs.length === 0, errs.join(' | '));
   await b.close();
   const bad = results.filter(x => !x).length;

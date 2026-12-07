@@ -54,7 +54,7 @@ test('quiz-resume.js is included, and the Resume button / pause sheet / fresh-st
 test('resume state is additive: the only deck field written for it is the optional cramSession', () => {
   const m = /setCramSession\(id, sess\) \{([\s\S]*?)\n    \},/.exec(html);
   assert.ok(m, 'setCramSession found');
-  assert.ok(/if \(!d \|\| d\.demo\) return;/.test(m[1]) && /d\.cramSession = sess; touch\(d\); writeAll\(all\);/.test(m[1]));
+  assert.ok(/if \(!d \|\| d\.demo\) return Promise\.resolve\(false\);/.test(m[1]) && /d\.cramSession = sess; touch\(d\);\s*return commit\(\[d\]\)/.test(m[1]));
   assert.ok(!/d\.(questions|missed|attempts|removedVisual|removedByUser)\s*=/.test(m[1]), 'does not touch questions / missed / attempts');
   // starting a fresh run only clears when a paused run exists (so decks without the field are never rewritten by Retake)
   const f = /function startFresh\(([\s\S]*?)\n}\n/.exec(html)[1];
@@ -72,4 +72,31 @@ test('duplicate-upload guard: confirm prompt, sync disable before any await, and
   assert.ok(/if \(genBusy \|\| !extracted\) return;\s*genBusy = true;/.test(html));
   assert.ok(html.includes('function cramFileKey') && html.includes('function isRepeatCram') && /extracted\.lastCram = \{ key: cramFileKey\(extracted\), count: total, type, deckId: deck\.id \}/.test(html));
   assert.ok(/if \(isRepeatCram\(extracted\.lastCram, extracted, total, type\)\)/.test(html));
+});
+
+test('deck storage: deck-storage.js loads before auth.js on every page that loads auth.js, versioned; share-copies.js is on upload.html', () => {
+  for (const f of ['upload.html', 'index.html', 'admin.html']) {
+    const h = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    const a = h.indexOf('<script src="./deck-storage.js?v='), b = h.indexOf('<script src="./auth.js?v=');
+    assert.ok(a > 0 && b > a, f + ': deck-storage.js must come before auth.js');
+  }
+  assert.ok(/src="\.\/share-copies\.js\?v=\w+"/.test(html) && html.indexOf('share-copies.js') < html.indexOf('const DeckStore'));
+});
+
+test('upload.html no longer touches the deck list in localStorage; everything goes through DeckDB', () => {
+  assert.ok(!html.includes('xraysavvy.decks.v1'), 'the localStorage key lives only in deck-storage.js (migration + fallback)');
+  assert.ok(/const DeckStore = \(\(\) => \{[\s\S]*?DeckDB\.commit/.test(html));
+  assert.ok(!/localStorage\.(get|set)Item\(KEY/.test(html));
+  // the sync, the shared-link code and the page start-up wait for the store before reading decks
+  assert.ok(/await DeckStore\.ready;\s*\/\/ decks are loaded/.test(html));
+  assert.ok(/DeckStore\.ready\.then\(\(\) => \{ try \{ DeckStore\.cleanAllVisual\(\)/.test(html));
+});
+
+test('shared links: one save per link at a time, a failed save is never "saved", the account claim is only made after a real sync', () => {
+  assert.ok(html.includes('function oneSavePerLink') && /oneSavePerLink\(id, async \(\) =>/.test(html));
+  const doSave = /function doSave\(id, c\) \{([\s\S]*?)\n  \}\n/.exec(html);
+  assert.ok(doSave && !/saveDeckSafe/.test(doSave[1]) && /DeckStore\.save\(b\.cram\)/.test(doSave[1]), 'doSave must not swallow save errors');
+  assert.ok(/ShareCopies\.pickCopy/.test(html), 'an existing copy is reused');
+  assert.ok(html.includes("where === 'account' ? 'Saved to your account.") && html.includes("'Not saved. '"));
+  assert.ok(html.includes('id="tidyNote"') || html.includes("id: 'tidyNote'"));
 });
