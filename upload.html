@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261206d -->
+<!-- build:20261207a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -507,6 +507,7 @@ body.picbox-open{overflow:hidden}
 <script src="./pic-filter.js?v=1"></script>
 <script src="./question-filter.js?v=3"></script>
 <script src="./deck-edit.js?v=4"></script>
+<script src="./quiz-resume.js?v=1"></script>
 <script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
 <script>
 // ===================== CONNECTION =====================
@@ -1485,6 +1486,7 @@ function planRequests(chunks, total) {
 let studyCtx = null;  // { learn, cram, name } while the mode picker is showing one saved deck
 let extracted = null;  // {fileName, kind, units, unitName, text, chunks}
 let genOpts = { count: 25, type: 'mix' };
+let genBusy = false;  // true from the first tap until Make finishes or is cancelled — blocks a second run
 let cancelGen = false;
 
 function setStatus(msg) { $('genMsg').textContent = msg; }
@@ -1509,6 +1511,7 @@ chipGroup('typeChips', v => { genOpts.type = v; });
 
 function updateGenBtn() {
   const b = $('genBtn');
+  if (genBusy) { b.disabled = true; return; }
   if (!extracted) { b.disabled = true; b.textContent = 'Choose a file first'; return; }
   const n = genOpts.count;
   if (!n || n < 1 || n > MAX_TOTAL) { b.disabled = true; b.textContent = 'Pick 1 to ' + MAX_TOTAL + ' questions'; return; }
@@ -1781,96 +1784,147 @@ async function callWorker(body) {
   return data;
 }
 
+// Same file + same count and type already made a deck during this upload: ask before making another.
+// A different file, or a different count or type, is a new run and is not asked about.
+function cramFileKey(x) {
+  if (!x) return '';
+  const t = x.text || '', from = x.range && x.range.from, to = x.range && x.range.to;
+  return [x.fileName || '', x.kind || '', t.length, t.slice(0, 80), t.slice(-80), from || '', to || ''].join('\t');
+}
+function isRepeatCram(last, x, count, type) {
+  return !!(last && x && last.key === cramFileKey(x) && last.count === count && last.type === type && last.deckId);
+}
+function confirmAnotherCram(name) {
+  return new Promise(resolve => {
+    const ov = el('div', { class: 'shr-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Deck already made', id: 'dupCram' });
+    const close = v => { ov.remove(); resolve(v); };
+    const box = el('div', { class: 'shr-sheet' });
+    box.append(el('div', { class: 'shr-top' }, el('h2', null, 'Deck already made'), el('button', { class: 'shr-x', 'aria-label': 'Close', onclick: () => close('cancel') }, '×')));
+    box.append(el('p', { class: 'muted', id: 'dupCramMsg', style: 'margin:0.3rem 0 0.6rem' }, 'You already made a deck from this file — make another?'));
+    if (name) box.append(el('div', { class: 'cr-sum' }, el('div', { style: 'font-weight:600' }, name)));
+    box.append(el('button', { class: 'btn btn-primary btn-block', id: 'dupMakeBtn', type: 'button', onclick: () => close('make') }, 'Make another'));
+    box.append(el('button', { class: 'btn btn-secondary btn-block', id: 'dupGoBtn', type: 'button', onclick: () => close('goto') }, 'Go to deck'));
+    box.append(el('button', { class: 'cr-link', id: 'dupCancelBtn', type: 'button', onclick: () => close('cancel') }, 'Cancel'));
+    ov.append(box);
+    ov.addEventListener('click', e => { if (e.target === ov) close('cancel'); });
+    document.body.append(ov);
+  });
+}
+async function goToMadeDeck(id) {
+  const d = await DeckStore.get(id);
+  if (d && window.DeckEdit) openReview(d, 'saved');
+  else { renderDecks(); showScreen('decks'); }
+}
+
 $('genBtn').addEventListener('click', async () => {
-  if (!extracted) return;
+  if (genBusy || !extracted) return;
+  genBusy = true;                 // set now, before any await, so a second tap in the same moment cannot start another run
+  $('genBtn').disabled = true;
   showError('');
-  if (!aiReady('cram') && (await workerStateNow(), !aiReady('cram'))) {
-    const d = el('div'); d.innerHTML = (WORKER_MSGS[workerState] || WORKER_MSGS.no_code)[1];
-    showError(''); $('genError').append(d, el('div', { style: 'margin-top:0.3rem' }, 'Meanwhile, try the demo quiz or demo Learn deck below.')); $('genError').classList.remove('hidden');
-    return;
-  }
-  const total = Math.min(MAX_TOTAL, genOpts.count);
-  const focus = $('focus').value.trim();
-  const reqs = planRequests(extracted.chunks, total);
-  const all = []; const seen = new Set();
-  let skippedVisual = 0;   // questions dropped because they needed a slide picture
-  cancelGen = false;
-  $('genBtn').disabled = true; $('genStatus').classList.remove('hidden');
-  const bar = $('genBar');
-  let stopMsg = '';
-  for (let i = 0; i < reqs.length && !cancelGen; i++) {
-    setStatus('Making questions… part ' + (i + 1) + ' of ' + reqs.length + ' (' + all.length + ' so far)');
-    bar.style.width = Math.round(i / reqs.length * 100) + '%';
-    let tries = 0;
-    while (true) {
-      try {
-        const data = await callWorker({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: genOpts.type, focus });
-        const fq = QuestionFilter.split(data.questions || []);   // same filter as the Worker, in case the Worker is an older version
-        skippedVisual += fq.dropped.length + (data.filtered || 0);
-        for (const q of fq.kept) {
-          const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-          if (!seen.has(k)) { seen.add(k); all.push(q); }
+  try {
+    const total = Math.min(MAX_TOTAL, genOpts.count);
+    const type = genOpts.type;
+    if (isRepeatCram(extracted.lastCram, extracted, total, type)) {
+      const prev = await DeckStore.get(extracted.lastCram.deckId);
+      if (prev) {
+        const choice = await confirmAnotherCram(prev.name);
+        if (choice !== 'make') {
+          if (choice === 'goto') await goToMadeDeck(prev.id);
+          return;
         }
-        break;
-      } catch (e) {
-        tries++;
-        const d = e.data || {};
-        if (e.status === 429 && !d.perDay && tries <= 3) {
-          const wait = Math.min(90, Math.max(20, d.retryAfterSeconds || 60));
-          for (let s = wait; s > 0 && !cancelGen; s--) { setStatus('Free limit hit — waiting ' + s + 's, then continuing (part ' + (i + 1) + ' of ' + reqs.length + ')'); await sleep(1000); }
-          if (cancelGen) break;
-          continue;
-        }
-        if (!e.status && tries <= 1) { await sleep(3000); continue; } // network blip: one retry
-        stopMsg = e.message || 'Something went wrong.';
-        break;
       }
     }
-    if (stopMsg) break;
-    if (i < reqs.length - 1 && !cancelGen) await sleep(GAP_MS);
-  }
-  // Top up: picture-dependent questions were dropped (or duplicates merged), so ask again for the shortfall (2 extra rounds at most).
-  for (let round = 0; round < 2 && !stopMsg && !cancelGen && all.length < total; round++) {
-    const need = total - all.length;
-    const more = planRequests(extracted.chunks, Math.min(MAX_TOTAL, need + Math.ceil(need * 0.3) + 1));
-    const before = all.length;
-    for (let i = 0; i < more.length && !cancelGen && !stopMsg && all.length < total; i++) {
-      setStatus('Making a few more questions to reach ' + total + '… (' + all.length + ' so far)');
-      await sleep(GAP_MS);
-      try {
-        const data = await callWorker({ action: 'questions', text: more[i].text, count: more[i].count, type: genOpts.type, focus });
-        const fq = QuestionFilter.split(data.questions || []);
-        skippedVisual += fq.dropped.length + (data.filtered || 0);
-        for (const q of fq.kept) {
-          const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-          if (!seen.has(k)) { seen.add(k); all.push(q); }
-        }
-      } catch (e) { break; }   // top-up is best effort: keep what we have
+    if (!aiReady('cram') && (await workerStateNow(), !aiReady('cram'))) {
+      const d = el('div'); d.innerHTML = (WORKER_MSGS[workerState] || WORKER_MSGS.no_code)[1];
+      showError(''); $('genError').append(d, el('div', { style: 'margin-top:0.3rem' }, 'Meanwhile, try the demo quiz or demo Learn deck below.')); $('genError').classList.remove('hidden');
+      return;
     }
-    if (all.length === before) break;   // nothing new came back; stop asking
+    const focus = $('focus').value.trim();
+    const reqs = planRequests(extracted.chunks, total);
+    const all = []; const seen = new Set();
+    let skippedVisual = 0;   // questions dropped because they needed a slide picture
+    cancelGen = false;
+    $('genStatus').classList.remove('hidden');
+    const bar = $('genBar');
+    let stopMsg = '';
+    for (let i = 0; i < reqs.length && !cancelGen; i++) {
+      setStatus('Making questions… part ' + (i + 1) + ' of ' + reqs.length + ' (' + all.length + ' so far)');
+      bar.style.width = Math.round(i / reqs.length * 100) + '%';
+      let tries = 0;
+      while (true) {
+        try {
+          const data = await callWorker({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: genOpts.type, focus });
+          const fq = QuestionFilter.split(data.questions || []);   // same filter as the Worker, in case the Worker is an older version
+          skippedVisual += fq.dropped.length + (data.filtered || 0);
+          for (const q of fq.kept) {
+            const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (!seen.has(k)) { seen.add(k); all.push(q); }
+          }
+          break;
+        } catch (e) {
+          tries++;
+          const d = e.data || {};
+          if (e.status === 429 && !d.perDay && tries <= 3) {
+            const wait = Math.min(90, Math.max(20, d.retryAfterSeconds || 60));
+            for (let s = wait; s > 0 && !cancelGen; s--) { setStatus('Free limit hit — waiting ' + s + 's, then continuing (part ' + (i + 1) + ' of ' + reqs.length + ')'); await sleep(1000); }
+            if (cancelGen) break;
+            continue;
+          }
+          if (!e.status && tries <= 1) { await sleep(3000); continue; } // network blip: one retry
+          stopMsg = e.message || 'Something went wrong.';
+          break;
+        }
+      }
+      if (stopMsg) break;
+      if (i < reqs.length - 1 && !cancelGen) await sleep(GAP_MS);
+    }
+    // Top up: picture-dependent questions were dropped (or duplicates merged), so ask again for the shortfall (2 extra rounds at most).
+    for (let round = 0; round < 2 && !stopMsg && !cancelGen && all.length < total; round++) {
+      const need = total - all.length;
+      const more = planRequests(extracted.chunks, Math.min(MAX_TOTAL, need + Math.ceil(need * 0.3) + 1));
+      const before = all.length;
+      for (let i = 0; i < more.length && !cancelGen && !stopMsg && all.length < total; i++) {
+        setStatus('Making a few more questions to reach ' + total + '… (' + all.length + ' so far)');
+        await sleep(GAP_MS);
+        try {
+          const data = await callWorker({ action: 'questions', text: more[i].text, count: more[i].count, type: genOpts.type, focus });
+          const fq = QuestionFilter.split(data.questions || []);
+          skippedVisual += fq.dropped.length + (data.filtered || 0);
+          for (const q of fq.kept) {
+            const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (!seen.has(k)) { seen.add(k); all.push(q); }
+          }
+        } catch (e) { break; }   // top-up is best effort: keep what we have
+      }
+      if (all.length === before) break;   // nothing new came back; stop asking
+    }
+    if (bar) bar.style.width = '100%';
+    if (!all.length) { showError(stopMsg || 'No questions were made.'); return; }
+    if (stopMsg) showError(stopMsg + ' Kept the ' + all.length + ' questions made so far.');
+    const deck = await saveDeckSafe({
+      id: DeckStore.newId(),
+      name: deckNameFor(extracted),
+      createdAt: new Date().toISOString(),
+      source: { fileName: extracted.fileName, kind: extracted.kind, units: extracted.units, chars: extracted.text.length },
+      range: rangeForDeck(extracted),
+      src: srcFromExtracted(extracted), learnId: extracted.learnId || null,
+      pics: picsFor(extracted), deckType: 'cram',
+      settings: { count: total, type: genOpts.type, focus, skippedVisual },
+      questions: shuffle(all).slice(0, total).map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 } }, q)),
+      missed: [], attempts: []
+    });
+    extracted.lastCram = { key: cramFileKey(extracted), count: total, type, deckId: deck.id };
+    extracted.cramId = deck.id;
+    if (studyCtx) studyCtx.cram = deck;
+    if (studyCtx && !studyCtx.learn && !studyCtx.origLearn) studyCtx.name = deck.name;
+    if (extracted.learnId) setDeckLink(extracted.learnId, 'cramId', deck.id);
+    // The deck is already saved. Let the student check the AI's answers first (they can skip, or turn the step off).
+    if (window.DeckEdit && !reviewTurnedOff()) openReview(deck, 'new'); else startQuiz(deck, null, 'all');
+  } finally {
+    genBusy = false;
+    $('genStatus').classList.add('hidden');
+    updateGenBtn();
   }
-  bar.style.width = '100%';
-  $('genStatus').classList.add('hidden'); updateGenBtn();
-  if (!all.length) { showError(stopMsg || 'No questions were made.'); return; }
-  if (stopMsg) showError(stopMsg + ' Kept the ' + all.length + ' questions made so far.');
-  const deck = await saveDeckSafe({
-    id: DeckStore.newId(),
-    name: deckNameFor(extracted),
-    createdAt: new Date().toISOString(),
-    source: { fileName: extracted.fileName, kind: extracted.kind, units: extracted.units, chars: extracted.text.length },
-    range: rangeForDeck(extracted),
-    src: srcFromExtracted(extracted), learnId: extracted.learnId || null,
-    pics: picsFor(extracted), deckType: 'cram',
-    settings: { count: total, type: genOpts.type, focus, skippedVisual },
-    questions: shuffle(all).slice(0, total).map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 } }, q)),
-    missed: [], attempts: []
-  });
-  extracted.cramId = deck.id;
-  if (studyCtx) studyCtx.cram = deck;
-  if (studyCtx && !studyCtx.learn && !studyCtx.origLearn) studyCtx.name = deck.name;
-  if (extracted.learnId) setDeckLink(extracted.learnId, 'cramId', deck.id);
-  // The deck is already saved. Let the student check the AI's answers first (they can skip, or turn the step off).
-  if (window.DeckEdit && !reviewTurnedOff()) openReview(deck, 'new'); else startQuiz(deck, null, 'all');
 });
 
 async function saveDeckSafe(deck) {
@@ -2371,6 +2425,8 @@ const CramSave = (() => {
   // Auto "Unfinished Exam Cram" popup on load / when starting a quiz is off.
   // Saved progress is kept; Resume from My Decks or the mode picker continues the session.
   const SHOW_CRAM_RESUME_POPUP = false;
+  // But opening a quiz for a deck that has a paused run (some way other than the My Decks buttons) asks "Resume or start over?".
+  const PROMPT_ON_START = true;
   let deckTimer = null, pendingDeck = null, offered = false;
   const ms = t => { const n = Date.parse(t || ''); return isNaN(n) ? 0 : n; };
   const owned = deck => !deck.shared && !deck.unsaved && !deck.demo;
@@ -2380,10 +2436,9 @@ const CramSave = (() => {
     return deck.mode !== 'learn' && !deck.unsaved;
   }
   const keyFor = deck => PRE + (deck.shared ? 'share_' + deck.shareId : deck.id);
-  function valid(s) {
-    return s && typeof s === 'object' && !s.cleared && Array.isArray(s.order) && s.order.length && Number.isInteger(s.i) && s.i > 0 &&
-      typeof s.score === 'number' && Array.isArray(s.missed) && Date.now() - ms(s.updatedAt) < MAX_AGE;
-  }
+  // A saved run only counts if QuizResume can make a sound plan from it for the deck as it is now
+  // (corrupt data, another deck, expired, nothing answered, or nothing left -> not resumable -> plain Retake).
+  function valid(s, deck) { return !!(s && deck && window.QuizResume && QuizResume.restore(deck, s)); }
   function readLocal(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
   // Saved session for this deck (or null). Picks the newer of this device's copy and the synced deck copy.
   function load(deck) {
@@ -2393,8 +2448,14 @@ const CramSave = (() => {
       const acct = deck.cramSession;
       if (acct && typeof acct === 'object' && ms(acct.updatedAt) > ms(loc && loc.updatedAt)) best = acct;
     }
-    if (!valid(best)) { if (loc && !valid(loc)) { try { localStorage.removeItem(key); } catch (e) {} } return null; }
+    if (!valid(best, deck)) { if (loc && !valid(loc, deck)) { try { localStorage.removeItem(key); } catch (e) {} } return null; }
     return best;
+  }
+  // { s: saved run, plan: what the quiz screen restores (order, position, score...) } or null.
+  function plan(deck) {
+    const s = load(deck); if (!s) return null;
+    const p = QuizResume.restore(deck, s);
+    return p ? { s, plan: p } : null;
   }
   function snapshot() {
     const q = quiz, next = q.i + (q.answered ? 1 : 0);
@@ -2433,23 +2494,22 @@ const CramSave = (() => {
   function close() { if (ov) { ov.remove(); ov = null; } }
   // The choice sheet. startOver() runs the quiz the student originally asked for, from scratch.
   function prompt(deck, s, startOver, notNow) {
-    if (!SHOW_CRAM_RESUME_POPUP) return;
-    if (shareIdFromUrl()) return;
+    const pl = QuizResume.restore(deck, s); if (!pl) { if (startOver) startOver(); return; }
     close();
-    const n = Math.min(s.i + 1, s.order.length), tot = s.order.length, wrong = Math.max(0, s.i - s.score);
+    const n = Math.min(pl.next + 1, pl.total), tot = pl.total, wrong = Math.max(0, pl.next - pl.score);
     ov = el('div', { class: 'shr-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Resume Exam Cram', id: 'cramResume' });
     const box = el('div', { class: 'shr-sheet' });
     box.append(el('div', { class: 'shr-top' }, el('h2', null, '⚡ Unfinished Exam Cram'), el('button', { class: 'shr-x', 'aria-label': 'Close', onclick: () => { close(); if (notNow) notNow(); } }, '×')));
-    const done = s.i >= tot;
+    const done = pl.done;
     box.append(el('div', { class: 'cr-sum', id: 'cramResumeSum' },
       el('div', { style: 'font-weight:600' }, s.label || deck.name),
-      el('div', { class: 'muted', style: 'margin-top:0.25rem' }, done ? 'All ' + tot + ' questions answered — just the summary left.' : 'You answered ' + s.i + ' of ' + tot + ' questions.'),
-      el('div', { class: 'muted' }, 'Score so far: ', el('b', null, s.score + ' correct'), ' · ' + wrong + ' missed'),
+      el('div', { class: 'muted', style: 'margin-top:0.25rem' }, done ? 'All ' + tot + ' questions answered — just the summary left.' : 'You answered ' + pl.next + ' of ' + tot + ' questions.'),
+      el('div', { class: 'muted' }, 'Score so far: ', el('b', null, pl.score + ' correct'), ' · ' + wrong + ' missed'),
       el('div', { class: 'muted small', style: 'margin-top:0.2rem' }, 'Auto-saved ' + ago(s.updatedAt))));
     box.append(el('button', { class: 'btn btn-primary btn-block', id: 'cramResumeBtn', onclick: () => { close(); resumeQuiz(deck, s); } },
       done ? '▶ See my results' : '▶ Resume where you left off (Question ' + n + ' of ' + tot + ')'));
     box.append(el('button', { class: 'btn btn-secondary btn-block', id: 'cramStartOverBtn', onclick: () => {
-      if (s.i >= 5 && !confirm('Start over? Your saved progress (' + s.i + ' answered) will be cleared.')) return;
+      if (pl.next >= 5 && !confirm('Start over? Your saved progress (' + pl.next + ' answered) will be cleared.')) return;
       close(); clear(deck); startOver();
     } }, '↺ Start over'));
     if (notNow) box.append(el('button', { class: 'cr-link', id: 'cramNotNowBtn', onclick: () => { close(); notNow(); } }, 'Not now'));
@@ -2481,7 +2541,7 @@ const CramSave = (() => {
   const onHide = () => { save(true); flush(); };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHide(); });
   window.addEventListener('pagehide', onHide);
-  return { eligible, keyFor, load, save, clear, prompt, offerOnLoad, offerShared, flush, close, SHOW_CRAM_RESUME_POPUP };
+  return { ago, eligible, keyFor, load, plan, save, clear, prompt, offerOnLoad, offerShared, flush, close, SHOW_CRAM_RESUME_POPUP, PROMPT_ON_START };
 })();
 
 // opts (Learn mode): {label, onComplete(result), onQuit(), retryMissed}
@@ -2498,9 +2558,9 @@ function startQuiz(deck, onlyIds, mode, opts, fresh) {
   opts = opts || {};
   sessionStreak = 0;
   clearCelebrations();
-  // Exam Cram: an unfinished saved session used to prompt Resume vs Start over first.
-  // The auto-popup is off; callers that want to continue a session use resumeQuiz().
-  if (CramSave.SHOW_CRAM_RESUME_POPUP && !fresh && CramSave.eligible(deck, opts) && !shareIdFromUrl()) {
+  // Exam Cram: opening a quiz for a deck that has a paused run asks Resume vs Start over first (callers that already
+  // chose, e.g. the My Decks Retake button, pass fresh=true; the Resume buttons call resumeQuiz() directly).
+  if (CramSave.PROMPT_ON_START && !fresh && CramSave.eligible(deck, opts)) {
     const saved = CramSave.load(deck);
     if (saved) { CramSave.prompt(deck, saved, () => startQuiz(deck, onlyIds, mode, opts, true)); return; }
   }
@@ -2525,16 +2585,33 @@ function openQuizScreen() {
 function resumeQuiz(deck, s) {
   sessionStreak = 0;
   clearCelebrations();
+  // QuizResume rebuilds the run against the deck as it is now: deleted questions are skipped, added ones go on the end,
+  // and the position / score / counts are recomputed so they agree. Anything it can't trust falls back to a normal Retake.
+  const p = window.QuizResume ? QuizResume.restore(deck, s) : null;
   const byId = new Map(deck.questions.map(q => [q.id, q]));
-  const items = s.order.map(id => byId.get(id)).filter(Boolean);
-  if (!items.length) { CramSave.clear(deck); startQuiz(deck, null, s.mode || 'all', null, true); return; }
-  const next = Math.min(s.i, items.length);
-  quiz = { deck, items, i: Math.min(next, items.length - 1), score: Math.min(s.score, next), missed: s.missed.filter(id => byId.has(id)), answered: false,
-    mode: s.mode || 'all', opts: { label: s.label || undefined, cram: !!s.cram }, round: 1, total: items.length,
-    answers: Object.assign({}, s.answers), startedAt: s.startedAt, saveKey: CramSave.keyFor(deck) };
+  const items = p ? p.ids.map(id => byId.get(id)).filter(Boolean) : [];
+  if (!p || !items.length || items.length !== p.ids.length) { CramSave.clear(deck); startQuiz(deck, null, 'all', null, true); return; }
+  quiz = { deck, items, i: Math.min(p.next, items.length - 1), score: p.score, missed: p.missed.slice(), answered: false,
+    mode: p.mode, opts: { label: p.label || undefined, cram: p.cram }, round: 1, total: items.length,
+    answers: Object.assign({}, p.answers), startedAt: p.startedAt, saveKey: CramSave.keyFor(deck) };
   openQuizScreen();
-  if (next >= items.length) { quiz.answered = true; showResults(false); return; } // every question was answered: show the summary
+  if (p.done) { quiz.answered = true; showResults(false); return; } // every question was answered: show the summary
   renderQuestion();
+  if (p.droppedCount || p.addedCount) CramSave.save();   // questions were deleted/added since: re-save so a later resume agrees with the screen
+}
+
+// Start a brand-new run for a deck. A paused run on that deck is discarded (asking first when real progress would be lost).
+function startFresh(deck, onlyIds, mode, opts) {
+  if (!deck) return;
+  const o = opts || null;
+  if (CramSave.eligible(deck, o || {})) {
+    const pl = CramSave.plan(deck);
+    if (pl) {
+      if (pl.plan.next >= 3 && !confirm('Start over? Your paused quiz (' + pl.plan.next + ' of ' + pl.plan.total + ' answered) will be cleared.')) return;
+      CramSave.clear(deck);
+    }
+  }
+  startQuiz(deck, onlyIds, mode, o, true);
 }
 
 function renderQuestion() {
@@ -2672,9 +2749,29 @@ $('overrideBtn').addEventListener('click', () => {
   if (quiz.answers) quiz.answers[q.id] = 'override';
   CramSave.save();
 });
+// "End quiz" with questions still to go used to throw the run away (results screen + nothing to resume). Now it asks:
+// pause (keep my place, Resume later) / end for good (see results, can't resume) / keep going.
+function pauseSheet() {
+  const q = quiz, answered = q.i + (q.answered ? 1 : 0), left = q.items.length - answered;
+  const ov = el('div', { class: 'shr-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Pause or end the quiz', id: 'pauseSheet' });
+  const close = () => ov.remove();
+  const box = el('div', { class: 'shr-sheet' });
+  box.append(el('div', { class: 'shr-top' }, el('h2', null, 'Leave this quiz?'), el('button', { class: 'shr-x', 'aria-label': 'Close', onclick: close }, '×')));
+  box.append(el('div', { class: 'cr-sum' }, el('div', null, 'You\'ve answered ', el('b', null, answered + ' of ' + q.items.length), ' · ' + q.score + ' correct so far.')));
+  box.append(el('button', { class: 'btn btn-primary btn-block', id: 'pauseKeepBtn', onclick: () => {
+    close(); CramSave.save(true); CramSave.flush();
+    if (q.deck.shared) SharedView.show(); else { renderDecks(); showScreen('decks'); }
+  } }, '⏸ Pause — pick up where I left off later'));
+  box.append(el('button', { class: 'btn btn-secondary btn-block', id: 'pauseEndBtn', onclick: () => { close(); showResults(true); } }, 'End now and see my results (' + left + ' left unanswered)'));
+  box.append(el('button', { class: 'cr-link', id: 'pauseBackBtn', onclick: close }, 'Keep going'));
+  ov.append(box); ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  document.body.append(ov);
+}
 $('quitBtn').addEventListener('click', () => {
   if (quiz.opts.onQuit) { quiz.opts.onQuit(); return; }
   if (quiz.i === 0 && !quiz.answered) { if (quiz.deck.shared) SharedView.show(); else showScreen('upload'); return; }
+  const answered = quiz.i + (quiz.answered ? 1 : 0);
+  if (quiz.saveKey && quiz.round === 1 && answered < quiz.items.length) { pauseSheet(); return; }
   showResults(true);
 });
 
@@ -4045,11 +4142,11 @@ function renderDeckCtx() {
   $('ctxShareBtn').onclick = () => shareSrc && ShareUI.open(shareSrc);
   ShareUI.paintStatus($('ctxShareStatus'), shareSrc);
   if (cr && cr.questions.length) {
-    const crSaved = CramSave.load(cr);
-    if (crSaved) ex.append(el('button', { class: 'btn btn-primary', id: 'ctxCramResume', onclick: async () => { const x = (await DeckStore.get(cr.id)) || cr, s = CramSave.load(x); if (s) resumeQuiz(x, s); else startQuiz(x, null, 'all', null, true); } },
-      '▶ Resume my Exam Cram (Question ' + Math.min(crSaved.i + 1, crSaved.order.length) + ' of ' + crSaved.order.length + ')'));
-    ex.append(el('button', { class: 'btn btn-secondary', onclick: async () => startQuiz((await DeckStore.get(cr.id)) || cr, null, 'all', null, true) }, '↻ Retake my Exam Cram quiz (' + cr.questions.length + ' questions)'));
-    if (cr.missed && cr.missed.length) ex.append(el('button', { class: 'btn btn-secondary', onclick: async () => { const x = (await DeckStore.get(cr.id)) || cr; startQuiz(x, x.missed, 'missed'); } }, '✗ Just the ones I missed (' + cr.missed.length + ')'));
+    const crSaved = CramSave.plan(cr);
+    if (crSaved) ex.append(el('button', { class: 'btn btn-primary', id: 'ctxCramResume', onclick: async () => { const x = (await DeckStore.get(cr.id)) || cr, s = CramSave.load(x); if (s) resumeQuiz(x, s); else startFresh(x, null, 'all'); } },
+      QuizResume.buttonLabel(crSaved.plan).replace('Resume', 'Resume my Exam Cram')));
+    ex.append(el('button', { class: 'btn btn-secondary', onclick: async () => startFresh((await DeckStore.get(cr.id)) || cr, null, 'all') }, '↻ Retake my Exam Cram quiz (' + cr.questions.length + ' questions)'));
+    if (cr.missed && cr.missed.length) ex.append(el('button', { class: 'btn btn-secondary', onclick: async () => { const x = (await DeckStore.get(cr.id)) || cr; startFresh(x, x.missed, 'missed'); } }, '✗ Just the ones I missed (' + cr.missed.length + ')'));
   }
   // Fix a wrong AI answer: same editor as My Decks (Cram deck first, then the Learn questions).
   if (window.DeckEdit) [cr, lr].forEach(d => { if (d && !d.sample && !d.demo && d.questions && d.questions.length) ex.append(el('button', { class: 'btn btn-secondary ed', type: 'button', onclick: async () => openReview((await DeckStore.get(d.id)) || d, 'study') }, '\u270F\uFE0F Edit questions' + (cr && lr ? (d === cr ? ' (Exam Cram)' : ' (Learn)') : ''))); });
@@ -4125,12 +4222,13 @@ function paintDeckRow(d, list) {
   row.append(el('div', { class: 'name' }, '⚡ ' + d.name, typePill(d)));
   row.append(el('div', { class: 'muted small' }, [fmtDate(d.createdAt), d.questions.length + ' questions', d.missed.length ? d.missed.length + ' missed' : '', last ? 'last ' + last.score + '/' + last.total : '', d.sourceShareId ? 'Shared with me' : '', (d.sourceTitle && d.shareDisplayName && d.sourceTitle !== d.name) ? 'Original: ' + d.sourceTitle : ''].filter(Boolean).join(' · ')));
   const btns = el('div', { class: 'row' });
-  const cramSess = CramSave.load(d);
-  if (cramSess) btns.append(el('button', { class: 'btn btn-primary', id: 'deckCramResume', onclick: async () => { const x = await DeckStore.get(d.id); const s = CramSave.load(x); if (s) resumeQuiz(x, s); else startQuiz(x, null, 'all', null, true); } }, 'Resume'));
-  btns.append(el('button', { class: cramSess ? 'btn btn-secondary' : 'btn btn-primary', onclick: async () => startQuiz(await DeckStore.get(d.id), null, 'all', null, true) }, 'Retake'));
+  // A paused run gets the primary button ("▶ Resume · Q 23 of 50"); Retake steps back to secondary and discards that run.
+  const cramSess = CramSave.plan(d);
+  if (cramSess) btns.append(el('button', { class: 'btn btn-primary', id: 'deckCramResume', title: 'Paused ' + CramSave.ago(cramSess.s.updatedAt), onclick: async () => { const x = await DeckStore.get(d.id); const pl = x && CramSave.load(x); if (pl) resumeQuiz(x, pl); else startFresh(x, null, 'all'); } }, QuizResume.buttonLabel(cramSess.plan)));
+  btns.append(el('button', { class: cramSess ? 'btn btn-secondary' : 'btn btn-primary', id: 'deckRetake', onclick: async () => startFresh(await DeckStore.get(d.id), null, 'all') }, 'Retake'));
   if (window.DeckEdit && d.questions.length && !d.demo) btns.append(el('button', { class: 'btn btn-secondary ed', onclick: async () => openReview(await DeckStore.get(d.id), 'saved') }, '✏️ Edit questions'));
   if (canAddPhotos(d)) btns.append(el('button', { class: 'btn btn-secondary', id: 'addPhotosBtn', type: 'button', onclick: () => addPhotosPick(d.id) }, '📷 Add more photos'));
-  if (d.missed.length) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => { const x = await DeckStore.get(d.id); startQuiz(x, x.missed, 'missed', null, true); } }, 'Missed (' + d.missed.length + ')'));
+  if (d.missed.length) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => { const x = await DeckStore.get(d.id); startFresh(x, x.missed, 'missed'); } }, 'Missed (' + d.missed.length + ')'));
   if (d.learnId || (d.src && d.src.parts && !isCramOnly(d))) btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => openModes(await DeckStore.get(d.id), 'learn') }, '📖 Learn'));
   btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => openModes(await DeckStore.get(d.id)) }, '⇄ Modes'));
   btns.append(el('button', { class: 'btn btn-secondary', onclick: async () => ShareUI.open(await DeckStore.get(d.id)) }, '🔗 Share'));
