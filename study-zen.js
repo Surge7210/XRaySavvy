@@ -288,6 +288,99 @@
   function ambUrl(sc, ext) { return AMBIANCE.tracks[sc][ext] + '?v=' + AMBIANCE.v; }
   function ambGain() { return Math.min(2, volume() * 2); }   // slider 0..1 -> gain 0..2 (files are mastered quiet, about -25 LUFS)
   function ambMark(t) { if (dock) dock.setAttribute('data-amb-track', t || 'none'); }
+  // True only when the engine is actually outputting (not just "the user left it On").
+  function ambIsLive() {
+    if (!amb.session) return false;
+    if (amb.el && !amb.el.paused && !amb.el.ended) return true;
+    return !!(amb.ctx && amb.ctx.state === 'running' && amb.cur && amb.desired);
+  }
+  function ambCtxBroken() {
+    return !amb.ctx || amb.ctx.state === 'closed' || !amb.master;
+  }
+  function ambResetEngine() {
+    clearTimeout(amb.susT);
+    if (amb.cur) { try { amb.cur.src.stop(); } catch (e) {} amb.cur = null; }
+    if (amb.ctx) { try { amb.ctx.onstatechange = null; amb.ctx.close(); } catch (e) {} }
+    amb.ctx = null; amb.master = null; amb.bufs = {}; amb.loading = {};
+  }
+  function ambWireCtx(ctx) {
+    if (!ctx) return;
+    ctx.onstatechange = function () {
+      if (!amb.session || amb.ctx !== ctx) return;
+      if (ctx.state === 'closed') {
+        amb.ctx = null; amb.master = null; amb.cur = null; amb.bufs = {}; amb.loading = {};
+        if (!document.hidden) ambOnForeground();
+        return;
+      }
+      // iOS uses "interrupted" as well as "suspended". If we're visible, try to come back.
+      if ((ctx.state === 'interrupted' || ctx.state === 'suspended') && !document.hidden) ambOnForeground();
+    };
+  }
+  function ambWireEl(a) {
+    if (!a || a.__xrsAmbWired) return;
+    a.__xrsAmbWired = true;
+    a.addEventListener('pause', function () {
+      if (!amb.session || document.hidden || !amb.desired || amb.el !== a) return;
+      amb.needsGesture = true; paintAmb(); armGestureResume();
+    });
+  }
+  var ambGestureBound = false, ambFgT = 0;
+  function armGestureResume() {
+    if (ambGestureBound || !amb.session) return;
+    ambGestureBound = true;
+    var evs = ['pointerdown', 'touchend', 'keydown'];
+    var once = function (e) {
+      evs.forEach(function (ev) { document.removeEventListener(ev, once, true); });
+      ambGestureBound = false;
+      if (!amb.session) { amb.needsGesture = false; return; }
+      // Already playing: don't swallow a tap on the toggle (that tap should turn sound off).
+      if (ambIsLive() && !amb.needsGesture) return;
+      if (ambBtn && e && e.target && ambBtn.contains(e.target) && (e.type === 'pointerdown' || e.type === 'touchend')) {
+        amb.ignoreClick = true;
+        setTimeout(function () { amb.ignoreClick = false; }, 500);
+      }
+      ambStart();
+    };
+    evs.forEach(function (ev) { document.addEventListener(ev, once, true); });
+  }
+  function ambOnHidden() {
+    eachVid(function (v) { try { v.pause(); } catch (e) {} });
+    ambPause();
+  }
+  function ambOnForeground() {
+    if (!amb.session || document.hidden) return;   // never autoplay if the user had sound off
+    armGestureResume();   // iOS often needs one tap after returning, even if resume() looks successful
+    if (ambFgT) clearTimeout(ambFgT);
+    ambFgT = setTimeout(function () {
+      ambFgT = 0;
+      if (!amb.session || document.hidden) return;
+      if (ambCtxBroken() && !amb.fallbackOnly) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          try {
+            ambResetEngine();
+            amb.ctx = new AC();
+            amb.master = amb.ctx.createGain();
+            amb.master.gain.value = 0;
+            amb.master.connect(amb.ctx.destination);
+            ambWireCtx(amb.ctx);
+          } catch (e) { ambToFallback(); }
+        } else amb.fallbackOnly = true;
+      }
+      // BufferSource nodes usually do not survive an iOS interrupt; start a fresh one.
+      if (amb.cur) { try { amb.cur.src.stop(); } catch (e2) {} amb.cur = null; }
+      ambSync(true, pref().scene);
+      if (!ambIsLive()) { amb.needsGesture = true; paintAmb(); }
+      else { amb.needsGesture = false; paintAmb(); }
+    }, 0);
+  }
+  function ambToggle(e) {
+    if (e) e.stopPropagation();
+    if (amb.ignoreClick) { amb.ignoreClick = false; return; }
+    // If the button still says On but the audio is actually stopped, a tap must restart it (not turn it off).
+    if (amb.session && ambIsLive() && !amb.needsGesture) ambStop();
+    else ambStart();
+  }
   function ambDecode(ctx, data) {
     return new Promise(function (res, rej) { var r = ctx.decodeAudioData(data, res, rej); if (r && r.then) r.then(res, rej); });
   }
@@ -312,17 +405,20 @@
   function ambFail() {
     if (!COZY_DOCK_V2) { amb.session = false; ambMark(null); apply(); return; }
     // Keep the owner's "On" choice; iOS may need one more tap to resume (next tap anywhere resumes).
-    if (amb.session) amb.needsGesture = true;
+    if (amb.session) { amb.needsGesture = true; armGestureResume(); }
     ambMark(null); paintAmb();
   }
   function ambElPlay(sc) {
     if (!amb.el || amb.elScene !== sc) {
       if (amb.el) { try { amb.el.pause(); } catch (e) {} }
       var a = new Audio(); a.loop = true; a.preload = 'auto'; a.src = ambUrl(sc, ambExt());
-      amb.el = a; amb.elScene = sc;
+      amb.el = a; amb.elScene = sc; ambWireEl(a);
     }
     amb.el.volume = Math.min(1, volume());
-    var pr = amb.el.play(); if (pr && pr.catch) pr.catch(ambFail);
+    var pr = amb.el.play();
+    if (pr && pr.then) pr.then(function () { amb.needsGesture = false; paintAmb(); }, ambFail);
+    else if (pr && pr.catch) pr.catch(ambFail);
+    else { amb.needsGesture = false; paintAmb(); }
     ambMark(sc);
   }
   function ambCommit() {
@@ -345,17 +441,36 @@
       }
       amb.master.gain.setTargetAtTime(ambGain(), now, 0.35);
       ambMark(sc);
+      amb.needsGesture = false;
+      paintAmb();
     };
-    if (c.state !== 'running') { var rp = c.resume(); if (rp && rp.then) rp.then(go, ambFail); else go(); } else go();
+    if (c.state !== 'running') {
+      var rp = c.resume();
+      if (rp && rp.then) {
+        amb._commitGen = (amb._commitGen || 0) + 1;
+        var gen = amb._commitGen;
+        var done = false;
+        rp.then(function () { if (gen !== amb._commitGen) return; done = true; go(); }, function () { if (gen !== amb._commitGen) return; done = true; ambFail(); });
+        // Some browsers leave resume() pending when a gesture is required; don't stay stuck on "On".
+        setTimeout(function () { if (!done && gen === amb._commitGen && (!amb.ctx || amb.ctx.state !== 'running')) ambFail(); }, 800);
+      } else go();
+    } else go();
   }
   function ambPause() {
     amb.desired = null;
     if (amb.el) { try { amb.el.pause(); } catch (e) {} }
+    if (amb.cur) { try { amb.cur.src.stop(); } catch (e) {} amb.cur = null; }
     var c = amb.ctx;
-    if (c && c.state === 'running') {
-      try { amb.master.gain.setTargetAtTime(0, c.currentTime, 0.12); } catch (e) {}
+    if (c && (c.state === 'running' || c.state === 'interrupted')) {
+      try { if (amb.master) amb.master.gain.setTargetAtTime(0, c.currentTime, 0.12); } catch (e) {}
       clearTimeout(amb.susT);
-      amb.susT = setTimeout(function () { if (!amb.desired && amb.ctx && amb.ctx.state === 'running') { try { amb.ctx.suspend(); } catch (e) {} } }, 700);
+      var later = function () {
+        if (!amb.desired && amb.ctx && (amb.ctx.state === 'running' || amb.ctx.state === 'interrupted')) {
+          try { amb.ctx.suspend(); } catch (e) {}
+        }
+      };
+      if (document.hidden) later();
+      else amb.susT = setTimeout(later, 700);
     }
     ambMark(null);
   }
@@ -367,9 +482,10 @@
   function ambStart() {   // must run synchronously inside a tap
     put(K.amb, '1'); amb.session = true; amb.needsGesture = false;
     var AC = window.AudioContext || window.webkitAudioContext;
+    if (amb.ctx && ambCtxBroken()) ambResetEngine();
     if (AC && !amb.fallbackOnly) {
       try {
-        if (!amb.ctx) { amb.ctx = new AC(); amb.master = amb.ctx.createGain(); amb.master.gain.value = 0; amb.master.connect(amb.ctx.destination); }
+        if (!amb.ctx) { amb.ctx = new AC(); amb.master = amb.ctx.createGain(); amb.master.gain.value = 0; amb.master.connect(amb.ctx.destination); ambWireCtx(amb.ctx); }
         var r = amb.ctx.resume(); if (r && r.catch) r.catch(function () {});
         var ub = amb.ctx.createBuffer(1, 1, 22050), us = amb.ctx.createBufferSource();   // silent blip: unlocks audio on iOS
         us.buffer = ub; us.connect(amb.ctx.destination); us.start(0);
@@ -392,12 +508,12 @@
   var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function paintAmb() {
     if (!COZY_DOCK_V2 || !ambBtn) return;
-    var on = !!amb.session, pend = on && !!amb.needsGesture, lbl = on ? 'Ambiance: On' : 'Ambiance: Off';
+    var on = !!amb.session, pend = on && (!ambIsLive() || !!amb.needsGesture), lbl = on ? 'Ambiance: On' : 'Ambiance: Off';
     var l = ambBtn.querySelector('.cz-albl'); if (l) l.textContent = lbl;
     var h = ambBtn.querySelector('.cz-hint'); if (h) h.hidden = !pend;
     ambBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
     ambBtn.setAttribute('aria-label', pend ? 'Ambiance: On, tap to resume' : lbl);
-    ambBtn.title = on ? 'Ambiance is on. Tap to turn off.' : 'Turn the ambiance sound on. It starts Off each visit.';
+    ambBtn.title = pend ? 'Ambiance is on, but the sound stopped. Tap to resume.' : on ? 'Ambiance is on. Tap to turn off.' : 'Turn the ambiance sound on. It starts Off each visit.';
     if (ambRow) ambRow.classList.toggle('is-off', !on);
   }
   function paintFocus(on) {
@@ -487,7 +603,10 @@
     if (globalsWired) return; globalsWired = true;
     // iOS may refuse to resume audio/video without a tap: the next tap anywhere resumes (and keeps "On").
     document.addEventListener('pointerdown', function (e) {
-      if (amb.session && amb.needsGesture) { if (ambBtn && ambBtn.contains(e.target)) amb.ignoreClick = true; ambStart(); }
+      if (amb.session && amb.needsGesture) {
+        if (ambBtn && ambBtn.contains(e.target)) { amb.ignoreClick = true; setTimeout(function () { amb.ignoreClick = false; }, 500); }
+        ambStart();
+      }
     }, true);
     ['touchend', 'click'].forEach(function (ev) {
       document.addEventListener(ev, function () {
@@ -569,13 +688,13 @@
       pill.onclick = function (e) { e.stopPropagation(); panel.hidden = !panel.hidden; pill.setAttribute('aria-expanded', String(!panel.hidden)); };
       ambBtn = document.createElement('button');
       ambBtn.id = 'cozy-amb'; ambBtn.type = 'button';
-      ambBtn.onclick = function (e) { e.stopPropagation(); if (amb.session) ambStop(); else ambStart(); };
+      ambBtn.onclick = ambToggle;
       dock = document.createElement('div');
       dock.id = 'cozy-dock'; dock.hidden = true;
       if (COZY_DOCK_V2) {
         dock.className = 'v2';
         ambBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3.5 6.15v3.7A1.35 1.35 0 0 0 4.85 11.2h1.8l2.78 2.28A.6.6 0 0 0 10.4 13V3a.6.6 0 0 0-.97-.48L6.65 4.8h-1.8A1.35 1.35 0 0 0 3.5 6.15z"/><path fill="currentColor" d="M11.15 5.2a.55.55 0 0 0-.78.78 2 2 0 0 1 0 2.84.55.55 0 1 0 .78.78 3.1 3.1 0 0 0 0-4.4z"/><path fill="currentColor" d="M12.55 3.7a.55.55 0 1 0-.78.78 4.15 4.15 0 0 1 0 6.04.55.55 0 1 0 .78.78 5.25 5.25 0 0 0 0-7.6z"/></svg><span class="cz-albl">Ambiance: Off</span><span class="cz-hint" hidden>tap to resume</span>';
-        ambBtn.onclick = function (e) { e.stopPropagation(); if (amb.ignoreClick) { amb.ignoreClick = false; return; } if (amb.session) ambStop(); else ambStart(); };
+        ambBtn.onclick = ambToggle;
         volD = document.createElement('input');
         volD.type = 'range'; volD.id = 'cozy-vol-d'; volD.min = '0'; volD.max = '1'; volD.step = '0.05'; volD.value = String(volume());
         volD.setAttribute('aria-label', 'Ambiance volume');
@@ -600,7 +719,7 @@
         e.stopPropagation();
         var t = e.target.closest('button[data-k]'); if (!t) return;
         var k = t.getAttribute('data-k'), v = t.getAttribute('data-v');
-        if (k === 'amb') { if (v === '1') { if (!amb.session) ambStart(); } else if (amb.session || get(K.amb) === '1') ambStop(); return; }
+        if (k === 'amb') { if (v === '1') { if (!amb.session || !ambIsLive()) ambStart(); } else if (amb.session || get(K.amb) === '1') ambStop(); return; }
         if (k === 'bg') { setBg(v); return; }
         put(K[k], v);
         if (k === 'still' && v === '0') stillForced = false;
@@ -647,9 +766,10 @@
       window.visualViewport.addEventListener('resize', onViewport);
       window.visualViewport.addEventListener('scroll', onViewport);
     }
-    document.addEventListener('visibilitychange', function () { if (document.hidden) { eachVid(function (v) { try { v.pause(); } catch (e) {} }); ambPause(); } else apply(); });
-    window.addEventListener('pagehide', function () { ambPause(); });
-    window.addEventListener('pageshow', function (e) { if (e.persisted) apply(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) ambOnHidden(); else ambOnForeground(); });
+    window.addEventListener('pagehide', function () { ambOnHidden(); });
+    window.addEventListener('pageshow', function () { if (!document.hidden) ambOnForeground(); });
+    window.addEventListener('focus', function () { if (!document.hidden) ambOnForeground(); });
     if (reduce.addEventListener) reduce.addEventListener('change', apply);
   }
   if (window.__STUDY_ZEN_TEASER_PREVIEW && !document.getElementById('zen-teaser-banner')) {
@@ -660,7 +780,35 @@
   }
   // Celebrations gate: true only for an eligible account in Study Zen with Celebrations left Off. Classic / others: unchanged.
   function quietCelebrations() { return isOwner() && pref().on && !pref().celeb; }
-  window.XRSZen = { quietCelebrations: quietCelebrations };
+  window.XRSZen = {
+    quietCelebrations: quietCelebrations,
+    refresh: apply,
+    _test: {
+      info: function () {
+        return {
+          session: !!amb.session,
+          needsGesture: !!amb.needsGesture,
+          desired: amb.desired,
+          ctxState: amb.ctx ? amb.ctx.state : null,
+          hasEl: !!amb.el,
+          elPaused: amb.el ? !!amb.el.paused : null,
+          playing: ambIsLive(),
+          fallbackOnly: !!amb.fallbackOnly,
+          track: dock ? dock.getAttribute('data-amb-track') : null,
+          gestureArmed: !!ambGestureBound,
+          btnPressed: ambBtn ? ambBtn.getAttribute('aria-pressed') : null,
+          hintHidden: ambBtn && ambBtn.querySelector('.cz-hint') ? !!ambBtn.querySelector('.cz-hint').hidden : null
+        };
+      },
+      suspend: function () {
+        var jobs = [];
+        if (amb.cur) { try { amb.cur.src.stop(); } catch (e) {} amb.cur = null; }
+        if (amb.ctx && amb.ctx.state === 'running' && amb.ctx.suspend) jobs.push(amb.ctx.suspend());
+        if (amb.el && !amb.el.paused) { try { amb.el.pause(); } catch (e2) {} }
+        return Promise.all(jobs.map(function (p) { return p && p.then ? p : Promise.resolve(); }));
+      }
+    }
+  };
   if (window.XRSHoliday && !XRSHoliday.__zenWrapped) {
     var hMaybe = XRSHoliday.maybeStreak, hConf = XRSHoliday.launchConfetti, hSleigh = XRSHoliday.launchSleigh;
     XRSHoliday.maybeStreak = function () { return quietCelebrations() ? false : hMaybe.apply(this, arguments); };
