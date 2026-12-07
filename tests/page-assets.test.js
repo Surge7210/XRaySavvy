@@ -41,3 +41,22 @@ test('photo limit is above the old 20, and "Add more photos" + the check-answer 
   assert.ok(/async function ocrPhotoFiles/.test(html), 'one shared photo reader');
   assert.ok(html.includes('q-check-tag') && html.includes('rvConfirm'));
 });
+
+test('quiz-resume.js is included, and the Resume button / pause sheet / fresh-start are wired in', () => {
+  assert.ok(/src="\.\/quiz-resume\.js\?v=\w+"/.test(html));
+  assert.ok(html.indexOf('quiz-resume.js') < html.indexOf('const CramSave'), 'loaded before the page script that uses it');
+  assert.ok(html.includes("id: 'deckCramResume'") && html.includes('QuizResume.buttonLabel'), 'My Decks Resume button');
+  assert.ok(html.includes('function pauseSheet') && html.includes("id: 'pauseKeepBtn'"), 'End quiz asks pause vs end');
+  assert.ok(html.includes('function startFresh') && /startFresh\(await DeckStore\.get\(d\.id\), null, 'all'\)/.test(html), 'Retake clears the paused run');
+  assert.ok(html.includes('PROMPT_ON_START = true'), 'opening a quiz another way offers Resume');
+});
+
+test('resume state is additive: the only deck field written for it is the optional cramSession', () => {
+  const m = /setCramSession\(id, sess\) \{([\s\S]*?)\n    \},/.exec(html);
+  assert.ok(m, 'setCramSession found');
+  assert.ok(/if \(!d \|\| d\.demo\) return;/.test(m[1]) && /d\.cramSession = sess; touch\(d\); writeAll\(all\);/.test(m[1]));
+  assert.ok(!/d\.(questions|missed|attempts|removedVisual|removedByUser)\s*=/.test(m[1]), 'does not touch questions / missed / attempts');
+  // starting a fresh run only clears when a paused run exists (so decks without the field are never rewritten by Retake)
+  const f = /function startFresh\(([\s\S]*?)\n}\n/.exec(html)[1];
+  assert.ok(/const pl = CramSave\.plan\(deck\);\s*if \(pl\) \{/.test(f) && /CramSave\.clear\(deck\)/.test(f));
+});
