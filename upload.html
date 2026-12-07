@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261206e -->
+<!-- build:20261207a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -1486,6 +1486,7 @@ function planRequests(chunks, total) {
 let studyCtx = null;  // { learn, cram, name } while the mode picker is showing one saved deck
 let extracted = null;  // {fileName, kind, units, unitName, text, chunks}
 let genOpts = { count: 25, type: 'mix' };
+let genBusy = false;  // true from the first tap until Make finishes or is cancelled — blocks a second run
 let cancelGen = false;
 
 function setStatus(msg) { $('genMsg').textContent = msg; }
@@ -1510,6 +1511,7 @@ chipGroup('typeChips', v => { genOpts.type = v; });
 
 function updateGenBtn() {
   const b = $('genBtn');
+  if (genBusy) { b.disabled = true; return; }
   if (!extracted) { b.disabled = true; b.textContent = 'Choose a file first'; return; }
   const n = genOpts.count;
   if (!n || n < 1 || n > MAX_TOTAL) { b.disabled = true; b.textContent = 'Pick 1 to ' + MAX_TOTAL + ' questions'; return; }
@@ -1782,96 +1784,147 @@ async function callWorker(body) {
   return data;
 }
 
+// Same file + same count and type already made a deck during this upload: ask before making another.
+// A different file, or a different count or type, is a new run and is not asked about.
+function cramFileKey(x) {
+  if (!x) return '';
+  const t = x.text || '', from = x.range && x.range.from, to = x.range && x.range.to;
+  return [x.fileName || '', x.kind || '', t.length, t.slice(0, 80), t.slice(-80), from || '', to || ''].join('\t');
+}
+function isRepeatCram(last, x, count, type) {
+  return !!(last && x && last.key === cramFileKey(x) && last.count === count && last.type === type && last.deckId);
+}
+function confirmAnotherCram(name) {
+  return new Promise(resolve => {
+    const ov = el('div', { class: 'shr-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Deck already made', id: 'dupCram' });
+    const close = v => { ov.remove(); resolve(v); };
+    const box = el('div', { class: 'shr-sheet' });
+    box.append(el('div', { class: 'shr-top' }, el('h2', null, 'Deck already made'), el('button', { class: 'shr-x', 'aria-label': 'Close', onclick: () => close('cancel') }, '×')));
+    box.append(el('p', { class: 'muted', id: 'dupCramMsg', style: 'margin:0.3rem 0 0.6rem' }, 'You already made a deck from this file — make another?'));
+    if (name) box.append(el('div', { class: 'cr-sum' }, el('div', { style: 'font-weight:600' }, name)));
+    box.append(el('button', { class: 'btn btn-primary btn-block', id: 'dupMakeBtn', type: 'button', onclick: () => close('make') }, 'Make another'));
+    box.append(el('button', { class: 'btn btn-secondary btn-block', id: 'dupGoBtn', type: 'button', onclick: () => close('goto') }, 'Go to deck'));
+    box.append(el('button', { class: 'cr-link', id: 'dupCancelBtn', type: 'button', onclick: () => close('cancel') }, 'Cancel'));
+    ov.append(box);
+    ov.addEventListener('click', e => { if (e.target === ov) close('cancel'); });
+    document.body.append(ov);
+  });
+}
+async function goToMadeDeck(id) {
+  const d = await DeckStore.get(id);
+  if (d && window.DeckEdit) openReview(d, 'saved');
+  else { renderDecks(); showScreen('decks'); }
+}
+
 $('genBtn').addEventListener('click', async () => {
-  if (!extracted) return;
+  if (genBusy || !extracted) return;
+  genBusy = true;                 // set now, before any await, so a second tap in the same moment cannot start another run
+  $('genBtn').disabled = true;
   showError('');
-  if (!aiReady('cram') && (await workerStateNow(), !aiReady('cram'))) {
-    const d = el('div'); d.innerHTML = (WORKER_MSGS[workerState] || WORKER_MSGS.no_code)[1];
-    showError(''); $('genError').append(d, el('div', { style: 'margin-top:0.3rem' }, 'Meanwhile, try the demo quiz or demo Learn deck below.')); $('genError').classList.remove('hidden');
-    return;
-  }
-  const total = Math.min(MAX_TOTAL, genOpts.count);
-  const focus = $('focus').value.trim();
-  const reqs = planRequests(extracted.chunks, total);
-  const all = []; const seen = new Set();
-  let skippedVisual = 0;   // questions dropped because they needed a slide picture
-  cancelGen = false;
-  $('genBtn').disabled = true; $('genStatus').classList.remove('hidden');
-  const bar = $('genBar');
-  let stopMsg = '';
-  for (let i = 0; i < reqs.length && !cancelGen; i++) {
-    setStatus('Making questions… part ' + (i + 1) + ' of ' + reqs.length + ' (' + all.length + ' so far)');
-    bar.style.width = Math.round(i / reqs.length * 100) + '%';
-    let tries = 0;
-    while (true) {
-      try {
-        const data = await callWorker({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: genOpts.type, focus });
-        const fq = QuestionFilter.split(data.questions || []);   // same filter as the Worker, in case the Worker is an older version
-        skippedVisual += fq.dropped.length + (data.filtered || 0);
-        for (const q of fq.kept) {
-          const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-          if (!seen.has(k)) { seen.add(k); all.push(q); }
+  try {
+    const total = Math.min(MAX_TOTAL, genOpts.count);
+    const type = genOpts.type;
+    if (isRepeatCram(extracted.lastCram, extracted, total, type)) {
+      const prev = await DeckStore.get(extracted.lastCram.deckId);
+      if (prev) {
+        const choice = await confirmAnotherCram(prev.name);
+        if (choice !== 'make') {
+          if (choice === 'goto') await goToMadeDeck(prev.id);
+          return;
         }
-        break;
-      } catch (e) {
-        tries++;
-        const d = e.data || {};
-        if (e.status === 429 && !d.perDay && tries <= 3) {
-          const wait = Math.min(90, Math.max(20, d.retryAfterSeconds || 60));
-          for (let s = wait; s > 0 && !cancelGen; s--) { setStatus('Free limit hit — waiting ' + s + 's, then continuing (part ' + (i + 1) + ' of ' + reqs.length + ')'); await sleep(1000); }
-          if (cancelGen) break;
-          continue;
-        }
-        if (!e.status && tries <= 1) { await sleep(3000); continue; } // network blip: one retry
-        stopMsg = e.message || 'Something went wrong.';
-        break;
       }
     }
-    if (stopMsg) break;
-    if (i < reqs.length - 1 && !cancelGen) await sleep(GAP_MS);
-  }
-  // Top up: picture-dependent questions were dropped (or duplicates merged), so ask again for the shortfall (2 extra rounds at most).
-  for (let round = 0; round < 2 && !stopMsg && !cancelGen && all.length < total; round++) {
-    const need = total - all.length;
-    const more = planRequests(extracted.chunks, Math.min(MAX_TOTAL, need + Math.ceil(need * 0.3) + 1));
-    const before = all.length;
-    for (let i = 0; i < more.length && !cancelGen && !stopMsg && all.length < total; i++) {
-      setStatus('Making a few more questions to reach ' + total + '… (' + all.length + ' so far)');
-      await sleep(GAP_MS);
-      try {
-        const data = await callWorker({ action: 'questions', text: more[i].text, count: more[i].count, type: genOpts.type, focus });
-        const fq = QuestionFilter.split(data.questions || []);
-        skippedVisual += fq.dropped.length + (data.filtered || 0);
-        for (const q of fq.kept) {
-          const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-          if (!seen.has(k)) { seen.add(k); all.push(q); }
-        }
-      } catch (e) { break; }   // top-up is best effort: keep what we have
+    if (!aiReady('cram') && (await workerStateNow(), !aiReady('cram'))) {
+      const d = el('div'); d.innerHTML = (WORKER_MSGS[workerState] || WORKER_MSGS.no_code)[1];
+      showError(''); $('genError').append(d, el('div', { style: 'margin-top:0.3rem' }, 'Meanwhile, try the demo quiz or demo Learn deck below.')); $('genError').classList.remove('hidden');
+      return;
     }
-    if (all.length === before) break;   // nothing new came back; stop asking
+    const focus = $('focus').value.trim();
+    const reqs = planRequests(extracted.chunks, total);
+    const all = []; const seen = new Set();
+    let skippedVisual = 0;   // questions dropped because they needed a slide picture
+    cancelGen = false;
+    $('genStatus').classList.remove('hidden');
+    const bar = $('genBar');
+    let stopMsg = '';
+    for (let i = 0; i < reqs.length && !cancelGen; i++) {
+      setStatus('Making questions… part ' + (i + 1) + ' of ' + reqs.length + ' (' + all.length + ' so far)');
+      bar.style.width = Math.round(i / reqs.length * 100) + '%';
+      let tries = 0;
+      while (true) {
+        try {
+          const data = await callWorker({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: genOpts.type, focus });
+          const fq = QuestionFilter.split(data.questions || []);   // same filter as the Worker, in case the Worker is an older version
+          skippedVisual += fq.dropped.length + (data.filtered || 0);
+          for (const q of fq.kept) {
+            const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (!seen.has(k)) { seen.add(k); all.push(q); }
+          }
+          break;
+        } catch (e) {
+          tries++;
+          const d = e.data || {};
+          if (e.status === 429 && !d.perDay && tries <= 3) {
+            const wait = Math.min(90, Math.max(20, d.retryAfterSeconds || 60));
+            for (let s = wait; s > 0 && !cancelGen; s--) { setStatus('Free limit hit — waiting ' + s + 's, then continuing (part ' + (i + 1) + ' of ' + reqs.length + ')'); await sleep(1000); }
+            if (cancelGen) break;
+            continue;
+          }
+          if (!e.status && tries <= 1) { await sleep(3000); continue; } // network blip: one retry
+          stopMsg = e.message || 'Something went wrong.';
+          break;
+        }
+      }
+      if (stopMsg) break;
+      if (i < reqs.length - 1 && !cancelGen) await sleep(GAP_MS);
+    }
+    // Top up: picture-dependent questions were dropped (or duplicates merged), so ask again for the shortfall (2 extra rounds at most).
+    for (let round = 0; round < 2 && !stopMsg && !cancelGen && all.length < total; round++) {
+      const need = total - all.length;
+      const more = planRequests(extracted.chunks, Math.min(MAX_TOTAL, need + Math.ceil(need * 0.3) + 1));
+      const before = all.length;
+      for (let i = 0; i < more.length && !cancelGen && !stopMsg && all.length < total; i++) {
+        setStatus('Making a few more questions to reach ' + total + '… (' + all.length + ' so far)');
+        await sleep(GAP_MS);
+        try {
+          const data = await callWorker({ action: 'questions', text: more[i].text, count: more[i].count, type: genOpts.type, focus });
+          const fq = QuestionFilter.split(data.questions || []);
+          skippedVisual += fq.dropped.length + (data.filtered || 0);
+          for (const q of fq.kept) {
+            const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (!seen.has(k)) { seen.add(k); all.push(q); }
+          }
+        } catch (e) { break; }   // top-up is best effort: keep what we have
+      }
+      if (all.length === before) break;   // nothing new came back; stop asking
+    }
+    if (bar) bar.style.width = '100%';
+    if (!all.length) { showError(stopMsg || 'No questions were made.'); return; }
+    if (stopMsg) showError(stopMsg + ' Kept the ' + all.length + ' questions made so far.');
+    const deck = await saveDeckSafe({
+      id: DeckStore.newId(),
+      name: deckNameFor(extracted),
+      createdAt: new Date().toISOString(),
+      source: { fileName: extracted.fileName, kind: extracted.kind, units: extracted.units, chars: extracted.text.length },
+      range: rangeForDeck(extracted),
+      src: srcFromExtracted(extracted), learnId: extracted.learnId || null,
+      pics: picsFor(extracted), deckType: 'cram',
+      settings: { count: total, type: genOpts.type, focus, skippedVisual },
+      questions: shuffle(all).slice(0, total).map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 } }, q)),
+      missed: [], attempts: []
+    });
+    extracted.lastCram = { key: cramFileKey(extracted), count: total, type, deckId: deck.id };
+    extracted.cramId = deck.id;
+    if (studyCtx) studyCtx.cram = deck;
+    if (studyCtx && !studyCtx.learn && !studyCtx.origLearn) studyCtx.name = deck.name;
+    if (extracted.learnId) setDeckLink(extracted.learnId, 'cramId', deck.id);
+    // The deck is already saved. Let the student check the AI's answers first (they can skip, or turn the step off).
+    if (window.DeckEdit && !reviewTurnedOff()) openReview(deck, 'new'); else startQuiz(deck, null, 'all');
+  } finally {
+    genBusy = false;
+    $('genStatus').classList.add('hidden');
+    updateGenBtn();
   }
-  bar.style.width = '100%';
-  $('genStatus').classList.add('hidden'); updateGenBtn();
-  if (!all.length) { showError(stopMsg || 'No questions were made.'); return; }
-  if (stopMsg) showError(stopMsg + ' Kept the ' + all.length + ' questions made so far.');
-  const deck = await saveDeckSafe({
-    id: DeckStore.newId(),
-    name: deckNameFor(extracted),
-    createdAt: new Date().toISOString(),
-    source: { fileName: extracted.fileName, kind: extracted.kind, units: extracted.units, chars: extracted.text.length },
-    range: rangeForDeck(extracted),
-    src: srcFromExtracted(extracted), learnId: extracted.learnId || null,
-    pics: picsFor(extracted), deckType: 'cram',
-    settings: { count: total, type: genOpts.type, focus, skippedVisual },
-    questions: shuffle(all).slice(0, total).map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 } }, q)),
-    missed: [], attempts: []
-  });
-  extracted.cramId = deck.id;
-  if (studyCtx) studyCtx.cram = deck;
-  if (studyCtx && !studyCtx.learn && !studyCtx.origLearn) studyCtx.name = deck.name;
-  if (extracted.learnId) setDeckLink(extracted.learnId, 'cramId', deck.id);
-  // The deck is already saved. Let the student check the AI's answers first (they can skip, or turn the step off).
-  if (window.DeckEdit && !reviewTurnedOff()) openReview(deck, 'new'); else startQuiz(deck, null, 'all');
 });
 
 async function saveDeckSafe(deck) {

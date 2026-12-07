@@ -60,3 +60,16 @@ test('resume state is additive: the only deck field written for it is the option
   const f = /function startFresh\(([\s\S]*?)\n}\n/.exec(html)[1];
   assert.ok(/const pl = CramSave\.plan\(deck\);\s*if \(pl\) \{/.test(f) && /CramSave\.clear\(deck\)/.test(f));
 });
+
+test('duplicate-upload guard: confirm prompt, sync disable before any await, and a changed file/count/type is not asked about', () => {
+  assert.ok(html.includes("id: 'dupCram'") && html.includes('function confirmAnotherCram') && html.includes('You already made a deck from this file \u2014 make another?'));
+  assert.ok(html.includes('Make another') && html.includes("id: 'dupGoBtn'") && html.includes('Go to deck') && html.includes("id: 'dupCancelBtn'"));
+  const click = /\$\('genBtn'\)\.addEventListener\('click', async \(\) => \{([\s\S]*?)genBusy = true;/;
+  const m = click.exec(html);
+  assert.ok(m, 'click handler sets genBusy');
+  const before = m[1];
+  assert.ok(!/\bawait\b/.test(before), 'no await before genBusy is set: ' + before.slice(0, 200));
+  assert.ok(/if \(genBusy \|\| !extracted\) return;\s*genBusy = true;/.test(html));
+  assert.ok(html.includes('function cramFileKey') && html.includes('function isRepeatCram') && /extracted\.lastCram = \{ key: cramFileKey\(extracted\), count: total, type, deckId: deck\.id \}/.test(html));
+  assert.ok(/if \(isRepeatCram\(extracted\.lastCram, extracted, total, type\)\)/.test(html));
+});
