@@ -51,7 +51,7 @@
 
   // 2. Three compact feature cards
   var cards = [
-    { img: 'feat-quiz.webp', alt: 'A multiple-choice projections quiz question on XRaySavvy', title: 'Projections quizzes and flashcards', desc: 'Practice CR angle and location.', href: './index.html#quiz' },
+    { img: 'feat-quiz.webp', alt: 'A multiple-choice projections quiz question on XRaySavvy', title: 'Projections quizzes and flashcards', desc: 'Practice CR angle and location.', action: 'quiz' },
     { img: 'feat-upload.webp', alt: 'The Upload & Quiz page with a Tap to choose a file box', title: 'Upload & Cram', desc: 'Turn your personal notes or class PowerPoint slides into a quiz', href: './upload.html' },
     { img: 'feat-zen-fire-wide.webp', alt: 'The Study Zen winter cabin with its fireplace, window, mug and book', title: 'Study Zen', desc: 'Your own study room with live backgrounds and white noise.', action: 'zen' }
   ];
@@ -68,6 +68,7 @@
     var go = el('span', 'xw-go'); go.setAttribute('aria-hidden', 'true'); go.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
     a.appendChild(go);
     if (c.action === 'zen') a.onclick = openZen;
+    if (c.action === 'quiz') a.onclick = function () { var t = document.getElementById('tab-quiz'); if (t) t.click(); window.scrollTo(0, 0); };
     grid.appendChild(a);
   });
   root.appendChild(grid);
