@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261209a -->
+<!-- build:20261209b -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -3186,7 +3186,13 @@ tabFlash.onclick = showFlashTab;
 const MODE_INFO = new Map([[tabRandom, ['Random Quiz', 'random']], [tabFocus, ['Focused Quiz', 'focus']], [tabMC, ['Multiple Choice', 'mc']]]);
 
 let refScrollY = 0;
+// Quiz-tab hashes (#quiz, #mc, #random, #focus). Signed-out visitors always start on the projections home,
+// so these are never written to the address bar for them and are ignored when the page loads.
+const QUIZ_HASHES = ['quiz', 'mc', 'multiple-choice', 'random', 'focus', 'focused'];
+function isSignedOutVisitor() { return !(window.XRS && XRS.user && XRS.user.id); }
+function isQuizHash(h) { return QUIZ_HASHES.includes(String(h || '').toLowerCase()); }
 function setHash(h) {
+  if (h && isQuizHash(h) && isSignedOutVisitor()) h = '';
   const want = h ? '#' + h : location.pathname + location.search;
   if ((location.hash || '') === (h ? '#' + h : '')) return;
   try { history.replaceState(null, '', want); } catch (e) {}
@@ -3816,7 +3822,18 @@ document.getElementById('nr-include').onclick = () => finishNrChoice(true);
 
 renderFilters();
 render();
-if (!resumeQuizSessionIfAny()) routeFromHash();
+// Signed-out visitors: always open on the projections home (with the welcome). A saved in-progress quiz
+// (xraysavvy.quizResume.v1.guest) is not reopened automatically; the "Resume quiz?" banner on the Quiz tab still offers it.
+// A leftover quiz hash (#quiz / #mc / ...) is dropped. Signed-in users keep the automatic resume and hash routing.
+(function startRouting() {
+  if (isSignedOutVisitor()) {
+    const h = (location.hash || '').slice(1).toLowerCase();
+    if (isQuizHash(h)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+    routeFromHash();
+    return;
+  }
+  if (!resumeQuizSessionIfAny()) routeFromHash();
+})();
 bindQuizSessionGuards();
 
 document.addEventListener('click', function(e) {
@@ -3829,7 +3846,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261209a"></script>
-<script src="./welcome.js?v=20261209a" defer></script>
+<script src="./study-zen.js?v=20261209b"></script>
+<script src="./welcome.js?v=20261209b" defer></script>
 </body>
 </html>
