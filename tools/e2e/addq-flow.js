@@ -46,7 +46,10 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
   const fill = async (root, o) => {
     if (o.q != null) await root.locator('textarea[aria-label="Question text"]').fill(o.q);
     for (let i = 0; i < (o.a || []).length; i++) if (o.a[i] != null) await root.locator('textarea[aria-label="Answer ' + (i + 1) + '"]').fill(o.a[i]);
-    if (o.correct) await root.locator('input[aria-label="Answer ' + o.correct + ' is correct"]').check();
+    if (o.correct) {   // the correct-answer marks are checkboxes now (2+ = select all that apply): mark exactly this one
+      const boxes = root.locator('.qe-chrow input[type=checkbox]');
+      for (let k = 0; k < await boxes.count(); k++) await boxes.nth(k).setChecked(k + 1 === o.correct);
+    }
     if (o.ex != null) await root.locator('textarea[aria-label="Explanation (optional)"]').fill(o.ex);
   };
   const errText = async root => (await root.locator('.qe-err:not(.hidden)').count()) ? (await root.locator('.qe-err:not(.hidden)').first().textContent()) : '';
@@ -77,7 +80,7 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
   // ---- open the blank card, check validation ----
   await page.click('#rvAddBottom .rv-addrow');
   await page.waitForSelector('.rv-addcard', { timeout: 5000 });
-  ok('tapping the row opens a blank card inline (question + 4 answers + explanation)', (await card().locator('textarea').count()) === 6 && (await card().locator('input[type=radio]').count()) === 4);
+  ok('tapping the row opens a blank card inline (question + 4 answers + explanation)', (await card().locator('textarea').count()) === 6 && (await card().locator('input[type=checkbox]').count()) === 4);
   ok('the row itself is replaced by the card', !(await page.locator('#rvAddBottom .rv-addrow').isVisible()));
   await page.waitForFunction(() => document.getElementById('screen-review').classList.contains('rv-form-open'));
   await page.evaluate(() => { const f = document.querySelector('.rv-addcard .qa-foot'); if (f) f.scrollIntoView({ block: 'end' }); });
@@ -113,9 +116,9 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
 
   // + answer / remove / True-False
   for (let i = 0; i < 4; i++) { const a = card().locator('.qa-links button', { hasText: 'answer' }); if (await a.isEnabled()) await a.click(); }
-  ok('"＋ answer" goes up to 6 answers and then stops', (await card().locator('input[type=radio]').count()) === 6 && !(await card().locator('.qa-links button', { hasText: 'answer' }).isEnabled()));
+  ok('"＋ answer" goes up to 6 answers and then stops', (await card().locator('input[type=checkbox]').count()) === 6 && !(await card().locator('.qa-links button', { hasText: 'answer' }).isEnabled()));
   await card().locator('.qa-x').nth(5).click(); await card().locator('.qa-x').nth(4).click();
-  ok('empty answers can be removed (down to 4 again)', (await card().locator('input[type=radio]').count()) === 4);
+  ok('empty answers can be removed (down to 4 again)', (await card().locator('input[type=checkbox]').count()) === 4);
   await fill(card(), { correct: 1 });
   await card().locator('.qa-foot .btn-primary').click();
   await page.waitForTimeout(500);
@@ -134,7 +137,7 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
   // ---- True/False + a question the AI filters would drop (mentions a slide and a page) ----
   await page.click('#rvAddBottom .rv-addrow');
   await page.locator('.qa-links button', { hasText: 'True / False' }).click();
-  ok('True / False fills two answers', (await card().locator('input[type=radio]').count()) === 2 && (await card().locator('textarea[aria-label="Answer 2"]').inputValue()) === 'False');
+  ok('True / False fills two answers', (await card().locator('input[type=checkbox]').count()) === 2 && (await card().locator('textarea[aria-label="Answer 2"]').inputValue()) === 'False');
   await fill(card(), { q: 'On page 5 of the slide deck, the anode is the positive side.', correct: 1, ex: 'Anode = positive.' });
   await card().locator('.qa-foot .btn-primary').click();
   await page.waitForTimeout(400);
@@ -159,7 +162,7 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
   await shot('04-quiz-classic-plus-button');
   await page.click('#qAddBtn');
   await page.waitForSelector('.qe-sheet', { timeout: 5000 });
-  ok('＋ opens the compact add sheet (classic)', (await page.locator('.qe-sheet').locator('input[type=radio]').count()) === 4 && /Add a question/.test(await page.locator('.qe-sheet .qe-head').textContent()));
+  ok('＋ opens the compact add sheet (classic)', (await page.locator('.qe-sheet').locator('input[type=checkbox]').count()) === 4 && /Add a question/.test(await page.locator('.qe-sheet .qe-head').textContent()));
   const sb = await page.locator('.qe-sheet').boundingBox();
   ok('sheet fits the 390px screen', sb && sb.width <= 390 && sb.x >= 0 && sb.y >= 0 && sb.y + sb.height <= 844, JSON.stringify(sb));
   const sheet = page.locator('.qe-sheet');
@@ -184,7 +187,7 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
   await shot('06-quiz-zen-plus-button');
   await page.click('#qAddBtn');
   await page.waitForSelector('.qe-sheet', { timeout: 5000 });
-  ok('＋ opens the add sheet (Study Zen look)', (await page.locator('.qe-sheet input[type=radio]').count()) === 4);
+  ok('＋ opens the add sheet (Study Zen look)', (await page.locator('.qe-sheet input[type=checkbox]').count()) === 4);
   await shot('07-quiz-zen-add-sheet');
   await page.locator('.qe-sheet .qe-foot .btn-secondary').click();
   ok('Cancel closes the sheet and adds nothing', (await page.locator('.qe-sheet').count()) === 0 && (await cramDeck()).questions.length === d.questions.length);
@@ -210,7 +213,7 @@ const ok = (name, cond, extra) => { results.push(!!cond); console.log((cond ? 'P
   await fill(page.locator('#rvAddTop .rv-addcard'), { q: 'Added from the top row?', a: ['Yes', 'No'], correct: 1 });
   await page.locator('#rvAddTop .rv-addcard .qa-foot .btn-primary').click();
   await page.waitForTimeout(500);
-  ok('adding from the top row appends at the end', /Added from the top row/.test(await page.locator('#rvList .rv-item').last().textContent()) && (await page.locator('#rvList .q-added-tag').count()) === 4);
+  ok('adding from the top row appends at the end', /Added from the top row/.test(await page.locator('#rvList .rv-item').last().textContent()) && (await page.locator('#rvList .q-added-tag').count()) === 4, (await errText(page.locator('#rvAddTop'))) + ' | last=' + (await page.locator('#rvList .rv-item').last().textContent()).slice(0, 80));
   // edit + delete an added question with the existing tools
   await page.locator('#rvList .rv-item').last().locator('.rv-actions .btn-secondary').click();
   await page.waitForSelector('.qe-sheet');

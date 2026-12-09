@@ -81,6 +81,6 @@ test('page wiring: ＋ in the quiz, add rows in the review list, tag, mutate + s
   assert.ok(html.includes('q-added-tag') && html.includes('Added by you'));
   assert.ok(/o\.addedByUser = true/.test(html), 'share snapshot carries the flag');
   assert.ok(/o\.addedByOwner = true/.test(html), 'viewer keeps it so the copy is not filtered');
-  assert.ok(/deck-edit\.js\?v=4/.test(html) && /question-filter\.js\?v=3/.test(html));
+  assert.ok(Number((/deck-edit\.js\?v=(\d+)/.exec(html) || [])[1]) >= 4 && /question-filter\.js\?v=3/.test(html))   // v=5: select-all answers;
   assert.ok(/<!-- build:\w+ -->/.test(html) && /<!-- build:\w+ -->/.test(html) && html.includes('rv-form-open') && html.includes('function rvSyncBar'));
 });

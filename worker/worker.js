@@ -59,15 +59,16 @@ const RESPONSE_SCHEMA = {
           type: { type: 'STRING', enum: ['mc', 'short'], description: "'mc' = multiple choice, 'short' = short answer" },
           question: { type: 'STRING' },
           choices: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Exactly 4 options for mc; empty array for short' },
-          answerIndex: { type: 'INTEGER', description: 'Index (0-3) of the correct choice for mc; -1 for short' },
-          answer: { type: 'STRING', description: 'The correct answer in a few words' },
+          answerIndex: { type: 'INTEGER', description: 'Index (0-3) of the correct choice for mc (for a select-all question: the first correct index); -1 for short' },
+          answerIndices: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'ONLY for a "select all that apply" question: the indexes of EVERY correct choice (2 or more). Empty array for every other question, including "All of the above" questions.' },
+          answer: { type: 'STRING', description: 'The correct answer in a few words (select-all: the correct choices joined with "; ")' },
           explanation: { type: 'STRING', description: '1-3 sentences explaining why the answer is correct (mechanism or reasoning), based only on the provided text; not a restatement of the answer' },
           sourceHint: { type: 'STRING', description: 'Where in the notes this came from, e.g. "Slide 12" or "Page 3"' },
           answerUncertain: { type: 'BOOLEAN', description: 'true if you are NOT sure the answer you chose is right (for a graded exam: the question was marked wrong and no correction is visible, or the marks were unclear). false when the answer is clear from the text or from the marks on a graded exam.' },
           requiresVisual: { type: 'BOOLEAN', description: 'true if answering needs to SEE a picture, figure, diagram, photo, radiograph, label, arrow or slide (such a question should not be written at all). false if the question and its choices are fully answerable from words alone.' }
         },
         required: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint', 'requiresVisual'],
-        propertyOrdering: ['type', 'question', 'choices', 'answerIndex', 'answer', 'explanation', 'sourceHint', 'requiresVisual', 'answerUncertain']
+        propertyOrdering: ['type', 'question', 'choices', 'answerIndex', 'answerIndices', 'answer', 'explanation', 'sourceHint', 'requiresVisual', 'answerUncertain']
       }
     }
   },
@@ -169,6 +170,64 @@ function json(data, status, cors) {
   });
 }
 
+// BEGIN MULTI_ANSWER_CORE
+const MA_ALL_RE = /^\s*(?:\(?[a-h][.)]\s*)?(?:all|both)\s+(?:of\s+)?(?:the\s+)?(?:above|choices|answers|options|of these)(?:\s+(?:are\s+)?(?:correct|true))?\s*[.!]?\s*$/i;
+const MA_NONE_RE = /^\s*(?:\(?[a-h][.)]\s*)?(?:none|neither)\s+of\s+(?:the\s+)?(?:above|choices|answers|options|these)(?:\s+(?:is|are)\s+(?:correct|true))?\s*[.!]?\s*$/i;
+function maIsAllChoice(c) { return MA_ALL_RE.test(String(c == null ? '' : c)); }
+function maIsNoneChoice(c) { return MA_NONE_RE.test(String(c == null ? '' : c)); }
+// Valid, unique, sorted indexes into a list of n choices.
+function maIdx(list, n) {
+  const out = [];
+  for (const v of Array.isArray(list) ? list : []) {
+    const k = typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : v;
+    if (Number.isInteger(k) && k >= 0 && k < n && out.indexOf(k) < 0) out.push(k);
+  }
+  return out.sort((a, b) => a - b);
+}
+// The correct choice indexes of a question: [] for short answer, [answerIndex] for single answer, 2+ for select-all.
+function maCorrect(q) {
+  if (!q || q.type !== 'mc' || !Array.isArray(q.choices)) return [];
+  const n = q.choices.length, set = maIdx(q.answerIndices, n);
+  if (set.length >= 2) return set;
+  return Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex < n ? [q.answerIndex] : [];
+}
+function maIsMulti(q) { return maCorrect(q).length >= 2; }
+// The correct answer as text ("Tube; Filament; High voltage" for select-all).
+function maAnswerText(q) {
+  const set = maCorrect(q);
+  return set.length ? set.map(i => q.choices[i]).join('; ') : String((q && q.answer) || '');
+}
+// Cleans the correct-answer fields of one question (AI output, a shared copy, an import). Returns a NEW object.
+// Single-answer questions come back unchanged (apart from a stray answerIndices being removed).
+function maNormalize(q) {
+  if (!q || typeof q !== 'object') return q;
+  const o = Object.assign({}, q);
+  if (o.type !== 'mc' || !Array.isArray(o.choices)) { delete o.answerIndices; return o; }
+  const n = o.choices.length;
+  let set = maIdx(o.answerIndices, n);
+  if (set.length >= 2) {
+    const all = o.choices.findIndex(maIsAllChoice);
+    if (all >= 0 && (set.indexOf(all) >= 0 || set.length === n - 1)) set = [all];          // "All of the above" = one answer
+    else if (set.some(i => maIsNoneChoice(o.choices[i]))) set = set.filter(i => !maIsNoneChoice(o.choices[i])).slice(0, 1);  // "None" can't be one of several
+    else if (set.length >= n) set = [];                                                     // every choice "correct": not a real question
+  }
+  if (set.length >= 2) {
+    o.answerIndices = set; o.answerIndex = set[0]; o.answer = set.map(i => o.choices[i]).join('; ');
+  } else {
+    delete o.answerIndices;
+    if (set.length === 1 && Array.isArray(q.answerIndices) && maIdx(q.answerIndices, n).length >= 2) { o.answerIndex = set[0]; o.answer = o.choices[set[0]]; }
+  }
+  return o;
+}
+// All-or-nothing grading. picks = the choice indexes the student selected.
+// Returns { ok, right:[picked and correct], wrong:[picked, not correct], missed:[correct, not picked], correct:[...] }.
+function maGrade(q, picks) {
+  const correct = maCorrect(q), p = maIdx(picks, Array.isArray(q && q.choices) ? q.choices.length : 0);
+  const right = p.filter(i => correct.indexOf(i) >= 0), wrong = p.filter(i => correct.indexOf(i) < 0), missed = correct.filter(i => p.indexOf(i) < 0);
+  return { ok: correct.length > 0 && p.length > 0 && !wrong.length && !missed.length, right, wrong, missed, correct };
+}
+// END MULTI_ANSWER_CORE
+
 // BEGIN GRADED_EXAM_CORE
 // Photos of a GRADED exam: the photo reader (OCR_PROMPT) writes the teacher's marks as tags next to the text:
 //   "[PICKED]" after the choice the student chose, "[MARKED CORRECT]" / "[MARKED WRONG]" on the question line, and
@@ -191,14 +250,14 @@ function gxParse(text) {
   const startRe = /^\s*(?:Q(?:uestion)?\.?\s*)?\d{1,3}\s*[.)]\s+(.*)$/i, choiceRe = /^\s*(?:[-•*]\s*)?\(?([A-Ha-h])[.)]\s+(.*)$/;
   for (const line of String(text || '').split(/\r?\n/)) {
     const s = startRe.exec(line);
-    if (s) { cur = { stem: gxStrip(s[1]), choices: [], picked: null, correct: false, wrong: false, correction: '' }; blocks.push(cur); }
+    if (s) { cur = { stem: gxStrip(s[1]), choices: [], picked: null, picks: [], correct: false, wrong: false, correction: '' }; blocks.push(cur); }
     else if (/^\s*---\s*(?:Photo|Slide|Page)\s*\d+\s*---\s*$/i.test(line)) { cur = null; continue; }
     if (!cur) continue;
     const c = !s && choiceRe.exec(line);
     if (c) {
       const ch = { letter: c[1].toUpperCase(), text: gxStrip(c[2]) };
       cur.choices.push(ch);
-      if (/\[PICKED\]/i.test(line)) cur.picked = ch;
+      if (/\[PICKED\]/i.test(line)) { cur.picks.push(ch); if (!cur.picked) cur.picked = ch; }   // select-all exams: several picks
     } else if (!s && !cur.choices.length && line.trim() && !/\[(?:MARKED|CORRECTION)/i.test(line)) {
       cur.stem = (cur.stem + ' ' + gxStrip(line)).trim();   // a stem that wraps onto a second line
     }
@@ -217,6 +276,21 @@ function gxTrusted(b) {
   }
   if (b.correct && !b.wrong && b.picked) return b.picked.text;
   return '';
+}
+// Every choice text the exam says is right: 2+ for a select-all question (several [PICKED] choices on a question marked
+// correct, or a correction listing several letters such as "A, C" / "A and C"); otherwise [gxTrusted(b)] or [].
+function gxTrustedSet(b) {
+  if (b.correction) {
+    const t = b.correction.trim();
+    if (/^\(?[A-Ha-h]\)?(?:\s*(?:,|&|and|\+|\/)\s*\(?[A-Ha-h]\)?)+\.?$/i.test(t)) {
+      const letters = t.toUpperCase().replace(/AND/g, ' ').match(/[A-H]/g) || [];
+      const texts = [];
+      for (const L of letters) { const ch = b.choices.find(c => c.letter === L); if (!ch) return [gxStrip(t)]; if (texts.indexOf(ch.text) < 0) texts.push(ch.text); }
+      if (texts.length >= 2) return texts;
+    }
+  } else if (b.correct && !b.wrong && b.picks && b.picks.length >= 2) return b.picks.map(c => c.text);
+  const one = gxTrusted(b);
+  return one ? [one] : [];
 }
 // Checks the AI's finished questions against the marks. Changes only multiple choice questions that match an exam question.
 // Returns { questions, fixed, flagged }.
@@ -238,11 +312,24 @@ function gxApply(questions, text) {
       if (score > bestScore) { best = b; bestScore = score; }
     }
     if (!best) continue;
-    const trusted = gxTrusted(best), tn = gxNorm(trusted);
+    const tset = gxTrustedSet(best);
+    if (tset.length >= 2) {
+      // Select-all exam question: keep EVERY marked answer.
+      const at = tset.map(t => qn.indexOf(gxNorm(t)));
+      if (at.some(i => i < 0)) { q.answerUncertain = true; q.uncertainReason = 'The AI reworded this question and could not match it to the answers marked on your exam.'; out.flagged++; continue; }
+      const set = at.slice().sort((a, b) => a - b), before = maCorrect(q).join();
+      q.answerIndices = set; q.answerIndex = set[0]; q.answer = set.map(i => q.choices[i]).join('; ');
+      if (before !== set.join()) out.fixed++;
+      q.answerUncertain = false; delete q.uncertainReason;
+      q.gradedFrom = best.correction ? 'correction' : 'marked';
+      continue;
+    }
+    const trusted = tset[0] || '', tn = gxNorm(trusted);
     if (tn) {
       const at = qn.indexOf(tn);
       if (at < 0) { q.answerUncertain = true; q.uncertainReason = 'The AI reworded this question and could not match it to the answer marked on your exam.'; out.flagged++; continue; }
-      if (at !== q.answerIndex) { q.answerIndex = at; q.answer = q.choices[at]; out.fixed++; }
+      if (at !== q.answerIndex || maIsMulti(q)) { q.answerIndex = at; q.answer = q.choices[at]; out.fixed++; }
+      delete q.answerIndices;
       q.answerUncertain = false; delete q.uncertainReason;
       q.gradedFrom = best.correction ? 'correction' : 'marked';
     } else if (best.wrong) {
@@ -263,7 +350,16 @@ const GRADED_EXAM_RULE = [
   '- A question tagged [MARKED WRONG] with a [CORRECTION: ...]: the correct answer is the teacher\'s correction (a letter means that choice).',
   '- A question tagged [MARKED WRONG] with no correction: the [PICKED] choice is wrong. Choose among the other choices only if the notes make it clear; if you are not sure, still give your best pick but set answerUncertain to true.',
   '- A question with no tags: only write it if the answer is clear from the text; otherwise skip it. Set answerUncertain to true whenever you are not sure the answer is right.',
+  '- A select-all-that-apply exam question (several choices tagged [PICKED] on a question tagged [MARKED CORRECT], or a correction listing several letters such as [CORRECTION: A, C]): every one of those choices is correct. Put ALL their indexes in answerIndices (answerIndex = the first of them).',
   '- Keep each exam question and its choices as written (you may tidy spelling). Never put the tags, "PICKED", "MARKED" or "CORRECTION" in any question, choice or explanation.'
+].join('\n');
+
+// "Select all that apply" (several correct choices) vs "All of the above" (ONE correct choice), the way rad tech exams use them.
+const SELECT_ALL_RULE = [
+  'SELECT-ALL QUESTIONS (multiple choice only): most multiple choice questions have exactly ONE correct choice and answerIndices = [].',
+  '- When the notes list several items that together answer one question (e.g. what is necessary for the production of x-rays), you MAY write a "select all that apply" question: 4 choices, 2 or 3 of them correct, answerIndices = the indexes of every correct choice, answerIndex = the first of them, answer = the correct choices joined with "; ". Keep these rare: at most about 1 in 6 multiple choice questions, and none if the notes do not fit.',
+  '- Never put "All of the above" or "None of the above" in a select-all question. Do not write "select all that apply" in the question text; the app adds that label.',
+  '- "All of the above" questions are SINGLE answer: when every listed item is correct you may instead make the last choice "All of the above" and make it the one correct choice (answerIndex = its index, answerIndices = []). Use this occasionally too.'
 ].join('\n');
 
 // The student takes the quiz WITHOUT the slides/pictures in front of them. Used by every question prompt.
@@ -292,7 +388,8 @@ function buildPrompt(text, count, type, focus) {
     'IMPORTANT: Use ONLY facts stated in the provided text. Do not add outside knowledge. If the text does not support a question, do not ask it.',
     typeRule,
     focusRule,
-    'For multiple choice: wrong choices must be plausible but clearly wrong according to the text; vary the position of the correct answer; answer must equal choices[answerIndex].',
+    'For multiple choice: wrong choices must be plausible but clearly wrong according to the text; vary the position of the correct answer; answer must equal choices[answerIndex] (except select-all questions, see below).',
+    type === 'short' ? '' : SELECT_ALL_RULE,
     'Each explanation: 1-3 sentences that explain WHY the answer is correct (the mechanism, cause, or reasoning), not just a restatement of the answer. Use only facts stated in the text (e.g. if the text says the K-shell binding energy of tungsten is 69.5 keV, explain that about 70 kVp is needed so the incoming electron has enough energy to eject a K-shell electron). If the text gives no reason, add the closest supporting context from the text (what it relates to, what it affects, or how it is used) and never invent facts or numbers. Do not include page or slide labels in the explanation. sourceHint: the slide or page label (e.g. "Slide 12", "Page 3") from the markers in the text if present, otherwise a short topic name.',
     TERM_LIST_RULE,
     'No duplicate questions. Do not ask about file names or formatting.',
@@ -323,16 +420,23 @@ function sanitize(list, wantType, stats) {
     if (wantType === 'mc') type = 'mc';
     let answer = cleanStr(q.answer, 300);
     let answerIndex = Number.isInteger(q.answerIndex) ? q.answerIndex : -1;
+    let answerIndices = null;
     if (type === 'mc') {
       if (choices.length < 2) {
         if (wantType === 'mc') continue;
         type = 'short'; choices = []; answerIndex = -1;
       } else {
+        const multi = q.answerIndices !== undefined ? maIdx(q.answerIndices, choices.length) : [];
+        if ((answerIndex < 0 || answerIndex >= choices.length) && multi.length >= 2) answerIndex = multi[0];
         if (answerIndex < 0 || answerIndex >= choices.length) {
           answerIndex = choices.findIndex(c => c.toLowerCase() === answer.toLowerCase());
           if (answerIndex < 0) continue;
         }
         answer = choices[answerIndex];
+        if (multi.length >= 2) {   // select-all: keep every correct index ("All of the above" sets collapse to one answer)
+          const m = maNormalize({ type, choices, answerIndex, answer, answerIndices: multi });
+          answerIndex = m.answerIndex; answer = m.answer; answerIndices = m.answerIndices || null;
+        }
       }
     } else {
       choices = []; answerIndex = -1;
@@ -346,6 +450,7 @@ function sanitize(list, wantType, stats) {
       explanation: gxStrip(cleanStr(q.explanation, 900)).slice(0, 800),
       sourceHint: cleanStr(q.sourceHint, 80)
     };
+    if (answerIndices && answerIndices.length >= 2) item.answerIndices = answerIndices;
     if (q.answerUncertain === true) { item.answerUncertain = true; item.uncertainReason = cleanStr(q.uncertainReason, 200) || 'The AI was not sure of this answer. Please double-check it.'; }
     out.push(item);
   }
@@ -413,7 +518,8 @@ function buildSectionPrompt(text, title, count, type) {
     '- summary: a smart summary of 80-150 words that teaches the main ideas in order, in plain sentences. Wrap the most important key terms in **double asterisks** (about 3-8 terms).',
     '- keyPoints: 3-5 short bullet facts worth memorizing (no asterisks).',
     '- questions: exactly ' + count + ' quiz questions covering the most testable facts in THIS section only. ' + typeRule,
-    'For multiple choice: wrong choices must be plausible but clearly wrong according to the notes; vary the position of the correct answer; answer must equal choices[answerIndex].',
+    'For multiple choice: wrong choices must be plausible but clearly wrong according to the notes; vary the position of the correct answer; answer must equal choices[answerIndex] (except select-all questions, see below).',
+    type === 'short' ? '' : SELECT_ALL_RULE,
     'Each explanation: 1-3 sentences that explain WHY the answer is correct (the mechanism, cause, or reasoning), not just a restatement of the answer. Use only facts stated in the text (e.g. if the text says the K-shell binding energy of tungsten is 69.5 keV, explain that about 70 kVp is needed so the incoming electron has enough energy to eject a K-shell electron). If the text gives no reason, add the closest supporting context from the text (what it relates to, what it affects, or how it is used) and never invent facts or numbers. Do not include page or slide labels in the explanation. sourceHint: the slide or page label (e.g. "Slide 12", "Page 3") from the markers in the notes if present.',
     TERM_LIST_RULE,
     'Do not ask about file names or formatting.',
@@ -470,10 +576,10 @@ const OCR_PROMPT = [
   'For a terminology/vocabulary list or a table of term + definition, write each pair on ONE line as "Term -- definition" (even if the original uses a colon, dash, columns or bold), in the original order.',
   'For other tables, write one row per line with cells separated by " | ".',
   'GRADED TESTS: if the page is a test or quiz that has been graded (you can see a teacher\'s marks such as check marks, X marks, red ink, points or a score), also copy the marks as tags, only where you can really see them, and never guess:',
-  '- Write [PICKED] at the end of the line of the answer choice the student chose (circled, bubbled, checked or written in).',
+  '- Write [PICKED] at the end of the line of the answer choice the student chose (circled, bubbled, checked or written in). If the student chose more than one choice on a question (select all that apply), write [PICKED] on EACH chosen line.',
   '- Write [MARKED CORRECT] at the end of the question line when the teacher marked it right (check mark, full points), or when the page only marks wrong answers and this one has no mark.',
   '- Write [MARKED WRONG] at the end of the question line when the teacher marked it wrong (X, slash, points taken off).',
-  '- If the teacher wrote or circled the right answer on a wrong question, write [CORRECTION: C] with the choice letter, or [CORRECTION: the words they wrote].',
+  '- If the teacher wrote or circled the right answer on a wrong question, write [CORRECTION: C] with the choice letter (several letters for a select-all question, e.g. [CORRECTION: A, C]), or [CORRECTION: the words they wrote].',
   '- If you cannot tell whether a question was marked right or wrong, add NO tag to it. On pages that are not graded tests, add no tags at all.',
   'If a word is truly unreadable write [illegible]. Ignore phone status bars, app buttons and other screen chrome that is not part of the material.',
   'If the image has no readable study text at all, reply with exactly: NO_TEXT',

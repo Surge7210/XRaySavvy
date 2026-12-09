@@ -7,8 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'worker', 'worker.js'), 'utf8');
 const A = '// BEGIN GRADED_EXAM_CORE', B = '// END GRADED_EXAM_CORE';
-const core = src.slice(src.indexOf(A), src.indexOf(B));
-const GX = new Function(core + '\nreturn { gxHasMarks, gxStrip, gxParse, gxTrusted, gxApply };')();
+const MA = '// BEGIN MULTI_ANSWER_CORE', MB = '// END MULTI_ANSWER_CORE';   // gxApply uses the select-all helpers
+const core = src.slice(src.indexOf(MA), src.indexOf(MB)) + src.slice(src.indexOf(A), src.indexOf(B));
+const GX = new Function(core + '\nreturn { gxHasMarks, gxStrip, gxParse, gxTrusted, gxTrustedSet, gxApply };')();
 
 const EXAM = [
   '--- Photo 1 ---',
