@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261209d -->
+<!-- build:20261209e -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -1610,6 +1610,10 @@ const extremities = [...new Set(data.map(p => p.extremity))].sort();
 // Lab Practical Fluoro: routine-only GI fluoro projections (same objects as in data — not copies).
 const FLUORO_TAB = 'Fluoro Projections (All)';   // visible label only; the filter key is FLUORO_ID ('__lab_fluoro__')
 const FLUORO_ID = '__lab_fluoro__';
+// Chip order (after "All"): body parts plus the Fluoro chip, sorted alphabetically by their visible label
+// (dictionary order, ignoring case, so "Abdomen" comes before "AC Joints"). Shared by the filter row and the Focused Quiz picker.
+const chipOrder = extremities.concat([FLUORO_ID]).sort((a, b) =>
+  (a === FLUORO_ID ? FLUORO_TAB : a).localeCompare(b === FLUORO_ID ? FLUORO_TAB : b, undefined, { sensitivity: 'base' }));
 const FLUORO_GROUP_ORDER = [
   'Esophagus (Barium Swallow)',
   'Stomach Upper GI',
@@ -1637,16 +1641,12 @@ function renderFilters() {
   allBtn.className = activeFilter === 'All' ? 'active' : '';
   allBtn.onclick = () => { activeFilter = 'All'; render(); };
   filtersEl.appendChild(allBtn);
-  const fluoroBtn = document.createElement('button');
-  fluoroBtn.type = 'button';
-  fluoroBtn.textContent = FLUORO_TAB;
-  fluoroBtn.className = 'fluoro-tab' + (activeFilter === FLUORO_ID ? ' active' : '');
-  fluoroBtn.onclick = () => { activeFilter = FLUORO_ID; render(); };
-  filtersEl.appendChild(fluoroBtn);
-  extremities.forEach(ext => {
+  chipOrder.forEach(ext => {
+    const isFluoro = ext === FLUORO_ID;
     const btn = document.createElement('button');
-    btn.textContent = ext;
-    btn.className = activeFilter === ext ? 'active' : '';
+    if (isFluoro) btn.type = 'button';
+    btn.textContent = isFluoro ? FLUORO_TAB : ext;
+    btn.className = isFluoro ? 'fluoro-tab' + (activeFilter === FLUORO_ID ? ' active' : '') : (activeFilter === ext ? 'active' : '');
     btn.onclick = () => { activeFilter = ext; render(); };
     filtersEl.appendChild(btn);
   });
@@ -3305,7 +3305,7 @@ function setFocusStage(stage) {
 
 function renderFocusPicker() {
   fpGrid.innerHTML = '';
-  [FLUORO_ID].concat(extremities).forEach(ext => {
+  chipOrder.forEach(ext => {
     const idx = focusPicked.indexOf(ext);
     const b = document.createElement('button');
     b.type = 'button';
@@ -3907,7 +3907,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261209d"></script>
-<script src="./welcome.js?v=20261209d" defer></script>
+<script src="./study-zen.js?v=20261209e"></script>
+<script src="./welcome.js?v=20261209e" defer></script>
 </body>
 </html>
