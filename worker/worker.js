@@ -175,6 +175,57 @@ const MA_ALL_RE = /^\s*(?:\(?[a-h][.)]\s*)?(?:all|both)\s+(?:of\s+)?(?:the\s+)?(
 const MA_NONE_RE = /^\s*(?:\(?[a-h][.)]\s*)?(?:none|neither)\s+of\s+(?:the\s+)?(?:above|choices|answers|options|these)(?:\s+(?:is|are)\s+(?:correct|true))?\s*[.!]?\s*$/i;
 function maIsAllChoice(c) { return MA_ALL_RE.test(String(c == null ? '' : c)); }
 function maIsNoneChoice(c) { return MA_NONE_RE.test(String(c == null ? '' : c)); }
+// Letter combos that point at other choices: "Both A and B", "A and C", "A, B, and C", "A & D", "A and B only", "Choices A and B".
+const MA_COMBO_RE = /^\s*(?:(?:choices?|options?|answers?)\s+)?(?:both\s+)?\(?([a-h])\)?(?:\s*(?:,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s*\+\s*|\s*\/\s*|\s+or\s+)\(?([a-h])\)?)+(?:\s+only)?(?:\s+(?:are\s+)?(?:correct|true))?\s*[.!]?\s*$/i;
+function maIsComboChoice(c) {
+  const t = String(c == null ? '' : c), m = MA_COMBO_RE.exec(t);
+  if (!m) return false;
+  const letters = t.toUpperCase().replace(/\b(?:BOTH|AND|OR|ONLY|ARE|CORRECT|TRUE|CHOICES?|OPTIONS?|ANSWERS?)\b/g, ' ').match(/[A-H]/g) || [];
+  return new Set(letters).size >= 2;
+}
+// A "meta" choice that talks about the other choices and so belongs LAST: All/Both/None/Neither of the above, letter combos.
+// 0 = normal choice, 1 = all/both of the above or a letter combo, 2 = none/neither of the above (after the others).
+function maMetaRank(c) { return maIsNoneChoice(c) ? 2 : (maIsAllChoice(c) || maIsComboChoice(c)) ? 1 : 0; }
+function maIsMetaChoice(c) { return maMetaRank(c) > 0; }
+// Display order for a list of choices: [{ c, i }] (i = stored index), already in the order to show (e.g. shuffled).
+// Normal choices keep their order; meta choices move to the end (none-of-the-above after the others). Stable.
+function maOrderForDisplay(list) {
+  const l = Array.isArray(list) ? list : [], text = o => (o && typeof o === 'object' && 'c' in o) ? o.c : o;
+  const normal = [], meta1 = [], meta2 = [];
+  for (const o of l) { const r = maMetaRank(text(o)); (r === 2 ? meta2 : r === 1 ? meta1 : normal).push(o); }
+  return normal.concat(meta1, meta2);
+}
+// Stored order: returns the new order as a list of OLD indexes, e.g. [0, 2, 3, 1]. Unchanged order = [0, 1, 2, ...].
+function maStoredOrder(choices) {
+  const idx = (Array.isArray(choices) ? choices : []).map((c, i) => i);
+  return maOrderForDisplay(idx.map(i => ({ c: choices[i], i }))).map(o => o.i);
+}
+// Moves meta choices to the end of ONE question and remaps answerIndex / answerIndices (and original.*, if present) so the
+// same choices stay correct. Everything else is kept. Returns the SAME object when nothing moves.
+function maOrderChoices(q) {
+  if (!q || typeof q !== 'object' || q.type !== 'mc' || !Array.isArray(q.choices) || q.choices.length < 2) return q;
+  // Reorders one { choices, answerIndex, answerIndices } in place (on a copy); true if it moved anything.
+  const fix = f => {
+    if (!f || !Array.isArray(f.choices) || f.choices.length < 2) return false;
+    const order = maStoredOrder(f.choices);
+    if (order.every((old, k) => old === k)) return false;
+    const map = {}; order.forEach((old, k) => { map[old] = k; });
+    const remap = i => (Number.isInteger(i) && map[i] != null) ? map[i] : i;
+    f.choices = order.map(old => f.choices[old]);
+    if (Number.isInteger(f.answerIndex)) f.answerIndex = remap(f.answerIndex);
+    if (Array.isArray(f.answerIndices)) f.answerIndices = f.answerIndices.map(remap).sort((a, b) => a - b);
+    return true;
+  };
+  const o = Object.assign({}, q);
+  const moved = fix(o);
+  let origMoved = false;
+  if (q.original && typeof q.original === 'object') {   // the AI's version gets the same treatment, so "restore" shows meta choices last too
+    o.original = Object.assign({}, q.original);
+    origMoved = fix(o.original);
+    if (!origMoved) o.original = q.original;
+  }
+  return (moved || origMoved) ? o : q;
+}
 // Valid, unique, sorted indexes into a list of n choices.
 function maIdx(list, n) {
   const out = [];
@@ -359,6 +410,7 @@ const SELECT_ALL_RULE = [
   'SELECT-ALL QUESTIONS (multiple choice only): most multiple choice questions have exactly ONE correct choice and answerIndices = [].',
   '- When the notes list several items that together answer one question (e.g. what is necessary for the production of x-rays), you MAY write a "select all that apply" question: 4 choices, 2 or 3 of them correct, answerIndices = the indexes of every correct choice, answerIndex = the first of them, answer = the correct choices joined with "; ". Keep these rare: at most about 1 in 6 multiple choice questions, and none if the notes do not fit.',
   '- Never put "All of the above" or "None of the above" in a select-all question. Do not write "select all that apply" in the question text; the app adds that label.',
+  '- ALWAYS put "All of the above", "None of the above" and letter combinations such as "Both A and B" or "A and C" as the LAST choice (if both an "All" and a "None" choice appear, "None of the above" goes last), so the student can see that it refers to the choices above it.',
   '- "All of the above" questions are SINGLE answer: when every listed item is correct you may instead make the last choice "All of the above" and make it the one correct choice (answerIndex = its index, answerIndices = []). Use this occasionally too.'
 ].join('\n');
 
@@ -1135,6 +1187,7 @@ async function route(request, env, cors) {
       const stats = { dropped: 0 };
       const made = sanitize(Array.isArray(r.parsed) ? r.parsed : r.parsed.questions, type, stats);
       const graded = gxApply(made, text);   // graded exam: marks beat the AI's own pick (no-op when the text has no marks)
+      for (let i = 0; i < made.length; i++) made[i] = maOrderChoices(made[i]);   // "All/None of the above" last (after the graded-exam check, which matches by text)
       const questions = made.slice(0, count);
       if (!questions.length) return json({ error: 'empty', message: stats.dropped ? 'Every question the AI wrote needed a picture from the slides, so none were kept. Try again, or upload a file with more text.' : 'Gemini could not make questions from this text.' }, 502, cors);
       return json({ questions, filtered: stats.dropped, gradedFixed: graded.fixed, gradedFlagged: graded.flagged, short: questions.length < count ? count - questions.length : 0, model: MODEL }, 200, cors);
@@ -1153,7 +1206,7 @@ async function route(request, env, cors) {
         title: cleanStr(p.title, 120) || title || 'Section',
         summary,
         keyPoints: (Array.isArray(p.keyPoints) ? p.keyPoints : []).map(k => cleanStr(k, 300).replace(/\*\*/g, '')).filter(Boolean).slice(0, 6),
-        questions: sanitize(p.questions, type).slice(0, count),
+        questions: sanitize(p.questions, type).slice(0, count).map(maOrderChoices),
         model: MODEL
       }, 200, cors);
     }

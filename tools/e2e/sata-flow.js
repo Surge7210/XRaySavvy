@@ -54,7 +54,7 @@ const QUESTIONS = [
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ questions: QUESTIONS.slice(0, Math.min(body.count || 10, QUESTIONS.length)), filtered: 0, model: 'm' }) });
   });
   const shot = async (n, full) => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: SHOTS + n + '.png', fullPage: !!full }); } };
-  const deck = async () => (await IDB.readDecks(page)).find(d => d.questions && d.questions.some(q => q.question === T.a)) || null;
+  const deck = async () => (await IDB.readDecks(page)).find(d => d.questions && !/^legacy/.test(d.id) && d.questions.some(q => q.question === T.a)) || null;
   const byText = (d, t) => d.questions.find(q => q.question === t);
   const waitQuiz = () => page.waitForSelector('#screen-quiz:not(.hidden)', { timeout: 30000 });
   const qText = () => page.textContent('#qText');
@@ -71,6 +71,8 @@ const QUESTIONS = [
   const settle = () => page.waitForTimeout(SHOTS ? 3500 : 0);   // let the confetti finish before a screenshot
   // nothing in the quiz card sticks out of the 390px screen
   const fits = () => page.evaluate(() => Array.from(document.querySelectorAll('#qBody .mc-opt, #qBody .sata-hint, #checkBtn, #nextBtn, #qFeedback')).filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }));
+  const shownChoices = () => page.locator('#qBody .mc-opt').allTextContents();
+  const metaLast = async () => { const l = (await shownChoices()).map(t => t.replace(/^[\u2610\u2611\u2713\u2715\s]+/, '').trim()); return l.length > 1 && /all of the above/i.test(l[l.length - 1]); };
   const answerAny = async () => {   // generic answer for the filler questions
     if (await page.locator('#qBody .sata-opt').count()) { await page.locator('#qBody .sata-opt').first().click(); await page.click('#checkBtn'); }
     else if (await page.locator('#qBody .mc-opt').count()) await page.locator('#qBody .mc-opt').first().click();
@@ -134,6 +136,7 @@ const QUESTIONS = [
   await topOfQuiz(); await shot('04-all-of-the-above-question');
   await opt_('All of the above').click();
   ok('"All of the above" is the one right answer', /Correct/.test(await fb()) && /Score: 3/.test(await page.textContent('#qScore')));
+  ok('"All of the above" is the LAST choice on screen', await metaLast(), JSON.stringify(await shownChoices()));
   await page.click('#nextBtn');
   ok('the AI\'s A+B+C question plays as single answer too', (await qText()) === T.aiAota && (await page.locator('.sata-hint').count()) === 0);
   await opt_('Heat is produced').click();
@@ -232,7 +235,10 @@ const QUESTIONS = [
   await sheet.locator('.qe-foot .btn-secondary').click(); await page.waitForTimeout(300);
 
   // ---- 8. "Add your own question" with two answers marked correct ----
-  await page.click('#rvAddBottom .rv-addrow');
+  for (let t = 0; t < 3 && !(await page.locator('.rv-addcard').count()); t++) {   // retry the tap: the review list re-renders right after the editor closes
+    await page.waitForTimeout(500);
+    await page.locator('#rvAddBottom .rv-addrow').click({ timeout: 5000 }).catch(() => {});
+  }
   await page.waitForSelector('.rv-addcard', { timeout: 5000 });
   const card = page.locator('.rv-addcard');
   await card.locator('textarea[aria-label="Question text"]').fill('Which are parts of the x-ray tube?');
@@ -277,6 +283,58 @@ const QUESTIONS = [
   const ld = (await IDB.readDecks(page)).find(x => x.id === 'legacy1');
   ok('old deck: single-answer play, grading and scores unchanged (2 of 3)', legacyOk && ld.attempts.length === 2 && ld.attempts[1].score === 2 && ld.attempts[1].total === 3, JSON.stringify(ld.attempts));
   ok('old deck: stored questions gained no new fields', ld.questions.every(q => !('answerIndices' in q)) && ld.questions[1].answerIndex === 3);
+
+  // ---- 11. old deck with "All of the above" stored in the MIDDLE: shown last on every shuffle, on resume; picking it is right ----
+  const mid = { id: 'legacy2', name: 'Old deck, All of the above in the middle', createdAt: '2026-11-01T10:00:00.000Z', missed: [], attempts: [],
+    questions: [
+      { id: 'M1', type: 'mc', question: 'What is necessary for the production of x-rays?', choices: ['Time', 'All of the above', 'Shielding', 'Distance'], answerIndex: 1, answer: 'All of the above', explanation: '', stats: { right: 0, wrong: 0 } },
+      { id: 'M2', type: 'mc', question: 'Which unit expresses radioactivity?', choices: ['Becquerel', 'Gray', 'Sievert', 'Roentgen'], answerIndex: 0, answer: 'Becquerel', explanation: '', stats: { right: 0, wrong: 0 } },
+      { id: 'M3', type: 'mc', question: 'Which of these lower patient dose?', choices: ['None of the above', 'Collimation', 'Both A and B', 'Shielding'], answerIndex: 1, answer: 'Collimation', explanation: '', stats: { right: 0, wrong: 0 } }
+    ] };
+  await page.evaluate(async j => DeckStore.importJSON(j), JSON.stringify([mid]));
+  await reload();
+  const openMid = async () => { await page.evaluate(async () => { startQuiz(await DeckStore.get('legacy2'), null, 'all', null, true); }); await waitQuiz(); await page.waitForTimeout(300); };
+  await openMid();
+  // run order: M2 (answer it, so the run is saved), then M1 = the All-of-the-above question, then M3
+  await page.evaluate(() => { const o = { M2: 0, M1: 1, M3: 2 }; quiz.items.sort((a, b) => o[a.id] - o[b.id]); quiz.i = 0; renderQuestion(); });
+  await answerAny(); await page.click('#nextBtn');
+  let lastEvery = true, orders = new Set();
+  for (let k = 0; k < 25; k++) {
+    await page.evaluate(() => renderQuestion());
+    lastEvery = lastEvery && (await metaLast());
+    orders.add((await shownChoices()).slice(0, 3).sort().join('|') + '#' + (await shownChoices()).slice(0, 3).join('|'));
+  }
+  ok('old deck (All of the above stored 2nd): shown LAST on all 25 re-shuffles', lastEvery, JSON.stringify(await shownChoices()));
+  ok('the other choices are still shuffled', orders.size > 1, String(orders.size));
+  await page.evaluate(() => { const b = document.querySelector('#screen-quiz .quiz-box'), h = document.querySelector('header'); const off = h && /sticky|fixed/.test(getComputedStyle(h).position) ? h.getBoundingClientRect().height : 0; window.scrollTo(0, Math.max(0, b.getBoundingClientRect().top + window.scrollY - off - 8)); });
+  await shot('04-all-of-the-above-question');
+  // leave on this question, reload, resume
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await page.waitForTimeout(300);
+  await reload(); await myDecks();
+  const deckCard2 = page.locator('.deck', { hasText: 'Old deck, All of the above in the middle' });
+  await deckCard2.locator('button', { hasText: 'Resume' }).first().click(); await waitQuiz(); await page.waitForTimeout(300);
+  ok('resume: back on the All-of-the-above question, still shown last', (await qText()) === mid.questions[0].question && (await metaLast()), (await qText()) + ' ' + JSON.stringify(await shownChoices()));
+  await opt_('All of the above').click();
+  ok('resume: picking "All of the above" is graded correct (stored answerIndex 1)', /Correct/.test(await fb()), (await fb()) + ' | ' + (await page.textContent('#qScore')));
+  await page.click('#nextBtn');
+  // other meta choices: None of the above last, "Both A and B" just above it; review list too
+  let noneLast = false, comboBefore = false;
+  for (let k = 0; k < 6 && (await page.locator('#screen-quiz:not(.hidden)').count()); k++) {
+    if ((await qText()) === mid.questions[2].question) {
+      const l = await shownChoices();
+      noneLast = /none of the above/i.test(l[l.length - 1]); comboBefore = /both a and b/i.test(l[l.length - 2]);
+      break;
+    }
+    await answerAny(); if (await page.locator('#nextBtn:visible').count()) await page.click('#nextBtn');
+  }
+  ok('"None of the above" is last and "Both A and B" is just above it', noneLast && comboBefore, JSON.stringify(await shownChoices()));
+  const stored = (await IDB.readDecks(page)).find(x => x.id === 'legacy2');
+  ok('the stored old deck was NOT rewritten (choices still in the saved order, answerIndex 1)', JSON.stringify(stored.questions[0].choices) === JSON.stringify(mid.questions[0].choices) && stored.questions[0].answerIndex === 1, JSON.stringify(stored.questions[0]));
+  await myDecks();
+  await deckCard2.locator('.btn.ed', { hasText: 'Edit questions' }).first().click();
+  await page.waitForSelector('#screen-review:not(.hidden)', { timeout: 10000 });
+  const rvLast = await page.locator('#rvList .rv-item', { hasText: mid.questions[0].question }).locator('.rv-ch li').allTextContents();
+  ok('review list: "All of the above" listed last (with its ✓)', /all of the above/i.test(rvLast[rvLast.length - 1]) && /\u2713/.test(rvLast[rvLast.length - 1]), JSON.stringify(rvLast));
 
   ok('no JS errors', errs.length === 0, errs.join(' | '));
   await b.close();

@@ -80,6 +80,10 @@
       value.choices = choices; value.answerIndex = set[0];
       if (set.length >= 2) { value.answerIndices = set; value.answer = set.map(function (k) { return choices[k]; }).join('; '); }
       else value.answer = choices[set[0]];
+      // "All of the above" / "None of the above" / "Both A and B" typed anywhere else moves to the end; the correct marks follow it.
+      var ordered = MA.orderChoices(value);
+      value.choices = ordered.choices; value.answerIndex = ordered.answerIndex;
+      if (ordered.answerIndices) value.answerIndices = ordered.answerIndices;
     } else {
       var ans = one(edit.answer, MAX_ANSWER);
       if (!ans) return { ok: false, error: 'The correct answer can\'t be empty.' };

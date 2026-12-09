@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261209s -->
+<!-- build:20261209t -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -534,8 +534,8 @@ body.picbox-open{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 <script src="./pic-filter.js?v=1"></script>
 <script src="./question-filter.js?v=3"></script>
-<script src="./multi-answer.js?v=1"></script>
-<script src="./deck-edit.js?v=5"></script>
+<script src="./multi-answer.js?v=2"></script>
+<script src="./deck-edit.js?v=6"></script>
 <script src="./quiz-resume.js?v=1"></script>
 <script src="./share-copies.js?v=1"></script>
 <script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
@@ -1159,6 +1159,10 @@ function el(tag, attrs, ...kids) {
   for (const c of kids) if (c != null) e.append(c);
   return e;
 }
+// Display order of a question's choices: [{ c, i }] in the order to show. Shuffled (or as stored) as before, except that
+// "All of the above", "None of the above" and letter combos ("Both A and B") always go LAST. Stored indexes (i) are untouched,
+// so grading, old decks and saved resume sessions stay correct. (multi-answer.js)
+function displayChoices(list, doShuffle) { const l = doShuffle === false ? list.slice() : shuffle(list); return window.MultiAnswer ? MultiAnswer.orderForDisplay(l) : l; }
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const fmtNum = n => n.toLocaleString('en-US');
 function fmtDate(iso) { try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return ''; } }
@@ -1897,7 +1901,7 @@ $('genBtn').addEventListener('click', async () => {
       while (true) {
         try {
           const data = await callWorker({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: genOpts.type, focus });
-          const fq = QuestionFilter.split(MultiAnswer.normalizeAll(data.questions));   // same filter as the Worker, in case the Worker is an older version
+          const fq = QuestionFilter.split(MultiAnswer.orderAll(MultiAnswer.normalizeAll(data.questions)));   // same filter as the Worker, in case the Worker is an older version
           skippedVisual += fq.dropped.length + (data.filtered || 0);
           for (const q of fq.kept) {
             const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1931,7 +1935,7 @@ $('genBtn').addEventListener('click', async () => {
         await sleep(GAP_MS);
         try {
           const data = await callWorker({ action: 'questions', text: more[i].text, count: more[i].count, type: genOpts.type, focus });
-          const fq = QuestionFilter.split(MultiAnswer.normalizeAll(data.questions));
+          const fq = QuestionFilter.split(MultiAnswer.orderAll(MultiAnswer.normalizeAll(data.questions)));
           skippedVisual += fq.dropped.length + (data.filtered || 0);
           for (const q of fq.kept) {
             const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -2217,10 +2221,10 @@ function afterQuizEdit() {
     const box = el('div', { class: 'mc-options' });
     const picks = Array.isArray(quiz.lastPick) ? quiz.lastPick : quiz.lastPick == null ? [] : [quiz.lastPick];
     if (MultiAnswer.isMulti(q)) {
-      shuffle(q.choices.map((c, i) => ({ c, i }))).forEach(o => box.append(el('button', { type: 'button', class: 'mc-opt sata-opt', 'data-idx': o.i }, el('span', { class: 'sata-box', 'aria-hidden': 'true' }), el('span', { class: 'sata-txt' }, o.c))));
+      displayChoices(q.choices.map((c, i) => ({ c, i }))).forEach(o => box.append(el('button', { type: 'button', class: 'mc-opt sata-opt', 'data-idx': o.i }, el('span', { class: 'sata-box', 'aria-hidden': 'true' }), el('span', { class: 'sata-txt' }, o.c))));
       paintMulti(q, picks.filter(i => i < q.choices.length), box);
     } else {
-      shuffle(q.choices.map((c, i) => ({ c, i }))).forEach(o => {
+      displayChoices(q.choices.map((c, i) => ({ c, i }))).forEach(o => {
         const b = el('button', { class: 'mc-opt' + (o.i === q.answerIndex ? ' right' : picks.includes(o.i) ? ' wrong' : '') }, o.c); b.disabled = true; box.append(b);
       });
     }
@@ -2337,7 +2341,7 @@ function rvCard(q, n) {
   if (q.type === 'mc') {
     const ul = el('ul', { class: 'rv-ch' });
     const right = MultiAnswer.correct(q);
-    (q.choices || []).forEach((c, i) => ul.append(el('li', { class: right.includes(i) ? 'ok' : '' }, (right.includes(i) ? '\u2713 ' : '') + c)));
+    displayChoices((q.choices || []).map((c, i) => ({ c, i })), false).forEach(o => ul.append(el('li', { class: right.includes(o.i) ? 'ok' : '' }, (right.includes(o.i) ? '\u2713 ' : '') + o.c)));
     card.append(ul);
   } else card.append(el('div', { class: 'rv-ans' }, '\u2713 ' + q.answer));
   if (q.explanation) card.append(el('div', { class: 'rv-exp' }, q.explanation));
@@ -2707,7 +2711,7 @@ function renderQuestion() {
       const k = norm(c), prev = seen.get(k);
       if (!prev || idx === q.answerIndex) seen.set(k, { c, idx });
     });
-    shuffle([...seen.values()]).forEach(o => {
+    displayChoices([...seen.values()]).forEach(o => {
       box.append(el('button', { class: 'mc-opt', 'data-idx': o.idx, onclick: () => answerMC(o.idx) }, o.c));
     });
     body.append(box);
@@ -2726,7 +2730,7 @@ function renderMulti(q, body) {
   chk.classList.remove('hidden'); chk.textContent = 'Check answer'; chk.disabled = true;
   body.append(el('div', { class: 'sata-hint', id: 'sataHint' }, '\u2611\ufe0f Select all that apply'));
   const box = el('div', { class: 'mc-options', role: 'group', 'aria-label': 'Select all that apply' });
-  shuffle(q.choices.map((c, idx) => ({ c, idx }))).forEach(o => {
+  displayChoices(q.choices.map((c, idx) => ({ c, idx }))).forEach(o => {
     const b = el('button', { type: 'button', class: 'mc-opt sata-opt', 'data-idx': o.idx, role: 'checkbox', 'aria-checked': 'false' },
       el('span', { class: 'sata-box', 'aria-hidden': 'true' }), el('span', { class: 'sata-txt' }, o.c));
     b.addEventListener('click', () => {
@@ -3256,7 +3260,7 @@ function ensureDeckSection(deck, pending, i, background, onStatus) {
       .then(data => {
         if (data.title) s.title = data.title;
         s.summary = data.summary; s.keyPoints = data.keyPoints || [];
-        const qs = QuestionFilter.split(MultiAnswer.normalizeAll(data.questions)).kept.map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 }, section: i }, q));
+        const qs = QuestionFilter.split(MultiAnswer.orderAll(MultiAnswer.normalizeAll(data.questions))).kept.map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 }, section: i }, q));
         deck.questions = deck.questions.filter(q => q.section !== i).concat(qs);
         if (s.status === 'new') s.status = 'ready';
         persistDeck(deck);
@@ -4410,7 +4414,7 @@ async function addPhotosSheet(deckId, files) {
         fill.style.width = (45 + Math.round(i / reqs.length * 55)) + '%';
         try {
           const data = await AI.enqueue({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: deck.settings && deck.settings.type || 'mix', focus: '' }, { onStatus: m => { msg.textContent = m; } });
-          const fq = QuestionFilter.split(MultiAnswer.normalizeAll(data.questions));
+          const fq = QuestionFilter.split(MultiAnswer.orderAll(MultiAnswer.normalizeAll(data.questions)));
           skippedVisual += fq.dropped.length + (data.filtered || 0);
           for (const q of fq.kept) { const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); if (have0.has(k)) { dupes++; continue; } have0.add(k); added.push(q); }
         } catch (e) { genStop = e.message || 'Something went wrong.'; break; }
@@ -5280,6 +5284,6 @@ window.addEventListener('pageshow', ev => {
 SharedView.resumePendingSave();
 </script>
 <!-- Reserved (disabled): <script src="./upload-flashcards.js?v=3"></script> -->
-<script src="./study-zen.js?v=20261209s"></script>
+<script src="./study-zen.js?v=20261209t"></script>
 </body>
 </html>

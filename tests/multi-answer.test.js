@@ -235,8 +235,73 @@ test('page wiring: multi-answer.js loads before deck-edit.js; quiz, review, resu
   const m = html.indexOf('src="./multi-answer.js?v='), e = html.indexOf('src="./deck-edit.js?v=');
   assert.ok(m > 0 && m < e, 'multi-answer.js before deck-edit.js');
   assert.ok(html.includes('function renderMulti') && html.includes('function answerMulti') && html.includes('Select all that apply'));
-  assert.ok(/QuestionFilter\.split\(MultiAnswer\.normalizeAll\(data\.questions\)\)/.test(html), 'AI responses are normalized');
+  assert.ok(/QuestionFilter\.split\(MultiAnswer\.orderAll\(MultiAnswer\.normalizeAll\(data\.questions\)\)\)/.test(html), 'AI responses are normalized + meta choices moved last');
   assert.ok(/if \(MultiAnswer\.isMulti\(q\)\) o\.answerIndices = MultiAnswer\.correct\(q\)/.test(html), 'share copies keep the correct set');
   assert.ok(/o\.answerIndices = q\.answerIndices\.slice\(0, 12\); o = MultiAnswer\.normalize\(o\)/.test(html), 'opening a share link keeps it');
   assert.ok(/answerIndices: MultiAnswer\.correct\(q\)/.test(html), '"This answer is right" keeps a select-all set');
+});
+
+// ---- "All of the above" / "None of the above" / "Both A and B" always LAST ----
+test('meta choices are recognised loosely: case, punctuation, wording, letter combos; normal choices are not', () => {
+  for (const s of ['All of the above', 'all of the above.', 'ALL OF THESE', 'All the above', 'D. All of the above', '(d) all of the above!', 'Both of the above']) assert.ok(MA.isMetaChoice(s), s);
+  for (const s of ['None of the above', 'neither of these', 'None of the above are correct']) assert.strictEqual(MA.metaRank(s), 2, s);
+  for (const s of ['Both A and B', 'A and C', 'A, B, and C', 'A & D', 'A and B only', 'Choices A and B', 'a and c.']) assert.ok(MA.isComboChoice(s), s);
+  for (const s of ['Time', 'A and C fibers', 'A', 'Both hands', 'All light', 'None', 'All of the above are false statements', 'A and A']) assert.ok(!MA.isMetaChoice(s), s);
+});
+
+test('display order: meta choices go last after any shuffle; stored indexes are untouched', () => {
+  const ch = ['Time', 'All of the above', 'Shielding', 'Distance'];
+  for (let k = 0; k < 40; k++) {
+    const sh = ch.map((c, i) => ({ c, i })).sort(() => Math.random() - 0.5);
+    const d = MA.orderForDisplay(sh);
+    assert.strictEqual(d[d.length - 1].c, 'All of the above');
+    assert.deepStrictEqual(d.map(o => o.i).sort(), [0, 1, 2, 3]);
+    assert.deepStrictEqual(d.slice(0, 3), sh.filter(o => o.c !== 'All of the above'), 'normal choices keep the shuffled order');
+  }
+  const two = MA.orderForDisplay([{ c: 'None of the above', i: 0 }, { c: 'x', i: 1 }, { c: 'All of the above', i: 2 }, { c: 'y', i: 3 }]);
+  assert.deepStrictEqual(two.map(o => o.c), ['x', 'y', 'All of the above', 'None of the above']);
+  assert.deepStrictEqual(MA.orderForDisplay([]), []);
+});
+
+test('old deck with "All of the above" stored in the middle: reordering moves it last and remaps answerIndex (grading still right)', () => {
+  const old = { id: 'o1', type: 'mc', question: 'Which are cardinal principles of radiation protection?', choices: ['Time', 'All of the above', 'Shielding', 'Distance'], answerIndex: 1, answer: 'All of the above' };
+  const n = MA.orderChoices(old);
+  assert.deepStrictEqual(n.choices, ['Time', 'Shielding', 'Distance', 'All of the above']);
+  assert.strictEqual(n.answerIndex, 3); assert.strictEqual(n.choices[n.answerIndex], 'All of the above');
+  assert.ok(MA.grade(n, [3]).ok); assert.ok(!MA.grade(n, [0]).ok);
+  assert.ok(MA.grade(old, [1]).ok, 'the stored (un-reordered) question still grades the same by index');
+  assert.strictEqual(old.choices[1], 'All of the above', 'input not mutated');
+  // a normal correct answer that sat after the meta choice moves up one
+  const o2 = MA.orderChoices({ type: 'mc', choices: ['All of the above', 'Time', 'Shielding'], answerIndex: 2, answer: 'Shielding' });
+  assert.deepStrictEqual(o2.choices, ['Time', 'Shielding', 'All of the above']); assert.strictEqual(o2.answerIndex, 1);
+  // already last: same object back (nothing rewritten)
+  const ok = { type: 'mc', choices: ['Time', 'Shielding', 'All of the above'], answerIndex: 2 };
+  assert.strictEqual(MA.orderChoices(ok), ok);
+  assert.strictEqual(MA.orderChoices(short), short);
+});
+
+test('select-all questions: answerIndices remapped when a meta choice moves; original (AI version) reordered too', () => {
+  const m = MA.orderChoices({ type: 'mc', choices: ['A1', 'None of the above', 'B2', 'C3'], answerIndex: 0, answerIndices: [0, 3], answer: 'A1; C3' });
+  assert.deepStrictEqual(m.choices, ['A1', 'B2', 'C3', 'None of the above']); assert.deepStrictEqual(m.answerIndices, [0, 2]); assert.strictEqual(m.answerIndex, 0);
+  const e = MA.orderChoices({ type: 'mc', choices: ['x', 'y', 'z'], answerIndex: 0,
+    original: { type: 'mc', choices: ['All of the above', 'x', 'y'], answerIndex: 0 } });
+  assert.deepStrictEqual(e.choices, ['x', 'y', 'z'], 'current choices unchanged');
+  assert.deepStrictEqual(e.original.choices, ['x', 'y', 'All of the above']); assert.strictEqual(e.original.answerIndex, 2);
+});
+
+test('Worker: generated questions get meta choices moved last (orderChoices after sanitize)', () => {
+  assert.ok(/for \(let i = 0; i < made\.length; i\+\+\) made\[i\] = maOrderChoices\(made\[i\]\)/.test(worker));
+  assert.ok(/sanitize\(p\.questions, type\)\.slice\(0, count\)\.map\(maOrderChoices\)/.test(worker));
+  assert.ok(/ALWAYS put "All of the above", "None of the above"/.test(worker), 'prompt tells the AI');
+});
+
+test('edit + add your own: a typed "All of the above" that is not last is moved last on save, correct marks follow', () => {
+  const d = { questions: [{ id: 'q1', type: 'mc', question: 'Cardinal principles?', choices: ['Time', 'Distance', 'Shielding', 'kVp'], answerIndex: 0, answer: 'Time' }], missed: [] };
+  let r = DE.applyEdit(d, 'q1', { question: 'Cardinal principles?', choices: ['Time', 'All of the above', 'Distance', 'Shielding'], answerIndices: [1], explanation: '' });
+  assert.ok(r.ok, r.error); let q = d.questions[0];
+  assert.deepStrictEqual(q.choices, ['Time', 'Distance', 'Shielding', 'All of the above']); assert.strictEqual(q.answerIndex, 3); assert.strictEqual(q.answer, 'All of the above');
+  const d2 = { questions: [] };
+  r = DE.addQuestion(d2, { question: 'Which are parts of the tube?', choices: ['Cathode', 'Both A and B', 'Anode', 'Grid'], answerIndices: [0, 2], explanation: '' });
+  assert.ok(r.ok, r.error);
+  assert.deepStrictEqual(r.question.choices, ['Cathode', 'Anode', 'Grid', 'Both A and B']); assert.deepStrictEqual(r.question.answerIndices, [0, 1]);
 });
