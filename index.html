@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261209b -->
+<!-- build:20261209c -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -3191,7 +3191,9 @@ let refScrollY = 0;
 const QUIZ_HASHES = ['quiz', 'mc', 'multiple-choice', 'random', 'focus', 'focused'];
 function isSignedOutVisitor() { return !(window.XRS && XRS.user && XRS.user.id); }
 function isQuizHash(h) { return QUIZ_HASHES.includes(String(h || '').toLowerCase()); }
+let suppressTabHash = false;   // true while the saved last tab is being restored (no hash is written for it)
 function setHash(h) {
+  if (suppressTabHash) return;
   if (h && isQuizHash(h) && isSignedOutVisitor()) h = '';
   const want = h ? '#' + h : location.pathname + location.search;
   if ((location.hash || '') === (h ? '#' + h : '')) return;
@@ -3215,6 +3217,7 @@ function setActiveTab(active) {
   setHash(active === tabRef ? '' : active === tabProgress ? 'progress' : active === tabFlash ? 'flashcards' : active === tabQuiz ? 'quiz' : info[1]);
   if (active === tabRef) { if (!wasRef) { const y = refScrollY; requestAnimationFrame(() => window.scrollTo(0, y)); } }
   else window.scrollTo(0, 0);
+  rememberLastTab(active);
 }
 
 function showQuizChooser() {
@@ -3820,6 +3823,55 @@ window.addEventListener('hashchange', routeFromHash);
 document.getElementById('nr-routine').onclick = () => finishNrChoice(false);
 document.getElementById('nr-include').onclick = () => finishNrChoice(true);
 
+// ---- Remember the last tab (signed-in users, per device, per account) ----
+// Stores the bottom tab the signed-in user was last on (projections / quiz / flashcards / progress) in
+// localStorage under xraysavvy.lastTab.v1.<userId>, so another account on the same phone never inherits it.
+// On the next load of the home page, a signed-in user comes back to that tab. Never writes a URL hash.
+// Signed-out visitors are not recorded and always start on the projections home (build 20261209b behavior).
+// The Upload tab is the separate upload.html page; it is not restored (a redirect from the home page would flash).
+const REMEMBER_LAST_TAB_ALL_SIGNED_IN = true;   // false = owner account only
+const LAST_TAB_OWNER_ID = 'd08e9b9c-3e14-45f5-8ad0-44df864ff0ee';   // same owner id the other owner-only features use
+const LAST_TAB_PRE = 'xraysavvy.lastTab.v1.';
+let lastTabRestoring = false;
+let lastTabUid = (window.XRS && XRS.user && XRS.user.id) ? String(XRS.user.id) : null;
+function lastTabEligibleUid() {
+  const u = window.XRS && XRS.user;
+  if (!u || !u.id) return null;
+  if (!REMEMBER_LAST_TAB_ALL_SIGNED_IN && u.id !== LAST_TAB_OWNER_ID) return null;
+  return String(u.id);
+}
+function rememberLastTab(active) {
+  if (lastTabRestoring) return;
+  const uid = lastTabEligibleUid();
+  if (!uid) return;
+  const tab = active === tabRef ? 'projections' : active === tabFlash ? 'flashcards' : active === tabProgress ? 'progress' : 'quiz';
+  try { localStorage.setItem(LAST_TAB_PRE + uid, tab); } catch (e) {}
+}
+function readLastTab(uid) {
+  try {
+    const t = localStorage.getItem(LAST_TAB_PRE + uid);
+    return (t === 'projections' || t === 'quiz' || t === 'flashcards' || t === 'progress') ? t : null;
+  } catch (e) { return null; }
+}
+function clearLastTab(uid) { try { localStorage.removeItem(LAST_TAB_PRE + uid); } catch (e) {} }
+// Logout (or switching accounts): forget the previous account's last tab on this device.
+if (window.XRS && XRS.on) XRS.on(function () {
+  const now = (XRS.user && XRS.user.id) ? String(XRS.user.id) : null;
+  if (lastTabUid && lastTabUid !== now) clearLastTab(lastTabUid);
+  lastTabUid = now;
+});
+function restoreLastTab(tab) {
+  lastTabRestoring = true;
+  suppressTabHash = true;
+  try {
+    if (tab === 'flashcards') showFlashTab();
+    else if (tab === 'progress') showProgressTab();
+    else if (tab === 'quiz') showQuizChooser();
+    else if (tab === 'projections' && typeof tabRef.onclick === 'function') tabRef.onclick();
+  } catch (e) {}
+  finally { suppressTabHash = false; lastTabRestoring = false; }
+}
+
 renderFilters();
 render();
 // Signed-out visitors: always open on the projections home (with the welcome). A saved in-progress quiz
@@ -3832,7 +3884,16 @@ render();
     routeFromHash();
     return;
   }
-  if (!resumeQuizSessionIfAny()) routeFromHash();
+  // Explicit deep link (#progress, #flashcards, #quiz ...) wins over the remembered tab.
+  if (location.hash && location.hash.length > 1) { if (!resumeQuizSessionIfAny()) routeFromHash(); return; }
+  const uid = lastTabEligibleUid();
+  const last = uid ? readLastTab(uid) : null;
+  if (last && last !== 'quiz') { restoreLastTab(last); return; }   // don't let a saved quiz pull them off Flashcards / Progress / Projections
+  const resumed = resumeQuizSessionIfAny();                      // last tab Quiz (or none): keep the current resume behavior
+  if (!resumed) {
+    routeFromHash();
+    if (last === 'quiz') restoreLastTab('quiz');
+  }
 })();
 bindQuizSessionGuards();
 
@@ -3846,7 +3907,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261209b"></script>
-<script src="./welcome.js?v=20261209b" defer></script>
+<script src="./study-zen.js?v=20261209c"></script>
+<script src="./welcome.js?v=20261209c" defer></script>
 </body>
 </html>
