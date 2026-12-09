@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261209e -->
+<!-- build:20261209t -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -131,6 +131,26 @@ label.lbl{display:block;color:var(--muted);font-size:0.9rem;margin:0.8rem 0 0.35
 .mc-opt{text-align:left;padding:0.7rem 1rem;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:0.95rem;cursor:pointer;font-family:inherit}
 .mc-opt.right{border-color:#00ba7c;background:#0d3d2e}
 .mc-opt.wrong{border-color:#f4212e;background:#3d1a1c}
+/* "Select all that apply": checkbox-style choices + Check button; feedback marks right / wrong / missed picks */
+.sata-hint{display:inline-flex;align-items:center;gap:0.35rem;margin:-0.4rem 0 0.7rem;padding:0.2rem 0.65rem;border-radius:999px;background:rgba(29,155,240,0.14);border:1px solid rgba(29,155,240,0.45);color:#8ecdf7;font-size:0.85rem;font-weight:600}
+.mc-opt.sata-opt{display:flex;align-items:center;gap:0.7rem;min-height:48px;width:100%}
+.sata-box{flex:0 0 22px;width:22px;height:22px;border-radius:6px;border:2px solid var(--muted);display:inline-flex;align-items:center;justify-content:center;font-size:0.85rem;font-weight:800;line-height:1;color:#fff}
+.sata-txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.sata-opt.picked{border-color:var(--accent);background:rgba(29,155,240,0.14)}
+.sata-opt.picked .sata-box{background:var(--accent);border-color:var(--accent)}
+.sata-opt.picked .sata-box::after{content:'\2713'}
+.sata-opt.right .sata-box{background:#00ba7c;border-color:#00ba7c}
+.sata-opt.right .sata-box::after{content:'\2713'}
+.sata-opt.wrong .sata-box{background:#f4212e;border-color:#f4212e}
+.sata-opt.wrong .sata-box::after{content:'\2715'}
+.mc-opt.missed{border:1px dashed #00ba7c;background:rgba(13,61,46,0.35)}
+.sata-opt.missed .sata-box{border-color:#00ba7c}
+.sata-tag{flex:0 0 auto;font-size:0.72rem;font-weight:700;border-radius:999px;padding:0.05rem 0.45rem;margin-left:auto}
+.sata-tag.ok{background:#123a2c;color:#6fe0b0}.sata-tag.no{background:#4a1c20;color:#ff9aa1}.sata-tag.sata-missed{background:transparent;color:#9be8c6;border:1px dashed #00ba7c}
+#checkBtn[disabled]{opacity:0.45;cursor:default}
+.q-sata-tag{display:inline-block;font-size:0.68rem;font-weight:700;border-radius:999px;padding:0.05rem 0.5rem;background:rgba(29,155,240,0.18);color:#8ecdf7;vertical-align:middle}
+.qe-sata-note{margin:0.1rem 0 0.35rem;font-size:0.82rem;color:#8ecdf7}
+.qe-sata-note.hidden{display:none}
 .quiz-actions{display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:1rem}
 .feedback{margin-top:1rem;padding:0.8rem 1rem;border-radius:8px;font-size:0.95rem}
 .feedback.good{background:#0d3d2e;color:#00ba7c}
@@ -270,6 +290,10 @@ body.picbox-open{overflow:hidden}
 .qe-chrow.on{border-color:var(--good);background:rgba(13,61,46,0.7)}
 .qe-chrow .qe-pick{flex:0 0 44px;min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .qe-chrow .qe-pick input{width:22px;height:22px;margin:0;accent-color:var(--good)}
+.qe-chrow .qe-pick input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;border:2px solid var(--muted);border-radius:6px;background:transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.qe-chrow .qe-pick input[type=checkbox]:checked{background:var(--good);border-color:var(--good)}
+.qe-chrow .qe-pick input[type=checkbox]:checked::after{content:'\2713';color:#fff;font-size:15px;font-weight:800;line-height:1}
+.qe-chrow .qe-pick input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .qe-chrow .qe-in{border:0;background:transparent;padding:0.5rem 0.3rem}
 .qe-err{margin-top:0.6rem;padding:0.6rem 0.8rem;border-radius:10px;background:#3d1a1c;color:#ff8a92;font-size:0.9rem}
 .qe-err.hidden{display:none}
@@ -510,7 +534,8 @@ body.picbox-open{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.13.0/mammoth.browser.min.js"></script>
 <script src="./pic-filter.js?v=1"></script>
 <script src="./question-filter.js?v=3"></script>
-<script src="./deck-edit.js?v=4"></script>
+<script src="./multi-answer.js?v=2"></script>
+<script src="./deck-edit.js?v=6"></script>
 <script src="./quiz-resume.js?v=1"></script>
 <script src="./share-copies.js?v=1"></script>
 <script>window.QuestionFilter = window.QuestionFilter || { split: function (l) { return { kept: Array.isArray(l) ? l : [], dropped: [] }; }, reason: function () { return ''; } };</script>
@@ -1134,6 +1159,10 @@ function el(tag, attrs, ...kids) {
   for (const c of kids) if (c != null) e.append(c);
   return e;
 }
+// Display order of a question's choices: [{ c, i }] in the order to show. Shuffled (or as stored) as before, except that
+// "All of the above", "None of the above" and letter combos ("Both A and B") always go LAST. Stored indexes (i) are untouched,
+// so grading, old decks and saved resume sessions stay correct. (multi-answer.js)
+function displayChoices(list, doShuffle) { const l = doShuffle === false ? list.slice() : shuffle(list); return window.MultiAnswer ? MultiAnswer.orderForDisplay(l) : l; }
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const fmtNum = n => n.toLocaleString('en-US');
 function fmtDate(iso) { try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { return ''; } }
@@ -1872,7 +1901,7 @@ $('genBtn').addEventListener('click', async () => {
       while (true) {
         try {
           const data = await callWorker({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: genOpts.type, focus });
-          const fq = QuestionFilter.split(data.questions || []);   // same filter as the Worker, in case the Worker is an older version
+          const fq = QuestionFilter.split(MultiAnswer.orderAll(MultiAnswer.normalizeAll(data.questions)));   // same filter as the Worker, in case the Worker is an older version
           skippedVisual += fq.dropped.length + (data.filtered || 0);
           for (const q of fq.kept) {
             const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1906,7 +1935,7 @@ $('genBtn').addEventListener('click', async () => {
         await sleep(GAP_MS);
         try {
           const data = await callWorker({ action: 'questions', text: more[i].text, count: more[i].count, type: genOpts.type, focus });
-          const fq = QuestionFilter.split(data.questions || []);
+          const fq = QuestionFilter.split(MultiAnswer.orderAll(MultiAnswer.normalizeAll(data.questions)));
           skippedVisual += fq.dropped.length + (data.filtered || 0);
           for (const q of fq.kept) {
             const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -2001,6 +2030,45 @@ const QEdit = (() => {
       ov.append(sheet); lock(true); document.body.append(ov);
     });
   }
+  // Answer choices with a ✓ box each: tick one = one correct answer, tick 2 or more = "Select all that apply".
+  // × removes a choice (at least 2 stay), "＋ answer" adds one (up to 6). The correct set is read from the boxes at save
+  // time, so removing a choice that was ticked simply drops it from the correct answers.
+  // init = [{ text, on }], word = 'Answer' (aria labels). Returns { list, links, note, rows, addRow, sync, texts(), marked() }.
+  function choiceEditor(init, word, onChange) {
+    const L = DeckEdit.LIMITS, rows = [];
+    const list = el('div', { class: 'qe-choices' });
+    const addBtn = el('button', { type: 'button', class: 'qe-addch' }, '\uff0b answer');
+    const links = el('div', { class: 'qa-links' }, addBtn);
+    const note = el('div', { class: 'qe-sata-note hidden', 'aria-live': 'polite' }, '\u2611\ufe0f 2+ marked correct: this is a \u201cSelect all that apply\u201d question');
+    function relabel() {
+      rows.forEach((r, i) => {
+        r.box.setAttribute('aria-label', word + ' ' + (i + 1) + ' is correct'); r.t.setAttribute('aria-label', word + ' ' + (i + 1));
+        r.t.placeholder = word + ' ' + (i + 1); r.x.setAttribute('aria-label', 'Remove ' + word.toLowerCase() + ' ' + (i + 1));
+      });
+    }
+    function sync() {
+      const n = rows.filter(r => r.box.checked).length;
+      rows.forEach(r => { r.row.classList.toggle('on', r.box.checked); r.x.style.display = rows.length > L.minChoices ? '' : 'none'; });
+      addBtn.disabled = rows.length >= L.maxChoices;
+      note.classList.toggle('hidden', n < 2);
+      if (onChange) onChange(n);
+    }
+    function addRow(text, on) {
+      const box = el('input', { type: 'checkbox' }); box.checked = !!on;
+      const t = el('textarea', { class: 'qe-in', rows: '1', maxlength: String(L.choice) }); if (text) t.value = text;
+      const x = el('button', { type: 'button', class: 'qa-x', title: 'Remove this answer' }, '\u00d7');
+      const row = el('div', { class: 'qe-chrow' }, el('label', { class: 'qe-pick' }, box), t, x);
+      const r = { row, box, t, x };
+      box.addEventListener('change', sync);
+      t.addEventListener('input', () => { grow(t); sync(); });
+      x.addEventListener('click', () => { if (rows.length <= L.minChoices) return; rows.splice(rows.indexOf(r), 1); row.remove(); relabel(); sync(); });
+      rows.push(r); list.append(row); relabel(); sync(); return r;
+    }
+    (init || []).forEach(c => addRow(c.text, c.on));
+    addBtn.addEventListener('click', () => { if (rows.length < L.maxChoices) { const r = addRow(); grow(r.t); try { r.t.focus(); } catch (e) {} } });
+    return { list, links, addBtn, note, rows, addRow, sync,
+      texts: () => rows.map(r => r.t.value), marked: () => rows.map((r, i) => r.box.checked ? i : -1).filter(i => i >= 0) };
+  }
   // opts: { onSave(edit)->{ok,error}, onDelete()->{ok}, onRestore()->{ok}, after() }
   function openEditor(q, opts) {
     closeAll();
@@ -2009,18 +2077,13 @@ const QEdit = (() => {
     const err = el('div', { class: 'qe-err hidden', role: 'alert' });
     const qT = el('textarea', { class: 'qe-in', rows: '3', maxlength: String(DeckEdit.LIMITS.question), 'aria-label': 'Question text' }); qT.value = q.question || '';
     const body = el('div', { class: 'qe-body' }, el('label', { class: 'lbl' }, 'Question'), qT);
-    const rows = [], picks = [];
-    let ansT = null;
+    let ansT = null, ce = null;
+    const kind = el('span', { class: 'muted small' }, isMc ? (MultiAnswer.isMulti(q) ? 'Select all that apply' : 'Multiple choice') : 'Short answer');
     if (isMc) {
-      body.append(el('label', { class: 'lbl' }, 'Answer choices \u2014 tap the circle next to the correct one'));
-      (q.choices || []).forEach((c, i) => {
-        const radio = el('input', { type: 'radio', name: 'qeCorrect', 'aria-label': 'Choice ' + (i + 1) + ' is correct' }); radio.checked = i === q.answerIndex;
-        const t = el('textarea', { class: 'qe-in', rows: '1', maxlength: String(DeckEdit.LIMITS.choice), 'aria-label': 'Answer choice ' + (i + 1) }); t.value = c;
-        const row = el('div', { class: 'qe-chrow' + (radio.checked ? ' on' : '') }, el('label', { class: 'qe-pick' }, radio), t);
-        radio.addEventListener('change', () => rows.forEach((r, k) => r.classList.toggle('on', picks[k].checked)));
-        rows.push(row); picks.push(radio); body.append(row);
-        t.addEventListener('input', () => grow(t));
-      });
+      body.append(el('label', { class: 'lbl' }, 'Answer choices \u2014 tick the correct one (tick 2 or more for \u201cselect all that apply\u201d)'));
+      const right = MultiAnswer.correct(q);
+      ce = choiceEditor((q.choices || []).map((c, i) => ({ text: c, on: right.indexOf(i) >= 0 })), 'Choice', n => { kind.textContent = n >= 2 ? 'Select all that apply' : 'Multiple choice'; });
+      body.append(ce.list, ce.note, ce.links);
     } else {
       ansT = el('input', { type: 'text', class: 'qe-in', maxlength: String(DeckEdit.LIMITS.answer), 'aria-label': 'Correct answer', autocomplete: 'off' }); ansT.value = q.answer || '';
       body.append(el('label', { class: 'lbl' }, 'Correct answer'), ansT);
@@ -2039,12 +2102,12 @@ const QEdit = (() => {
     const save = el('button', { class: 'btn btn-primary', type: 'button' }, 'Save');
     const cancel = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => close() }, 'Cancel');
     const sheet = el('div', { class: 'qe-sheet' },
-      el('div', { class: 'qe-head' }, el('b', null, 'Edit question'), el('span', { class: 'muted small' }, isMc ? 'Multiple choice' : 'Short answer')),
+      el('div', { class: 'qe-head' }, el('b', null, 'Edit question'), kind),
       body, el('div', { class: 'qe-foot' }, cancel, save));
     function showErr(m) { err.textContent = m; err.classList.remove('hidden'); err.scrollIntoView({ block: 'nearest' }); }
     function collect() {
       const e = { question: qT.value, explanation: exT.value };
-      if (isMc) { e.choices = rows.map(r => r.querySelector('textarea').value); e.answerIndex = picks.findIndex(p => p.checked); }
+      if (isMc) { e.choices = ce.texts(); e.answerIndices = ce.marked(); e.answerIndex = e.answerIndices.length ? e.answerIndices[0] : -1; }
       else e.answer = ansT.value;
       return e;
     }
@@ -2059,48 +2122,30 @@ const QEdit = (() => {
     function close() { if (open === ov) open = null; ov._close(); if (!document.querySelector('.qe-overlay')) lock(false); }
     ov._dismiss = close;
     ov.append(sheet); open = ov; lock(true); document.body.append(ov);
-    requestAnimationFrame(() => { grow(qT); grow(exT); rows.forEach(r => grow(r.querySelector('textarea'))); });
+    requestAnimationFrame(() => { grow(qT); grow(exT); if (ce) ce.rows.forEach(r => grow(r.t)); });
   }
   // ---- "Add a question": one compact form, used inline in the question list and in a sheet during a quiz ----
   // opts: { onSave(input)->{ok,error,question}, after(r), onCancel() }.  Returns { body, save, cancel, focus }.
   let addSeq = 0;
   function addForm(opts) {
-    const L = DeckEdit.LIMITS, group = 'qaCorrect' + (++addSeq), rows = [];
+    const L = DeckEdit.LIMITS; ++addSeq;
     const err = el('div', { class: 'qe-err hidden', role: 'alert' });
     const qT = el('textarea', { class: 'qe-in', rows: '2', maxlength: String(L.question), 'aria-label': 'Question text', placeholder: 'Type your question' });
-    const list = el('div');
-    const addBtn = el('button', { type: 'button' }, '\uff0b answer');
     const tfBtn = el('button', { type: 'button' }, 'True / False');
-    function sync() {
-      rows.forEach(r => { r.row.classList.toggle('on', r.radio.checked); r.x.style.display = rows.length > L.minChoices ? '' : 'none'; });
-      addBtn.disabled = rows.length >= L.maxChoices;
-      tfBtn.style.display = rows.every(r => !r.t.value.trim()) ? '' : 'none';
-    }
-    function addRow(text) {
-      const n = rows.length + 1;
-      const radio = el('input', { type: 'radio', name: group, 'aria-label': 'Answer ' + n + ' is correct' });
-      const t = el('textarea', { class: 'qe-in', rows: '1', maxlength: String(L.choice), 'aria-label': 'Answer ' + n, placeholder: 'Answer ' + n });
-      if (text) t.value = text;
-      const x = el('button', { type: 'button', class: 'qa-x', 'aria-label': 'Remove answer ' + n, title: 'Remove this answer' }, '\u00d7');
-      const row = el('div', { class: 'qe-chrow' }, el('label', { class: 'qe-pick' }, radio), t, x);
-      const r = { row, radio, t, x };
-      radio.addEventListener('change', sync);
-      t.addEventListener('input', () => { grow(t); sync(); });
-      x.addEventListener('click', () => { rows.splice(rows.indexOf(r), 1); row.remove(); rows.forEach((q, i) => { q.radio.setAttribute('aria-label', 'Answer ' + (i + 1) + ' is correct'); q.t.setAttribute('aria-label', 'Answer ' + (i + 1)); q.t.placeholder = 'Answer ' + (i + 1); }); sync(); });
-      rows.push(r); list.append(row); sync(); return r;
-    }
-    for (let i = 0; i < 4; i++) addRow();
-    addBtn.addEventListener('click', () => { if (rows.length < L.maxChoices) addRow().t.focus(); });
+    let ce = null;
+    ce = choiceEditor([{}, {}, {}, {}], 'Answer', () => { if (ce) tfBtn.style.display = ce.rows.every(r => !r.t.value.trim()) ? '' : 'none'; });
+    const rows = ce.rows, list = ce.list;
+    ce.links.append(tfBtn); ce.sync();
     tfBtn.addEventListener('click', () => {
       while (rows.length > 2) { rows.pop().row.remove(); }
-      rows[0].t.value = 'True'; rows[1].t.value = 'False'; rows.forEach(r => { r.radio.checked = false; }); sync();
+      rows[0].t.value = 'True'; rows[1].t.value = 'False'; rows.forEach(r => { r.box.checked = false; }); ce.sync();
     });
     const exT = el('textarea', { class: 'qe-in', rows: '1', maxlength: String(L.explanation), 'aria-label': 'Explanation (optional)', placeholder: 'Why? (optional)' });
     qT.addEventListener('input', () => grow(qT)); exT.addEventListener('input', () => grow(exT));
     const body = el('div', { class: 'qa-form' },
       el('label', { class: 'lbl' }, 'Question'), qT,
-      el('label', { class: 'lbl' }, 'Answers \u2014 tap the circle next to the correct one'), list,
-      el('div', { class: 'qa-links' }, addBtn, tfBtn),
+      el('label', { class: 'lbl' }, 'Answers \u2014 tick the correct one (2 or more = select all that apply)'), list, ce.note,
+      ce.links,
       el('label', { class: 'lbl' }, 'Explanation (optional)'), exT, err);
     const save = el('button', { class: 'btn btn-primary', type: 'button' }, 'Save');
     const cancel = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => opts.onCancel && opts.onCancel() }, 'Cancel');
@@ -2108,7 +2153,8 @@ const QEdit = (() => {
     save.addEventListener('click', async () => {
       err.classList.add('hidden'); save.disabled = true;
       try {
-        const r = await opts.onSave({ question: qT.value, choices: rows.map(x => x.t.value), answerIndex: rows.findIndex(x => x.radio.checked), explanation: exT.value });
+        const marked = ce.marked();
+        const r = await opts.onSave({ question: qT.value, choices: ce.texts(), answerIndices: marked, answerIndex: marked.length ? marked[0] : -1, explanation: exT.value });
         if (!r || !r.ok) { showErr((r && r.error) || 'Could not save.'); return; }
         if (opts.after) opts.after(r);
       } catch (e) { showErr(e.message || 'Could not save.'); }
@@ -2173,9 +2219,15 @@ function afterQuizEdit() {
   $('qText').textContent = q.question;
   if (q.type === 'mc') {
     const box = el('div', { class: 'mc-options' });
-    shuffle(q.choices.map((c, i) => ({ c, i }))).forEach(o => {
-      const b = el('button', { class: 'mc-opt' + (o.i === q.answerIndex ? ' right' : o.i === quiz.lastPick ? ' wrong' : '') }, o.c); b.disabled = true; box.append(b);
-    });
+    const picks = Array.isArray(quiz.lastPick) ? quiz.lastPick : quiz.lastPick == null ? [] : [quiz.lastPick];
+    if (MultiAnswer.isMulti(q)) {
+      displayChoices(q.choices.map((c, i) => ({ c, i }))).forEach(o => box.append(el('button', { type: 'button', class: 'mc-opt sata-opt', 'data-idx': o.i }, el('span', { class: 'sata-box', 'aria-hidden': 'true' }), el('span', { class: 'sata-txt' }, o.c))));
+      paintMulti(q, picks.filter(i => i < q.choices.length), box);
+    } else {
+      displayChoices(q.choices.map((c, i) => ({ c, i }))).forEach(o => {
+        const b = el('button', { class: 'mc-opt' + (o.i === q.answerIndex ? ' right' : picks.includes(o.i) ? ' wrong' : '') }, o.c); b.disabled = true; box.append(b);
+      });
+    }
     $('qBody').innerHTML = ''; $('qBody').append(box);
   }
   if (quiz.lastFb) {
@@ -2284,11 +2336,12 @@ function rvAddRow() {
 }
 function rvCard(q, n) {
   const card = el('div', { class: 'rv-item', 'data-id': q.id });
-  card.append(el('div', { class: 'rv-top' }, el('span', { class: 'rv-n' }, '#' + n), el('span', null, q.type === 'mc' ? 'Multiple choice' : 'Short answer'), q.addedByUser ? el('span', { class: 'q-added-tag' }, 'Added by you') : q.addedByOwner ? el('span', { class: 'q-added-tag' }, 'Added by sharer') : null, q.editedByUser ? el('span', { class: 'q-edited-tag' }, 'Edited') : null, q.answerUncertain ? el('span', { class: 'q-check-tag' }, '\u26a0\ufe0f Check answer') : null));
+  card.append(el('div', { class: 'rv-top' }, el('span', { class: 'rv-n' }, '#' + n), el('span', null, q.type === 'mc' ? 'Multiple choice' : 'Short answer'), MultiAnswer.isMulti(q) ? el('span', { class: 'q-sata-tag' }, 'Select all that apply') : null, q.addedByUser ? el('span', { class: 'q-added-tag' }, 'Added by you') : q.addedByOwner ? el('span', { class: 'q-added-tag' }, 'Added by sharer') : null, q.editedByUser ? el('span', { class: 'q-edited-tag' }, 'Edited') : null, q.answerUncertain ? el('span', { class: 'q-check-tag' }, '\u26a0\ufe0f Check answer') : null));
   card.append(el('div', { class: 'rv-q' }, q.question));
   if (q.type === 'mc') {
     const ul = el('ul', { class: 'rv-ch' });
-    (q.choices || []).forEach((c, i) => ul.append(el('li', { class: i === q.answerIndex ? 'ok' : '' }, (i === q.answerIndex ? '\u2713 ' : '') + c)));
+    const right = MultiAnswer.correct(q);
+    displayChoices((q.choices || []).map((c, i) => ({ c, i })), false).forEach(o => ul.append(el('li', { class: right.includes(o.i) ? 'ok' : '' }, (right.includes(o.i) ? '\u2713 ' : '') + o.c)));
     card.append(ul);
   } else card.append(el('div', { class: 'rv-ans' }, '\u2713 ' + q.answer));
   if (q.explanation) card.append(el('div', { class: 'rv-exp' }, q.explanation));
@@ -2304,7 +2357,7 @@ function rvCard(q, n) {
 // "This answer is right" on a flagged question: saving it unchanged clears the flag (see deck-edit.js).
 async function rvConfirm(id) {
   const deck = RV.deck, q = DeckEdit.find(deck, id); if (!q) return;
-  const r = await mutateQuestion(deck, 'edit', id, { question: q.question, choices: q.choices, answerIndex: q.answerIndex, answer: q.answer, explanation: q.explanation });
+  const r = await mutateQuestion(deck, 'edit', id, { question: q.question, choices: q.choices, answerIndex: q.answerIndex, answerIndices: MultiAnswer.correct(q), answer: q.answer, explanation: q.explanation });
   if (r.ok) { const old = rvNode(id); if (old) old.replaceWith(rvCard(DeckEdit.find(deck, id), Array.from($('rvList').querySelectorAll('.rv-item')).indexOf(old) + 1)); $('rvIntro').textContent = rvIntroText(); }
 }
 function rvNode(id) { return Array.from($('rvList').children).find(c => c.dataset && c.dataset.id === id) || null; }
@@ -2639,15 +2692,18 @@ function renderQuestion() {
   $('qProgress').textContent = (quiz.round > 1 ? 'Try again: ' : 'Question ') + (quiz.i + 1) + ' of ' + quiz.items.length;
   $('qScore').textContent = quiz.round > 1 ? 'Re-asking missed' : 'Score: ' + quiz.score;
   $('qBar').style.width = Math.round(quiz.i / quiz.items.length * 100) + '%';
-  $('qType').textContent = (q.type === 'mc' ? 'Multiple choice' : 'Short answer') + (q.answerUncertain ? ' \u00b7 \u26a0\ufe0f answer not certain' : '');
+  const multi = MultiAnswer.isMulti(q);
+  $('qType').textContent = (q.type === 'mc' ? (multi ? 'Select all' : 'Multiple choice') : 'Short answer') + (q.answerUncertain ? ' \u00b7 \u26a0\ufe0f answer not certain' : '');
   $('qText').textContent = q.question;
-  quiz.lastPick = null; quiz.lastFb = null;
+  quiz.lastPick = null; quiz.lastFb = null; quiz.picks = null;
   $('qEditBtn').classList.toggle('hidden', !canEditDeck(quiz.deck));
   $('qAddBtn').classList.toggle('hidden', !canEditDeck(quiz.deck));
   const body = $('qBody'); body.innerHTML = '';
   $('qFeedback').className = 'hidden'; $('qFeedback').innerHTML = '';
   $('nextBtn').classList.add('hidden'); $('overrideBtn').classList.add('hidden');
-  if (q.type === 'mc') {
+  $('checkBtn').textContent = 'Check'; $('checkBtn').disabled = false;
+  if (q.type === 'mc' && multi) renderMulti(q, body);
+  else if (q.type === 'mc') {
     $('checkBtn').classList.add('hidden');
     const box = el('div', { class: 'mc-options' });
     const seen = new Map(); // normalized text -> option
@@ -2655,7 +2711,7 @@ function renderQuestion() {
       const k = norm(c), prev = seen.get(k);
       if (!prev || idx === q.answerIndex) seen.set(k, { c, idx });
     });
-    shuffle([...seen.values()]).forEach(o => {
+    displayChoices([...seen.values()]).forEach(o => {
       box.append(el('button', { class: 'mc-opt', 'data-idx': o.idx, onclick: () => answerMC(o.idx) }, o.c));
     });
     body.append(box);
@@ -2667,12 +2723,60 @@ function renderQuestion() {
   }
 }
 
+// "Select all that apply": tap to tick any number of choices, then Check. All-or-nothing: the ticks must match the correct set.
+function renderMulti(q, body) {
+  quiz.picks = new Set();
+  const chk = $('checkBtn');
+  chk.classList.remove('hidden'); chk.textContent = 'Check answer'; chk.disabled = true;
+  body.append(el('div', { class: 'sata-hint', id: 'sataHint' }, '\u2611\ufe0f Select all that apply'));
+  const box = el('div', { class: 'mc-options', role: 'group', 'aria-label': 'Select all that apply' });
+  displayChoices(q.choices.map((c, idx) => ({ c, idx }))).forEach(o => {
+    const b = el('button', { type: 'button', class: 'mc-opt sata-opt', 'data-idx': o.idx, role: 'checkbox', 'aria-checked': 'false' },
+      el('span', { class: 'sata-box', 'aria-hidden': 'true' }), el('span', { class: 'sata-txt' }, o.c));
+    b.addEventListener('click', () => {
+      if (quiz.answered) return;
+      const on = !quiz.picks.has(o.idx);
+      if (on) quiz.picks.add(o.idx); else quiz.picks.delete(o.idx);
+      b.classList.toggle('picked', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+      chk.disabled = !quiz.picks.size;
+    });
+    box.append(b);
+  });
+  body.append(box);
+}
+// Colors the choices after a select-all answer: picked + correct = right, picked + wrong = wrong, correct but not picked = missed.
+function paintMulti(q, picks, box) {
+  const g = MultiAnswer.grade(q, picks);
+  (box || document).querySelectorAll('.sata-opt').forEach(b => {
+    const i = +b.dataset.idx; b.disabled = true; b.classList.remove('picked');
+    const tag = g.right.includes(i) ? ['right', 'ok', '\u2713 Right'] : g.wrong.includes(i) ? ['wrong', 'no', '\u2717 Wrong'] : g.missed.includes(i) ? ['missed', 'sata-missed', 'Missed'] : null;
+    b.querySelectorAll('.sata-tag').forEach(t => t.remove());
+    if (tag) { b.classList.add(tag[0]); b.append(el('span', { class: 'sata-tag ' + tag[1] }, tag[2])); }
+  });
+  return g;
+}
+function answerMulti() {
+  if (quiz.answered || !quiz.picks || !quiz.picks.size) return;
+  const q = quiz.current, picks = [...quiz.picks];
+  const g = paintMulti(q, picks);
+  quiz.lastPick = picks;
+  const n = g.correct.length;
+  let head = '\u2713 Correct! You got all ' + n + '.';
+  if (!g.ok) {
+    const bits = [g.right.length + ' of ' + n + ' right'];
+    if (g.wrong.length) bits.push(g.wrong.length + ' wrong pick' + (g.wrong.length > 1 ? 's' : ''));
+    if (g.missed.length) bits.push(g.missed.length + ' missed');
+    head = '\u2717 Not quite \u2014 ' + bits.join(', ');
+  }
+  finishAnswer(g.ok, g.ok ? 'good' : 'bad', head);
+}
+
 function showFeedback(kind, headline, q) {
   const fb = $('qFeedback');
   fb.className = 'feedback ' + kind; fb.innerHTML = '';
   fb.append(el('div', { style: 'font-weight:600' }, headline));
   const ans = el('div', { class: 'answer' });
-  if (kind !== 'good') ans.append(el('div', null, el('b', null, 'Answer: '), q.answer));
+  if (kind !== 'good') ans.append(el('div', null, el('b', null, MultiAnswer.isMulti(q) ? 'Correct answers: ' : 'Answer: '), MultiAnswer.answerText(q)));
   if (q.explanation) ans.append(el('div', null, q.explanation));
   if (q.sourceHint) ans.append(el('div', { class: 'src' }, '📍 ' + q.sourceHint));
   fb.append(ans);
@@ -2749,7 +2853,7 @@ function answerShort() {
   }
 }
 
-$('checkBtn').addEventListener('click', answerShort);
+$('checkBtn').addEventListener('click', () => { if (quiz && quiz.current && quiz.current.type === 'mc' && MultiAnswer.isMulti(quiz.current)) answerMulti(); else answerShort(); });
 $('nextBtn').addEventListener('click', nextQuestion);
 $('overrideBtn').addEventListener('click', () => {
   const q = quiz.current;
@@ -2846,7 +2950,7 @@ function showResults(early) {
   for (const q of missedQs) {
     const d = el('div', { class: 'miss' });
     d.append(el('div', { style: 'font-weight:600' }, q.question));
-    const a = el('div', { class: 'answer' }, el('div', null, el('b', null, 'Answer: '), q.answer));
+    const a = el('div', { class: 'answer' }, el('div', null, el('b', null, MultiAnswer.isMulti(q) ? 'Correct answers: ' : 'Answer: '), MultiAnswer.answerText(q)));
     if (q.explanation) a.append(el('div', null, q.explanation));
     if (q.sourceHint) a.append(el('div', { class: 'src' }, '📍 ' + q.sourceHint));
     d.append(a); list.append(d);
@@ -3156,7 +3260,7 @@ function ensureDeckSection(deck, pending, i, background, onStatus) {
       .then(data => {
         if (data.title) s.title = data.title;
         s.summary = data.summary; s.keyPoints = data.keyPoints || [];
-        const qs = QuestionFilter.split(data.questions || []).kept.map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 }, section: i }, q));
+        const qs = QuestionFilter.split(MultiAnswer.orderAll(MultiAnswer.normalizeAll(data.questions))).kept.map(q => Object.assign({ id: DeckStore.newId(), stats: { right: 0, wrong: 0 }, section: i }, q));
         deck.questions = deck.questions.filter(q => q.section !== i).concat(qs);
         if (s.status === 'new') s.status = 'ready';
         persistDeck(deck);
@@ -4310,7 +4414,7 @@ async function addPhotosSheet(deckId, files) {
         fill.style.width = (45 + Math.round(i / reqs.length * 55)) + '%';
         try {
           const data = await AI.enqueue({ action: 'questions', text: reqs[i].text, count: reqs[i].count, type: deck.settings && deck.settings.type || 'mix', focus: '' }, { onStatus: m => { msg.textContent = m; } });
-          const fq = QuestionFilter.split(data.questions || []);
+          const fq = QuestionFilter.split(MultiAnswer.orderAll(MultiAnswer.normalizeAll(data.questions)));
           skippedVisual += fq.dropped.length + (data.filtered || 0);
           for (const q of fq.kept) { const k = q.question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); if (have0.has(k)) { dupes++; continue; } have0.add(k); added.push(q); }
         } catch (e) { genStop = e.message || 'Something went wrong.'; break; }
@@ -4577,7 +4681,7 @@ const shStr = (v, max) => (typeof v === 'string' ? v : v == null ? '' : String(v
 function shareSig(o) { const s = JSON.stringify(o); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + '-' + s.length.toString(36); }
 function shareQ(q, sec) {
   const o = { type: q.type === 'mc' ? 'mc' : 'short', question: shStr(q.question, 2000) };
-  if (o.type === 'mc') { o.choices = (q.choices || []).map(c => shStr(c, 500)); o.answerIndex = q.answerIndex; }
+  if (o.type === 'mc') { o.choices = (q.choices || []).map(c => shStr(c, 500)); o.answerIndex = q.answerIndex; if (MultiAnswer.isMulti(q)) o.answerIndices = MultiAnswer.correct(q); }
   o.answer = shStr(q.answer, 1000);
   if (q.explanation) o.explanation = shStr(q.explanation, 3000);
   if (q.sourceHint) o.sourceHint = shStr(q.sourceHint, 300);
@@ -4863,7 +4967,8 @@ const SharedView = (() => {
     if (type === 'mc' && (choices.length < 2 || ai < 0)) return null;
     const answer = shStr(q.answer, 1000) || (type === 'mc' ? choices[ai] : '');
     if (!answer) return null;
-    const o = { type, question: shStr(q.question, 2000), choices, answerIndex: ai, answer, explanation: shStr(q.explanation, 3000), sourceHint: shStr(q.sourceHint, 300) };
+    let o = { type, question: shStr(q.question, 2000), choices, answerIndex: ai, answer, explanation: shStr(q.explanation, 3000), sourceHint: shStr(q.sourceHint, 300) };
+    if (type === 'mc' && Array.isArray(q.answerIndices)) { o.answerIndices = q.answerIndices.slice(0, 12); o = MultiAnswer.normalize(o); }   // select-all
     if (q.addedByUser === true || q.addedByOwner === true) o.addedByOwner = true;
     if (nSec != null && Number.isInteger(q.section) && q.section >= 0 && q.section < nSec) o.section = q.section;
     return o;
@@ -5179,6 +5284,6 @@ window.addEventListener('pageshow', ev => {
 SharedView.resumePendingSave();
 </script>
 <!-- Reserved (disabled): <script src="./upload-flashcards.js?v=3"></script> -->
-<script src="./study-zen.js?v=20261209e"></script>
+<script src="./study-zen.js?v=20261209t"></script>
 </body>
 </html>
