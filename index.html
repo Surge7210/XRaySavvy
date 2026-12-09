@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261209c -->
+<!-- build:20261209d -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -1608,7 +1608,7 @@ const progressBody = document.getElementById('progress-body');
 
 const extremities = [...new Set(data.map(p => p.extremity))].sort();
 // Lab Practical Fluoro: routine-only GI fluoro projections (same objects as in data — not copies).
-const FLUORO_TAB = 'Lab Practical Fluoro Projections';
+const FLUORO_TAB = 'Fluoro Projections (All)';   // visible label only; the filter key is FLUORO_ID ('__lab_fluoro__')
 const FLUORO_ID = '__lab_fluoro__';
 const FLUORO_GROUP_ORDER = [
   'Esophagus (Barium Swallow)',
@@ -3907,7 +3907,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261209c"></script>
-<script src="./welcome.js?v=20261209c" defer></script>
+<script src="./study-zen.js?v=20261209d"></script>
+<script src="./welcome.js?v=20261209d" defer></script>
 </body>
 </html>
