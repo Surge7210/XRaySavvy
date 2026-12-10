@@ -622,7 +622,10 @@
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && bgMenu && !bgMenu.hidden) { bgMenu.hidden = true; if (bgBtn) { bgBtn.setAttribute('aria-expanded', 'false'); bgBtn.focus(); } } });
   }
-  function apply() {
+  function apply() {   // wrapper: the original apply() is applyCore(); afterwards the Study Zen time tracker re-reads what is on screen
+    try { return applyCore(); } finally { try { ztSync(); } catch (e) {} }
+  }
+  function applyCore() {
     var owner = isOwner(), teaser = showZenTeaser();
     if (!owner && !teaser) { if (!mo && !scene && !pill && !bgBtn) return; teardownCozy(); removeBgUi(); bgSyncedFor = null; return; }
     if (teaser) {
@@ -778,12 +781,86 @@
     ban.textContent = 'Preview of the signed-out Study Zen teaser — not the live site.';
     document.body.insertBefore(ban, document.body.firstChild);
   }
+  // ---- Study Zen time tracking (first-party, anonymous; see supabase/migrations/20261210130000_zen_sessions.sql) ----
+  // A "session" is one stretch on one scene (Winter Cabin / Castle) with the scene on screen and the page in the foreground.
+  // Time only counts while both are true. Pausing (tab hidden, leaving the quiz, closing Study Zen) stops the clock; coming back
+  // to the same scene within 5 minutes continues the same session, a longer gap or a scene change starts a new one.
+  // Sent to the record_zen_session RPC: random session id, the same anonymous visitor id page_views uses, scene id, active seconds,
+  // and device size. Nothing else (no names, emails, accounts, IPs). Sessions under 10 s are never sent. The server ignores
+  // anything that would grow faster than the wall clock. A heartbeat every 30 s plus a send on pause / pagehide means a
+  // closed tab loses at most the last ~30 s. Fails silently; never touches Study Zen itself.
+  var ZT_BEAT_MS = 30000, ZT_MIN_S = 10, ZT_JOIN_MS = 5 * 60 * 1000, ZT_MAX_S = 21600;
+  var zt = null, ztTimer = null, ztSb = null;
+  function ztUuid() {
+    try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    var b = new Uint8Array(16);
+    try { crypto.getRandomValues(b); } catch (e2) { for (var i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256); }
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    var h = [].map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+  function ztVisitorId() {   // same random browser id track.js uses for page views
+    var re = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    try {
+      var id = localStorage.getItem('xraysavvy.vid');
+      if (id && re.test(id)) return id;
+      id = ztUuid(); localStorage.setItem('xraysavvy.vid', id); return id;
+    } catch (e) { return ztUuid(); }
+  }
+  function ztDevice() {
+    var w = (window.visualViewport && visualViewport.width) || window.innerWidth || 390;
+    return w < 700 ? 'mobile' : w < 1024 ? 'tablet' : 'desktop';
+  }
+  function ztSeconds(s) {
+    var ms = s.active + (s.runStart ? Math.max(0, Date.now() - s.runStart) : 0);
+    return Math.min(ZT_MAX_S, Math.floor(ms / 1000));
+  }
+  function ztSend(s) {
+    var secs = ztSeconds(s);
+    if (secs < ZT_MIN_S || secs <= s.sent) return;
+    var prev = s.sent; s.sent = secs;
+    var args = { p_session_id: s.id, p_visitor_id: ztVisitorId(), p_scene: s.scene, p_seconds: secs, p_device: ztDevice() };
+    var fail = function () { if (s.sent === secs) s.sent = prev; };   // let the next heartbeat retry
+    var go = function (sb) {
+      try { sb.rpc('record_zen_session', args).then(function (r) { if (r && r.error) fail(); }, fail); } catch (e) { fail(); }
+    };
+    if (ztSb) go(ztSb);
+    else if (window.XRS && XRS.client) XRS.client().then(function (sb) { ztSb = sb; go(sb); }, fail);
+  }
+  function ztPause() {   // stop the clock and send what we have
+    if (!zt || !zt.runStart) return;
+    zt.active += Math.max(0, Date.now() - zt.runStart); zt.runStart = null; zt.lastEnd = Date.now();
+    ztSend(zt);
+    if (ztTimer) { clearInterval(ztTimer); ztTimer = null; }
+  }
+  function ztEnd() { ztPause(); zt = null; }
+  function ztBeat() { try { ztSync(); if (zt && zt.runStart) ztSend(zt); } catch (e) {} }
+  function ztSync() {
+    var uid = window.XRS && XRS.user && XRS.user.id;
+    if (zt && zt.uid !== uid) { zt = null; if (ztTimer) { clearInterval(ztTimer); ztTimer = null; } }   // logout / other account: drop it (cannot be sent for them anymore)
+    var b = document.body;
+    var want = (uid && isOwner() && b && b.classList.contains('cozy-on') && !document.hidden) ? (b.classList.contains('cz-rainy') ? 'rainy' : 'cabin') : null;
+    if (!want) { ztPause(); return; }
+    if (zt && zt.scene !== want) ztEnd();
+    if (zt && !zt.runStart && Date.now() - zt.lastEnd > ZT_JOIN_MS) ztEnd();
+    if (!zt) {
+      zt = { id: ztUuid(), uid: uid, scene: want, active: 0, runStart: null, lastEnd: 0, sent: 0 };
+      if (!ztSb && window.XRS && XRS.client) XRS.client().then(function (sb) { ztSb = sb; }, function () {});
+    }
+    if (!zt.runStart) zt.runStart = Date.now();
+    if (!ztTimer) ztTimer = setInterval(ztBeat, ZT_BEAT_MS);
+  }
+  document.addEventListener('visibilitychange', function () { try { ztSync(); } catch (e) {} });
+  window.addEventListener('pagehide', function () { try { ztPause(); } catch (e) {} });
+  window.addEventListener('pageshow', function () { try { ztSync(); } catch (e) {} });
+
   // Celebrations gate: true only for an eligible account in Study Zen with Celebrations left Off. Classic / others: unchanged.
   function quietCelebrations() { return isOwner() && pref().on && !pref().celeb; }
   window.XRSZen = {
     quietCelebrations: quietCelebrations,
     refresh: apply,
     _test: {
+      zenTrack: function () { return zt ? { scene: zt.scene, seconds: ztSeconds(zt), running: !!zt.runStart, sent: zt.sent, id: zt.id } : null; },
       info: function () {
         return {
           session: !!amb.session,
