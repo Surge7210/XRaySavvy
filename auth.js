@@ -51,6 +51,7 @@
     initials: initials,
     flush: flush,
     openAuth: openAuth,
+    openIdea: openIdea,
     nudge: nudge,
     nudgeAllowed: nudgeAllowed,
     founding: false,
@@ -278,6 +279,10 @@
     '.xrs-link{background:none;border:none;color:var(--accent,#1d9bf0);cursor:pointer;font-size:0.9rem;padding:0.5rem 0;font-family:inherit}' +
     '.xrs-msg{margin-top:0.7rem;padding:0.6rem 0.8rem;border-radius:8px;font-size:0.9rem}.xrs-msg.err{background:#3d1a1c;color:#ff8a92}.xrs-msg.ok{background:#0d3d2e;color:#00ba7c}' +
     '.xrs-note{color:var(--muted,#8b98a5);font-size:0.8rem;margin-top:0.8rem}' +
+    '.xrs-sheet textarea{width:100%;min-height:9rem;padding:0.7rem 0.9rem;border-radius:10px;border:1px solid var(--border,#38444d);background:var(--bg,#0f1419);color:var(--text,#e7e9ea);font-size:16px;line-height:1.4;font-family:inherit;box-sizing:border-box;resize:vertical}' +
+    '.xrs-sheet textarea:focus{outline:2px solid var(--accent,#1d9bf0);outline-offset:0}' +
+    '.xrs-count{text-align:right;color:var(--muted,#8b98a5);font-size:0.78rem;margin-top:0.25rem;font-variant-numeric:tabular-nums}.xrs-count.warn{color:#ffd400}.xrs-count.max{color:#ff8a92}' +
+    '.xrs-thanks{text-align:center;padding:1.2rem 0.4rem 0.4rem}.xrs-thanks .xrs-bulb{font-size:2.4rem;line-height:1}.xrs-thanks h3{margin:0.6rem 0 0.3rem;font-size:1.15rem}.xrs-thanks p{margin:0;color:var(--muted,#8b98a5);font-size:0.95rem;line-height:1.4}' +
     '.xrs-nudge{position:relative;margin:0.8rem 0 0;padding:0.8rem 2.2rem 0.8rem 0.9rem;border-radius:12px;background:var(--card,#1a2332);border:1px solid var(--border,#38444d);border-left:4px solid var(--accent,#1d9bf0);color:var(--text,#e7e9ea);font-size:0.95rem;line-height:1.4;text-align:left;animation:xrs-in .25s ease-out}' +
     '.xrs-nudge p{margin:0 0 0.65rem}.xrs-nudge-row{display:flex;gap:0.5rem;flex-wrap:wrap}' +
     '.xrs-nudge-row button{min-height:40px;padding:0.5rem 1rem;border-radius:999px;font-size:0.92rem;font-weight:600;cursor:pointer;font-family:inherit}' +
@@ -519,7 +524,7 @@
     ov.addEventListener('click', function (e) { if (e.target === ov) closeSheet(); });
     var sheet = h('div', { class: 'xrs-sheet', id: 'xrs-sheet' });
     ov.appendChild(sheet); document.body.appendChild(ov); document.body.style.overflow = 'hidden';
-    var titles = { login: 'Log in', signup: 'Create account', forgot: 'Reset password', newpass: 'Set a new password', account: 'Your account', notice: (opts && opts.title) || 'XRaySavvy' };
+    var titles = { login: 'Log in', signup: 'Create account', forgot: 'Reset password', newpass: 'Set a new password', account: 'Your account', idea: '\uD83D\uDCA1 Suggest an idea', notice: (opts && opts.title) || 'XRaySavvy' };
     sheet.appendChild(h('div', { class: 'xrs-top' }, [h('h2', { text: titles[view] }), h('button', { class: 'xrs-x', 'aria-label': 'Close', onclick: closeSheet, text: '×' })]));
     var msg = h('div', { class: 'xrs-msg hidden', style: 'display:none' });
     function say(t, ok) { msg.textContent = t; msg.className = 'xrs-msg ' + (ok ? 'ok' : 'err'); msg.style.display = t ? 'block' : 'none'; }
@@ -530,6 +535,68 @@
         sheet.appendChild(h('button', { class: 'xrs-go', onclick: function () { openSheet('forgot'); }, text: 'Email me a new reset link' }));
         sheet.appendChild(h('button', { class: 'xrs-go sec', onclick: function () { openSheet('login'); }, text: 'Log in' }));
       } else sheet.appendChild(h('button', { class: 'xrs-go', id: 'xrs-ok', onclick: closeSheet, text: 'OK' }));
+      return;
+    }
+    if (view === 'idea') {
+      var IDEA_MAX = 800, IDEA_MIN = 10;
+      var types = [['feature', 'Feature'], ['scene', 'New scene'], ['other', 'Other']];
+      var ideaType = (opts && opts.type === 'scene') ? 'scene' : (opts && opts.type === 'other') ? 'other' : 'feature';
+      var ideaCtx = (opts && opts.context) || null;
+      var holders = {
+        feature: 'e.g. A timer for quizzes, or flashcards for ...',
+        scene: 'e.g. A cozy library with rain on the window, or a beach at sunset ...',
+        other: 'Tell us anything you would like to see ...'
+      };
+      var seg = h('div', { class: 'xrs-seg', id: 'xrs-idea-types', role: 'group', 'aria-label': 'Type of idea' });
+      var segBtns = {};
+      types.forEach(function (t) {
+        var b = h('button', { type: 'button', 'data-type': t[0], text: t[1], 'aria-pressed': String(t[0] === ideaType) });
+        if (t[0] === ideaType) b.className = 'on';
+        b.onclick = function () {
+          ideaType = t[0];
+          types.forEach(function (x) { segBtns[x[0]].className = x[0] === ideaType ? 'on' : ''; segBtns[x[0]].setAttribute('aria-pressed', String(x[0] === ideaType)); });
+          ta.placeholder = holders[ideaType];
+        };
+        segBtns[t[0]] = b; seg.appendChild(b);
+      });
+      var ta = h('textarea', { id: 'xrs-idea-text', maxlength: String(IDEA_MAX), rows: '6', placeholder: holders[ideaType], 'aria-label': 'Your idea' });
+      var count = h('div', { class: 'xrs-count', id: 'xrs-idea-count', text: '0 / ' + IDEA_MAX });
+      ta.oninput = function () {
+        var n = ta.value.length;
+        if (msg.style.display === 'block') say('');
+        count.textContent = n + ' / ' + IDEA_MAX;
+        count.className = 'xrs-count' + (n >= IDEA_MAX ? ' max' : n >= IDEA_MAX - 100 ? ' warn' : '');
+      };
+      var sendBtn = h('button', { type: 'button', class: 'xrs-go', id: 'xrs-idea-send', text: 'Send idea' });
+      sheet.appendChild(h('p', { class: 'xrs-note', style: 'margin:0 0 0.7rem', text: 'What should we build next? New features, new Study Zen scenes, anything. We read every idea.' }));
+      sheet.appendChild(seg);
+      sheet.appendChild(ta); sheet.appendChild(count);
+      sheet.appendChild(sendBtn); sheet.appendChild(msg);
+      sheet.appendChild(h('div', { class: 'xrs-note', text: 'Sent with your account so we know who it is from. Never include patient info.' }));
+      sendBtn.onclick = async function () {
+        var text = ta.value.trim();
+        if (text.length < IDEA_MIN) { ta.focus(); return say('Please write a little more (at least ' + IDEA_MIN + ' characters).'); }
+        say(''); sendBtn.disabled = true; sendBtn.textContent = 'Sending…';
+        try {
+          var sb = await loadClient();
+          var r = await sb.rpc('submit_idea', { p_type: ideaType, p_text: text, p_context: ideaCtx });
+          if (r.error) throw r.error;
+          sheet.textContent = '';
+          sheet.appendChild(h('div', { class: 'xrs-top' }, [h('h2', { text: titles.idea }), h('button', { class: 'xrs-x', 'aria-label': 'Close', onclick: closeSheet, text: '×' })]));
+          sheet.appendChild(h('div', { class: 'xrs-thanks', id: 'xrs-idea-thanks', role: 'status' }, [
+            h('div', { class: 'xrs-bulb', 'aria-hidden': 'true', text: '\uD83D\uDE4C' }),
+            h('h3', { text: 'Thank you!' }),
+            h('p', { text: 'Your idea was sent. We read every one, and ideas that get built are made for students like you.' })]));
+          sheet.appendChild(h('button', { type: 'button', class: 'xrs-go', id: 'xrs-idea-done', onclick: closeSheet, text: 'Done' }));
+        } catch (err) {
+          var m = (err && err.message) || '';
+          if (/too many ideas/i.test(m)) say('You have sent a lot of ideas today. Please try again tomorrow.');
+          else if (/sign in required/i.test(m) || (err && (err.code === '42501' || err.status === 401))) say('Please log in again to send an idea.');
+          else say('Could not send your idea. Check your connection and try again.');
+          sendBtn.disabled = false; sendBtn.textContent = 'Send idea';
+        }
+      };
+      setTimeout(function () { try { ta.focus(); } catch (e) { } }, 60);
       return;
     }
     if (view === 'login' || view === 'signup') {
@@ -658,6 +725,7 @@
       sheet.appendChild(h('button', { class: 'xrs-go', onclick: function () { closeSheet(); if (onIndex && window.showProgressTab) window.showProgressTab(); else location.href = './index.html#progress'; }, text: '📊 See my progress' }));
       var dc = deckCount();
       sheet.appendChild(h('button', { class: 'xrs-go alt', id: 'xrs-mydecks', onclick: openMyDecks, text: '📚 My Decks' + (dc ? ' (' + dc + ')' : '') }));
+      sheet.appendChild(h('button', { class: 'xrs-go alt', id: 'xrs-idea-open', onclick: function () { openIdea('feature', 'account'); }, text: '\uD83D\uDCA1 Suggest an idea' }));
       renderSavedShareList(sheet);
       var out = h('button', { class: 'xrs-go sec', id: 'xrs-logout', text: 'Log out' });
       out.onclick = async function () {
@@ -677,6 +745,11 @@
 
   // Open the login sheet straight in a mode: openAuth('signup') or openAuth('login').
   function openAuth(mode) { openSheet(mode === 'login' ? 'login' : mode === 'signup' ? 'signup' : undefined); }
+  // The idea form is for signed-in users only. type: 'feature' | 'scene' | 'other'; context: where it was opened from (stored with the idea).
+  function openIdea(type, context) {
+    if (!XRS.user) { openSheet('login'); return; }
+    openSheet('idea', { type: type, context: context });
+  }
 
   // ---------------- friendly sign-up nudge (signed-out only; never blocks anything) ----------------
   // At most once per browser session, snoozed 3 days after "Not now", never again once this device has
