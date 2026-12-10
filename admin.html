@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Usage · XRaySavvy</title>
 <script src="./deck-storage.js?v=1"></script>
-<script src="./auth.js?v=14"></script>
+<script src="./auth.js?v=15"></script>
 <script src="./track.js?v=1" defer></script>
 <script src="./physics-tutor.js?v=20261205k"></script>
 <style>
@@ -75,6 +75,18 @@
   .vis-lists h3 { margin:0.7rem 0 0; font-size:0.82rem; color:var(--muted); font-weight:600; }
   .vis-day td, .vis-day th { padding:0.32rem 0.25rem 0.32rem 0; }
   .vis-name { word-break:break-word; }
+  .idea-filters { display:flex; flex-wrap:wrap; gap:0.35rem; margin:0.25rem 0 0.1rem; align-items:center; }
+  .idea-filters .lab { color:var(--muted); font-size:0.75rem; min-width:3.2rem; }
+  .idea-filters .icon-btn { padding:0.3rem 0.7rem; min-height:32px; font-size:0.8rem; }
+  .idea-badge { background:var(--accent); color:#fff; border-radius:999px; font-size:0.72rem; font-weight:700; padding:0.1rem 0.5rem; }
+  .idea-item { border-top:1px solid var(--border); padding:0.7rem 0; }
+  .idea-item.new { background:linear-gradient(90deg, rgba(29,155,240,0.12), transparent 70%); margin:0 -1rem; padding:0.7rem 1rem; }
+  .idea-top { display:flex; flex-wrap:wrap; align-items:center; gap:0.3rem 0.4rem; color:var(--muted); font-size:0.78rem; }
+  .idea-text { margin:0.4rem 0 0.2rem; white-space:pre-wrap; overflow-wrap:anywhere; font-size:0.95rem; line-height:1.4; }
+  .idea-by { color:var(--muted); font-size:0.78rem; overflow-wrap:anywhere; }
+  .idea-act { display:flex; gap:0.35rem; margin-top:0.5rem; }
+  .idea-act .icon-btn { flex:1; padding:0.3rem 0.4rem; min-height:36px; font-size:0.8rem; }
+  .chip.sc { color:#7fd6ff; border-color:rgba(127,214,255,0.5); } .chip.ft { color:#b6f08a; border-color:rgba(182,240,138,0.5); }
   .zen-range { display:flex; flex-wrap:wrap; gap:0.4rem; margin:0.2rem 0 0.4rem; }
   .icon-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   .zen-sub { color:var(--muted); font-size:0.78rem; margin-top:0.15rem; }
@@ -97,6 +109,7 @@
     <p class="sub" id="updated"></p>
     <div id="tutor"></div>
     <div id="signups"></div>
+    <div id="ideas"></div>
     <div id="visitors"></div>
     <div id="zen"></div>
     <div id="fcmod"></div>
@@ -444,6 +457,89 @@
     } catch (e) { renderSignups(null, 'Sign-ups unavailable: ' + (e.message || e)); }
   }
 
+  // ---- Ideas (owner-only RPCs admin_list_ideas / admin_set_idea_status; submitter email shown) ----
+  var ideaType = 'all', ideaStatus = 'all';
+  var IDEA_TYPES = { feature: 'Feature', scene: 'New scene', other: 'Other' };
+  var IDEA_CTX = { account: 'account menu', 'zen-scene': 'Study Zen scenes', progress: 'Progress tab' };
+  function renderIdeas(data, err) {
+    var box = $('ideas'); box.textContent = '';
+    var c = el('section', 'card'), head = el('div', 'su-head');
+    var h2 = el('h2', '', '💡 Ideas');
+    var counts = (data && data.counts) || {};
+    if (counts.new) { var bd = el('span', 'idea-badge', counts.new + ' new'); bd.id = 'idea-new-count'; h2.appendChild(bd); }
+    head.appendChild(h2);
+    var btn = el('button', 'icon-btn', '↻ Refresh'); btn.type = 'button';
+    btn.onclick = function () { btn.disabled = true; btn.textContent = 'Loading…'; loadIdeas(); };
+    head.appendChild(btn); c.appendChild(head);
+    if (!data) { c.appendChild(el('div', 'err', err || 'Ideas unavailable.')); box.appendChild(c); return; }
+    c.appendChild(el('p', 'src', 'Newest first · ' + fmt(counts.total) + ' total · ' + fmt(counts.planned) + ' planned · ' + fmt(counts.done) + ' done · times in Central (CT).'));
+    function filterRow(label, opts, cur, onPick) {
+      var row = el('div', 'idea-filters'); row.appendChild(el('span', 'lab', label));
+      opts.forEach(function (o) {
+        var b = el('button', 'icon-btn' + (cur === o[0] ? ' on' : ''), o[1]); b.type = 'button';
+        b.setAttribute('aria-pressed', String(cur === o[0]));
+        b.onclick = function () { onPick(o[0]); loadIdeas(); };
+        row.appendChild(b);
+      });
+      c.appendChild(row);
+    }
+    filterRow('Type', [['all', 'All'], ['feature', 'Feature'], ['scene', 'New scene'], ['other', 'Other']], ideaType, function (v) { ideaType = v; });
+    filterRow('Status', [['all', 'All'], ['new', 'New'], ['planned', 'Planned'], ['done', 'Done']], ideaStatus, function (v) { ideaStatus = v; });
+    var ul = el('ul', 'su-list'); ul.id = 'idea-list';
+    var ideas = data.ideas || [];
+    if (!ideas.length) ul.appendChild(el('li', 'raw', counts.total ? 'No ideas match these filters.' : 'No ideas yet.'));
+    ideas.forEach(function (i) {
+      var li = el('li', 'idea-item' + (i.status === 'new' ? ' new' : '')); li.setAttribute('data-id', i.id);
+      var top = el('div', 'idea-top');
+      top.appendChild(chip(i.type === 'scene' ? 'sc' : i.type === 'feature' ? 'ft' : '', IDEA_TYPES[i.type] || i.type));
+      top.appendChild(chip(i.status === 'new' ? 'new' : i.status === 'done' ? 'ok' : 'fm', i.status));
+      top.appendChild(el('span', '', ctTime(i.created_at) + ' · ' + ago(i.created_at)));
+      if (i.context) top.appendChild(el('span', '', '· from ' + (IDEA_CTX[i.context] || i.context)));
+      li.appendChild(top);
+      li.appendChild(el('p', 'idea-text', i.text));
+      li.appendChild(el('div', 'idea-by', i.email || '(account removed)'));
+      var act = el('div', 'idea-act');
+      [['new', 'New'], ['planned', 'Planned'], ['done', 'Done']].forEach(function (s) {
+        var b = el('button', 'icon-btn' + (i.status === s[0] ? ' on' : ''), s[1]); b.type = 'button';
+        b.setAttribute('aria-pressed', String(i.status === s[0]));
+        b.onclick = function () { setIdeaStatus(i.id, s[0], b); };
+        act.appendChild(b);
+      });
+      li.appendChild(act);
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+    box.appendChild(c);
+  }
+  function mockIdeas() {
+    var m = window.__USAGE_MOCK.ideas || { ideas: [] };
+    var all = m.ideas || [];
+    var counts = { total: all.length, new: 0, planned: 0, done: 0 };
+    all.forEach(function (i) { counts[i.status]++; });
+    return { counts: counts, ideas: all.filter(function (i) { return (ideaType === 'all' || i.type === ideaType) && (ideaStatus === 'all' || i.status === ideaStatus); }) };
+  }
+  async function setIdeaStatus(id, status, btn) {
+    btn.disabled = true;
+    try {
+      if (window.__USAGE_MOCK) { (window.__USAGE_MOCK.ideas.ideas || []).forEach(function (i) { if (i.id === id) i.status = status; }); }
+      else {
+        var sb = await XRS.client();
+        var r = await sb.rpc('admin_set_idea_status', { p_id: id, p_status: status });
+        if (r.error) throw r.error;
+      }
+      loadIdeas();
+    } catch (e) { btn.disabled = false; alert('Could not update: ' + (e.message || e)); }
+  }
+  async function loadIdeas() {
+    if (window.__USAGE_MOCK) { renderIdeas(mockIdeas(), null); return; }
+    try {
+      var sb = await XRS.client();
+      var r = await sb.rpc('admin_list_ideas', { p_type: ideaType, p_status: ideaStatus, p_limit: 100 });
+      if (r.error) throw r.error;
+      renderIdeas(r.data, null);
+    } catch (e) { renderIdeas(null, 'Ideas unavailable: ' + (e.message || e)); }
+  }
+
   // ---- Flashcard suggestions (owner-only RPCs; server checks private.app_admins) ----
   function renderMod(rows, err) {
     var box = $('fcmod'); box.textContent = '';
@@ -528,7 +624,7 @@
 
   // window.__USAGE_MOCK lets a test render the page without a live session.
   async function load() {
-    if (window.__USAGE_MOCK) { show('dash'); render(window.__USAGE_MOCK.worker, window.__USAGE_MOCK.db, {}); if (window.__TUTOR_MOCK) mountTutor({ mock: window.__TUTOR_MOCK }); loadSignups(); loadVisitors(); loadZen(); loadMod(); loadShared(); return; }
+    if (window.__USAGE_MOCK) { show('dash'); render(window.__USAGE_MOCK.worker, window.__USAGE_MOCK.db, {}); if (window.__TUTOR_MOCK) mountTutor({ mock: window.__TUTOR_MOCK }); loadSignups(); loadIdeas(); loadVisitors(); loadZen(); loadMod(); loadShared(); return; }
     var sb, session;
     try { sb = await XRS.client(); session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
     if (!session || !session.user || session.user.id !== OWNER_ID) { show('private'); return; }
@@ -538,7 +634,7 @@
       .catch(function (e) { errs.worker = 'Worker counts unavailable: ' + e.message; return null; });
     var dP = sb.rpc('admin_usage').then(function (r) { if (r.error) throw r.error; return r.data; })
       .catch(function (e) { errs.db = 'Database stats unavailable: ' + (e.message || e); return null; });
-    var sP = loadSignups(); loadVisitors(); loadZen(); loadMod(); loadShared();
+    var sP = loadSignups(); loadIdeas(); loadVisitors(); loadZen(); loadMod(); loadShared();
     var res = await Promise.all([wP, dP]);
     if (!res[0] && !res[1] && /private|not allowed/i.test((errs.worker || '') + (errs.db || ''))) { show('private'); return; }
     show('dash'); render(res[0], res[1], errs); mountTutor({});
