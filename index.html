@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261210c -->
+<!-- build:20261210d -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="./logo-preview/favicon-16.png?v=20261204q">
 <link rel="apple-touch-icon" href="./logo-preview/apple-touch-icon-180.png?v=20261204q">
 <script src="./deck-storage.js?v=1"></script>
-<script src="./auth.js?v=14"></script>
+<script src="./auth.js?v=15"></script>
 <script src="./flashcards.js?v=15"></script>
 <script src="./holiday.js?v=20261201a"></script>
 <script src="./track.js?v=1" defer></script>
@@ -232,6 +232,8 @@
   .pg-good { background:var(--good); } .pg-mid { background:#ffd700; } .pg-low { background:var(--bad); }
   .pg-h { font-size:1rem; margin:0 0 0.4rem; }
   .pg-note { color:var(--muted); font-size:0.8rem; }
+  .pg-idea { text-align:center; margin:1rem 0 0.5rem; } .pg-idea.hidden { display:none; }
+  .pg-idea-btn { background:none; border:0; color:var(--accent); font:inherit; font-size:0.88rem; font-weight:600; text-decoration:underline; text-underline-offset:3px; cursor:pointer; padding:0.6rem 0.8rem; min-height:44px; }
 
   /* ---- Intro splash (once per browser session; tap to skip; never blocks the app underneath) ---- */
   #xrs-splash { position:fixed; inset:0; z-index:20000; display:flex; align-items:center; justify-content:center; text-align:center; padding:max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); background:radial-gradient(ellipse at 50% 35%, #16324a 0%, var(--bg) 62%); color:var(--text); cursor:pointer; -webkit-tap-highlight-color:transparent; opacity:1; transition:opacity .45s ease; }
@@ -431,6 +433,7 @@
 
   <div id="progress-view" class="hidden">
     <div id="progress-body"></div>
+    <p id="idea-link-wrap" class="pg-idea hidden"><button type="button" id="idea-link" class="pg-idea-btn">💡 What should we build next?</button></p>
   </div>
 </main>
 <nav class="bottom-tabs" aria-label="Main">
@@ -3567,6 +3570,12 @@ function showProgressTab() {
   renderProgress();
 }
 window.showProgressTab = showProgressTab;
+// "What should we build next?" link under Progress: opens the idea form (signed-in users only).
+const ideaLinkWrap = document.getElementById('idea-link-wrap');
+function syncIdeaLink() { ideaLinkWrap.classList.toggle('hidden', !(window.XRS && XRS.user && XRS.user.id && XRS.openIdea)); }
+document.getElementById('idea-link').onclick = () => { if (window.XRS && XRS.openIdea) XRS.openIdea('feature', 'progress'); };
+syncIdeaLink();
+if (window.XRS && XRS.on) XRS.on(syncIdeaLink);
 tabProgress.onclick = showProgressTab;
 if (window.XRS) XRS.on(() => { if (tabProgress.classList.contains('active')) { lastProgress = null; renderProgress(); } });
 
@@ -3907,7 +3916,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261210c"></script>
+<script src="./study-zen.js?v=20261210d"></script>
 <script src="./welcome.js?v=20261209e" defer></script>
 </body>
 </html>
