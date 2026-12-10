@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261210f -->
+<!-- build:20261210g -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -3836,6 +3836,10 @@ function routeFromHash() {
   else if (h === 'reference' || h === 'ref') tabRef.onclick();
 }
 window.addEventListener('hashchange', routeFromHash);
+// iPhone Safari can restore the main app from its back-forward cache (no reload, so startRouting doesn't run again).
+window.addEventListener('pageshow', function (ev) {
+  if (ev.persisted && takeTabRequest() === 'quiz') showQuizChooser();
+});
 
 document.getElementById('nr-routine').onclick = () => finishNrChoice(false);
 document.getElementById('nr-include').onclick = () => finishNrChoice(true);
@@ -3894,7 +3898,22 @@ render();
 // Signed-out visitors: always open on the projections home (with the welcome). A saved in-progress quiz
 // (xraysavvy.quizResume.v1.guest) is not reopened automatically; the "Resume quiz?" banner on the Quiz tab still offers it.
 // A leftover quiz hash (#quiz / #mc / ...) is dropped. Signed-in users keep the automatic resume and hash routing.
+// Bottom tab bar on the Upload page: its Quiz link opens ./index.html?tab=quiz. A query is used (not #quiz) because a
+// signed-out visitor's #quiz is dropped on purpose (build 20261209b). ?tab=quiz is an explicit tap, so it opens the Quiz
+// chooser for signed-in and signed-out users alike, wins over the remembered last tab, and is removed from the address
+// bar right away so a later reload goes back to the normal start behavior.
+function takeTabRequest() {
+  try {
+    const u = new URL(location.href);
+    if (!u.searchParams.has('tab')) return '';
+    const t = (u.searchParams.get('tab') || '').toLowerCase();
+    u.searchParams.delete('tab');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+    return t;
+  } catch (e) { return ''; }
+}
 (function startRouting() {
+  if (takeTabRequest() === 'quiz') { showQuizChooser(); return; }
   if (isSignedOutVisitor()) {
     const h = (location.hash || '').slice(1).toLowerCase();
     if (isQuizHash(h)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
@@ -3924,7 +3943,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261210f"></script>
+<script src="./study-zen.js?v=20261210g"></script>
 <script src="./welcome.js?v=20261209e" defer></script>
 </body>
 </html>
