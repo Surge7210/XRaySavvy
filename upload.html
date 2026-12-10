@@ -51,7 +51,7 @@ h1{font-size:1.35rem;margin:0}
 .badge{font-size:0.7rem;background:#3d331a;color:#ffd700;border-radius:999px;padding:0.1rem 0.5rem;vertical-align:middle;margin-left:0.3rem}
 .back{color:var(--accent);text-decoration:none;font-size:0.9rem;white-space:nowrap}
 .tabs{display:flex;gap:0.5rem;max-width:800px;margin:0.7rem auto 0;overflow-x:auto}
-.tabs button,.tabs a.tab-pill{text-decoration:none;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:0.45rem 1rem;font-size:0.9rem;cursor:pointer;white-space:nowrap}
+.tabs button{text-decoration:none;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:0.45rem 1rem;font-size:0.9rem;cursor:pointer;white-space:nowrap}
 .range-box{margin:0 0 0.8rem;padding:0.7rem 0.8rem;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
 .range-row{display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;margin-top:0.4rem}
 .range-row{flex-wrap:nowrap}
@@ -64,7 +64,7 @@ main{max-width:800px;margin:0 auto;padding:1rem 1rem calc(84px + env(safe-area-i
 .muted{color:var(--muted);font-size:0.9rem}
 .small{font-size:0.8rem}
 .hidden{display:none!important}
-@media(max-width:440px){.tabs.has-share{gap:0.35rem}.tabs.has-share button,.tabs.has-share a.tab-pill{padding:0.45rem 0.65rem;font-size:0.84rem}}
+@media(max-width:440px){.tabs.has-share{gap:0.35rem}.tabs.has-share button{padding:0.45rem 0.65rem;font-size:0.84rem}}
 .badge.shared{background:#16324a;color:#7cc4fa}
 .share-status{margin-top:0.2rem;color:#7cc4fa}
 .share-status.off{color:var(--muted)}
@@ -348,7 +348,6 @@ body.kb-open .bottom-tabs { display:none; }
     <button data-tab="upload" class="active">Upload</button>
     <button data-tab="decks">My Decks</button>
     <button data-tab="share" id="shareTab" class="hidden">🔗 Shared</button>
-    <a id="progressLink" class="tab-pill" href="./index.html#progress">📊 Progress</a>
   </nav>
 </header>
 
