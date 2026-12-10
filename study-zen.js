@@ -351,8 +351,14 @@
     eachVid(function (v) { try { v.pause(); } catch (e) {} });
     ambPause();
   }
+  function zenShowing() {   // Study Zen scene actually on screen (a quiz view is open and the background is Study Zen)
+    return !!(document.body.classList.contains('cozy-on') && activeView());
+  }
   function ambOnForeground() {
     if (!amb.session || document.hidden) return;   // never autoplay if the user had sound off
+    // Tapping another bottom tab (Progress, Flashcards, Projections) fires window blur + focus. That focus must not restart
+    // the ambiance once Study Zen is no longer on screen; it resumes when the user comes back to the quiz (applyCore).
+    if (!zenShowing()) return;
     armGestureResume();   // iOS often needs one tap after returning, even if resume() looks successful
     if (ambFgT) clearTimeout(ambFgT);
     ambFgT = setTimeout(function () {
@@ -675,6 +681,9 @@
     setHeight(view);
     mo.takeRecords();
     ambSync(true, p.scene);
+    // Returning to the quiz with the ambiance still "On" (it was paused while on another tab): the tap that brought us back
+    // is a user gesture, so try now; if iOS still refuses, the next tap restarts it (needsGesture + gesture resume).
+    if (amb.session && !ambIsLive()) { amb.needsGesture = true; armGestureResume(); }
     eachVid(function (v, k) {
       if (p.scene !== k || still || document.hidden) { try { v.pause(); } catch (e) {} }
       else if (v.paused) {
