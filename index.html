@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261210e -->
+<!-- build:20261210f -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -114,7 +114,13 @@
   .fp-chip .fp-cnt { flex:none; color:var(--muted); font-size:0.75rem; }
   .fp-chip.sel { border-color:var(--accent); background:rgba(29,155,240,0.12); }
   .fp-chip.sel .fp-num { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .fp-bar { position:sticky; bottom:calc(66px + env(safe-area-inset-bottom)); margin-top:0.9rem; background:rgba(26,35,50,0.97); border:1px solid var(--border); border-radius:14px; padding:0.6rem 0.7rem; display:flex; align-items:center; gap:0.5rem; box-shadow:0 -6px 18px rgba(0,0,0,0.35); z-index:5; }
+  .fp-bar { position:sticky; bottom:calc(66px + env(safe-area-inset-bottom)); margin-top:0.9rem; background:rgba(26,35,50,0.97); border:1px solid var(--border); border-radius:14px; padding:0.55rem 0.7rem 0.6rem; display:flex; flex-direction:column; gap:0.5rem; box-shadow:0 -6px 18px rgba(0,0,0,0.35); z-index:5; }
+  .fp-bar-row { display:flex; align-items:center; gap:0.5rem; }
+  .fp-bar .fp-style { margin:0; display:flex; align-items:center; gap:0.55rem; }
+  .fp-bar .fp-style-label { margin:0; flex:none; font-size:0.8rem; }
+  .fp-bar .fp-style-tog { flex:1; min-width:0; gap:0.25rem; padding:3px; border:1px solid var(--border); border-radius:12px; background:rgba(15,20,25,0.6); }
+  .fp-bar .fp-style-btn { min-height:40px; border-radius:9px; border-color:transparent; background:transparent; font-size:0.9rem; padding:0.4rem 0.4rem; white-space:nowrap; }
+  .fp-bar .fp-style-btn.active { border-color:var(--accent); background:rgba(29,155,240,0.18); color:#fff; }
   .fp-sum { flex:1; min-width:0; font-size:0.85rem; color:var(--muted); line-height:1.25; }
   .fp-sum strong { color:var(--text); }
   .fp-bar button, .fd-actions button { min-height:44px; border:none; border-radius:10px; padding:0 1rem; font:inherit; font-size:0.95rem; font-weight:600; cursor:pointer; }
@@ -357,17 +363,19 @@
       <h2 class="fp-head">Pick body parts</h2>
       <p class="fp-hint">Tap them in the order you want to study. Tap again to remove.</p>
       <div class="fp-grid" id="fp-grid"></div>
-      <div class="fp-style" id="fp-style" role="group" aria-label="Answer style">
-        <div class="fp-style-label">Answer style</div>
-        <div class="fp-style-tog">
-          <button type="button" class="fp-style-btn" id="fp-style-type" aria-pressed="true">Type answers</button>
-          <button type="button" class="fp-style-btn" id="fp-style-mc" aria-pressed="false">Multiple choice</button>
-        </div>
-      </div>
       <div class="fp-bar">
-        <div class="fp-sum" id="fp-sum">Nothing picked yet</div>
-        <button class="btn-secondary" id="fp-clear" type="button">Clear</button>
-        <button class="btn-primary" id="fp-start" type="button" disabled>Start</button>
+        <div class="fp-style" id="fp-style" role="group" aria-label="Answer style">
+          <div class="fp-style-label">Answer style</div>
+          <div class="fp-style-tog">
+            <button type="button" class="fp-style-btn" id="fp-style-type" aria-pressed="true">Type answers</button>
+            <button type="button" class="fp-style-btn" id="fp-style-mc" aria-pressed="false">Multiple choice</button>
+          </div>
+        </div>
+        <div class="fp-bar-row">
+          <div class="fp-sum" id="fp-sum">Nothing picked yet</div>
+          <button class="btn-secondary" id="fp-clear" type="button">Clear</button>
+          <button class="btn-primary" id="fp-start" type="button" disabled>Start</button>
+        </div>
       </div>
     </div>
     <div id="focus-done" class="hidden">
@@ -3916,7 +3924,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261210e"></script>
+<script src="./study-zen.js?v=20261210f"></script>
 <script src="./welcome.js?v=20261209e" defer></script>
 </body>
 </html>
