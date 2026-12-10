@@ -51,7 +51,7 @@
 
   // 2. Three compact feature cards
   var cards = [
-    { img: 'feat-quiz.webp', alt: 'A multiple-choice projections quiz question on XRaySavvy', title: 'Projections quizzes and flashcards', desc: 'Practice CR angle and location.', action: 'quiz' },
+    { img: 'feat-quiz.webp?v=20261210h', alt: 'A multiple-choice projections quiz question on XRaySavvy', title: 'Projections quizzes and flashcards', desc: 'Practice CR angle and location.', action: 'quiz' },
     { img: 'feat-upload.webp', alt: 'The Upload & Quiz page with a Tap to choose a file box', title: 'Upload & Cram', desc: 'Turn your personal notes or class PowerPoint slides into a quiz', href: './upload.html' },
     { img: 'feat-zen-fire-wide.webp', alt: 'The Study Zen winter cabin with its fireplace, window, mug and book', title: 'Study Zen', desc: 'Your own study room with live backgrounds and white noise.', action: 'zen' }
   ];
