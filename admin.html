@@ -75,6 +75,9 @@
   .vis-lists h3 { margin:0.7rem 0 0; font-size:0.82rem; color:var(--muted); font-weight:600; }
   .vis-day td, .vis-day th { padding:0.32rem 0.25rem 0.32rem 0; }
   .vis-name { word-break:break-word; }
+  .zen-range { display:flex; flex-wrap:wrap; gap:0.4rem; margin:0.2rem 0 0.4rem; }
+  .icon-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .zen-sub { color:var(--muted); font-size:0.78rem; margin-top:0.15rem; }
 </style>
 </head>
 <body>
@@ -95,6 +98,7 @@
     <div id="tutor"></div>
     <div id="signups"></div>
     <div id="visitors"></div>
+    <div id="zen"></div>
     <div id="fcmod"></div>
     <div id="fcshared"></div>
     <div id="cards"></div>
@@ -303,6 +307,88 @@
     } catch (e) { renderVisitors(null, 'Visitors unavailable: ' + (e.message || e)); }
   }
 
+  // ---- Study Zen time (owner-only RPC admin_zen_stats; days counted in America/Chicago) ----
+  var zenDays = 30, includeOwnZen = false;
+  var ZEN_SCENES = { cabin: 'Winter Cabin', rainy: 'Castle' };
+  function zenMin(sec) {
+    sec = sec || 0;
+    if (sec < 60) return sec + ' s';
+    var m = sec / 60;
+    return (m >= 100 ? Math.round(m).toLocaleString('en-US') : String(Math.round(m * 10) / 10)) + ' min';
+  }
+  function zenHm(sec) {
+    var m = Math.round((sec || 0) / 60);
+    return m >= 60 ? (Math.floor(m / 60) + ' h ' + (m % 60) + ' min') : '';
+  }
+  function renderZen(data, err) {
+    var box = $('zen'); box.textContent = '';
+    var c = el('section', 'card'), head = el('div', 'su-head');
+    head.appendChild(el('h2', '', '🔥 Study Zen time'));
+    var btn = el('button', 'icon-btn', '↻ Refresh'); btn.type = 'button';
+    btn.onclick = function () { btn.disabled = true; btn.textContent = 'Loading…'; loadZen(); };
+    head.appendChild(btn); c.appendChild(head);
+    var rng = el('div', 'zen-range');
+    [[7, 'Last 7 days'], [30, 'Last 30 days'], [0, 'All time']].forEach(function (o) {
+      var b = el('button', 'icon-btn' + (zenDays === o[0] ? ' on' : ''), o[1]); b.type = 'button';
+      b.setAttribute('aria-pressed', String(zenDays === o[0]));
+      b.onclick = function () { zenDays = o[0]; loadZen(); };
+      rng.appendChild(b);
+    });
+    c.appendChild(rng);
+    var tog = el('label', 'vis-tog');
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = includeOwnZen;
+    cb.onchange = function () { includeOwnZen = !!cb.checked; loadZen(); };
+    tog.appendChild(cb); tog.appendChild(document.createTextNode('Include my own sessions'));
+    c.appendChild(tog);
+    if (!data) { c.appendChild(el('div', 'err', err || 'Study Zen time unavailable.')); box.appendChild(c); return; }
+    var range = (data.range_start && data.range_end) ? (fmtDay(data.range_start) + ' – ' + fmtDay(data.range_end)) : 'all time';
+    c.appendChild(el('p', 'src', range + ' · Central (CT) · time counts only while a scene is on screen and the page is open in front. Your own sessions are hidden unless you include them.'));
+    var tot = data.totals || {};
+    var s = el('div', 'stats su-stats');
+    var stats = [
+      [Math.round((tot.seconds || 0) / 60).toLocaleString('en-US'), 'Total minutes', zenHm(tot.seconds)],
+      [fmt(tot.sessions), 'Sessions', ''],
+      [zenMin(tot.avg_seconds), 'Average session', ''],
+      [fmt(tot.unique_visitors), 'Unique browsers', '']
+    ];
+    stats.forEach(function (x) {
+      var st = el('div', 'stat'); st.appendChild(el('div', 'n', x[0])); st.appendChild(el('div', 'l', x[1]));
+      if (x[2]) st.appendChild(el('div', 'zen-sub', x[2]));
+      s.appendChild(st);
+    });
+    c.appendChild(s);
+    var wrap = el('div', 'vis-lists');
+    wrap.appendChild(el('h3', '', 'Most-used scenes'));
+    var rows = data.scenes || [];
+    if (!rows.length) wrap.appendChild(el('div', 'raw', 'No Study Zen sessions recorded yet.'));
+    else {
+      var tb = el('table'), r0 = el('tr');
+      r0.appendChild(el('th', '', '')); ['Minutes', 'Sessions', 'Avg'].forEach(function (h) { r0.appendChild(el('th', 'num', h)); });
+      tb.appendChild(r0);
+      rows.forEach(function (row) {
+        var tr = el('tr');
+        tr.appendChild(el('td', 'vis-name', ZEN_SCENES[row.scene] || row.scene));
+        tr.appendChild(el('td', 'num', Math.round((row.seconds || 0) / 60).toLocaleString('en-US')));
+        tr.appendChild(el('td', 'num', fmt(row.sessions)));
+        tr.appendChild(el('td', 'num', zenMin(row.avg_seconds)));
+        tb.appendChild(tr);
+      });
+      wrap.appendChild(tb);
+    }
+    c.appendChild(wrap);
+    c.appendChild(el('div', 'note', 'Tracking starts when this feature ships; there is no history before that. A session is one stretch on one scene (a break of 5 minutes or less, such as switching apps, continues the same session). Sessions under 10 seconds are not recorded. Only a random browser id is stored, never a name, email, or account.'));
+    box.appendChild(c);
+  }
+  async function loadZen() {
+    if (window.__USAGE_MOCK) { renderZen(window.__USAGE_MOCK.zen || { totals: {}, scenes: [] }, null); return; }
+    try {
+      var sb = await XRS.client();
+      var r = await sb.rpc('admin_zen_stats', { p_days: zenDays, p_include_owner: includeOwnZen });
+      if (r.error) throw r.error;
+      renderZen(r.data, null);
+    } catch (e) { renderZen(null, 'Study Zen time unavailable: ' + (e.message || e)); }
+  }
+
   // ---- Recent sign-ups (owner-only RPC admin_recent_signups; full email, owner only) ----
   var CT = 'America/Chicago';
   function ctTime(iso) { return new Date(iso).toLocaleString('en-US', { timeZone: CT, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT'; }
@@ -442,7 +528,7 @@
 
   // window.__USAGE_MOCK lets a test render the page without a live session.
   async function load() {
-    if (window.__USAGE_MOCK) { show('dash'); render(window.__USAGE_MOCK.worker, window.__USAGE_MOCK.db, {}); if (window.__TUTOR_MOCK) mountTutor({ mock: window.__TUTOR_MOCK }); loadSignups(); loadVisitors(); loadMod(); loadShared(); return; }
+    if (window.__USAGE_MOCK) { show('dash'); render(window.__USAGE_MOCK.worker, window.__USAGE_MOCK.db, {}); if (window.__TUTOR_MOCK) mountTutor({ mock: window.__TUTOR_MOCK }); loadSignups(); loadVisitors(); loadZen(); loadMod(); loadShared(); return; }
     var sb, session;
     try { sb = await XRS.client(); session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
     if (!session || !session.user || session.user.id !== OWNER_ID) { show('private'); return; }
@@ -452,7 +538,7 @@
       .catch(function (e) { errs.worker = 'Worker counts unavailable: ' + e.message; return null; });
     var dP = sb.rpc('admin_usage').then(function (r) { if (r.error) throw r.error; return r.data; })
       .catch(function (e) { errs.db = 'Database stats unavailable: ' + (e.message || e); return null; });
-    var sP = loadSignups(); loadVisitors(); loadMod(); loadShared();
+    var sP = loadSignups(); loadVisitors(); loadZen(); loadMod(); loadShared();
     var res = await Promise.all([wP, dP]);
     if (!res[0] && !res[1] && /private|not allowed/i.test((errs.worker || '') + (errs.db || ''))) { show('private'); return; }
     show('dash'); render(res[0], res[1], errs); mountTutor({});
