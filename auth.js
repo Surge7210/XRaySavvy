@@ -572,7 +572,7 @@
       sheet.appendChild(seg);
       sheet.appendChild(ta); sheet.appendChild(count);
       sheet.appendChild(sendBtn); sheet.appendChild(msg);
-      sheet.appendChild(h('div', { class: 'xrs-note', text: 'Sent with your account so we know who it is from. Never include patient info.' }));
+      sheet.appendChild(h('div', { class: 'xrs-note', text: 'Sent with your account so we know who it is from.' }));
       sendBtn.onclick = async function () {
         var text = ta.value.trim();
         if (text.length < IDEA_MIN) { ta.focus(); return say('Please write a little more (at least ' + IDEA_MIN + ' characters).'); }
