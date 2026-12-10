@@ -21,6 +21,10 @@
       rainy: { ogg: './assets/amb-castle-dragon-valley.ogg', mp3: './assets/amb-castle-dragon-valley.mp3' }   // 84s CC0 dragon-valley loop; old rainy files kept
     }
   };
+  // Still-image choice in the Study Zen menu (Motion: Moving / Still). false = hidden, Moving is always used (the saved
+  // still=1 pref is kept but ignored, so turning this back to true restores everyone's saved choice). The automatic still
+  // fallbacks keep working either way: iOS Low Power Mode autoplay refusal (stillForced) and prefers-reduced-motion.
+  const SHOW_STILL_TOGGLE = false;
   var K = { on: 'xrs-cozy-live-on', scene: 'xrs-cozy-live-scene', size: 'xrs-cozy-live-size', frost: 'xrs-cozy-live-frost', still: 'xrs-cozy-live-still', amb: 'xrs-cozy-live-amb', vol: 'xrs-cozy-live-vol', focus: 'xrs-cozy-live-focus', bg: 'xrs-cozy-live-bg', bgUid: 'xrs-cozy-live-bg-uid', bgDirty: 'xrs-cozy-live-bg-dirty', celeb: 'xrs-cozy-live-celeb' };
   // Who may use Study Zen (the Background chooser unlocks it). false = owner account only (same id gate as before).
   // ROLLOUT — flip these two together:
@@ -611,7 +615,7 @@
     ['touchend', 'click'].forEach(function (ev) {
       document.addEventListener(ev, function () {
         if (!isOwner() || !scene) return;
-        if (stillForced && !(pref().still) && !reduce.matches) { stillForced = false; playFails = 0; apply(); return; }
+        if (stillForced && !(SHOW_STILL_TOGGLE && pref().still) && !reduce.matches) { stillForced = false; playFails = 0; apply(); return; }
         var want = /sc-rainy/.test(scene.className) ? videos.rainy : videos.cabin;
         if (document.body.classList.contains('cozy-on') && want && want.paused && !/still/.test(scene.className)) apply();
       }, { passive: true });
@@ -658,7 +662,7 @@
       return;
     }
     if (!p.celeb) { try { if (window.XRSHoliday) XRSHoliday.clear(); } catch (e3) {} try { if (typeof clearConfetti === 'function') clearConfetti(); } catch (e4) {} }
-    var still = p.still || stillForced || reduce.matches;
+    var still = (SHOW_STILL_TOGGLE && p.still) || stillForced || reduce.matches;   // saved Still pref only counts while its toggle is shown
     buildScene(); ensureSceneAssets(p, still);
     scene.className = 'sc-' + p.scene + (still ? ' still' : '');
     clearMarks();
@@ -751,7 +755,7 @@
     panel.innerHTML =
       seg('Background', 'bg', [['classic', 'Classic'], ['cozy', 'Study Zen']], p.on ? 'cozy' : 'classic') +
       seg('Scene', 'scene', [['cabin', 'Winter Cabin'], ['rainy', 'Castle']], p.scene, true) +
-      ((p.scene === 'rainy' || (CABIN_VIDEO && COZY_DOCK_V2)) ? seg('Motion', 'still', [['0', 'Moving'], ['1', 'Still']], p.still ? '1' : '0', true) : '') +
+      (SHOW_STILL_TOGGLE && (p.scene === 'rainy' || (CABIN_VIDEO && COZY_DOCK_V2)) ? seg('Motion', 'still', [['0', 'Moving'], ['1', 'Still']], p.still ? '1' : '0', true) : '') +
       seg('Celebrations (confetti &amp; Santa streak)', 'celeb', [['0', 'Off'], ['1', 'On']], p.celeb ? '1' : '0', true) +
       seg('Card size', 'size', [['80', '80%'], ['65', '65%'], ['50', '50%']], p.size, true) +
       (SHOW_SEE_THROUGH ? seg('See-through', 'frost', [['light', 'Light'], ['medium', 'Medium'], ['clear', 'Clear']], p.frost, true) : '') +
