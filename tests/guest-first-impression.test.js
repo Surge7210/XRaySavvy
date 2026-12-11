@@ -7,9 +7,9 @@ const path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const index = read('index.html'), upload = read('upload.html'), auth = read('auth.js'), welcome = read('welcome.js');
 
-test('intro: no fake loading bar or timer; Enter + Skip; first visit ever only', () => {
+test('intro: no fake loading bar or timer; Enter only; first visit ever only', () => {
   assert.ok(!/sp-load|sp-pct|setTimeout\(hide,\s*4000\)/.test(index), 'old loading bar / 4s timer is gone');
-  assert.ok(/class="sp-enter">Enter</.test(index) && /class="sp-skip">Skip</.test(index));
+  assert.ok(/class="sp-enter">Enter</.test(index)); assert.ok(!/sp-skip/.test(index), "Skip link removed; Enter is the only way out (plus Esc)"); assert.ok(/function centerLogo/.test(index));
   assert.ok(/role', 'dialog'/.test(index) && /aria-modal/.test(index));
   assert.ok(/localStorage\.getItem\(SEEN_KEY\)/.test(index) && /xraysavvy\.intro\.v1/.test(index), 'first-visit flag lives in localStorage');
   assert.ok(!/xraysavvy\.splash\.shown/.test(index), 'no per-session flag any more');

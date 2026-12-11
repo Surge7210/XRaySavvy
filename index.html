@@ -246,6 +246,7 @@
   #xrs-splash { position:fixed; inset:0; z-index:20000; display:flex; align-items:center; justify-content:center; text-align:center; overflow-y:auto; padding:max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); background:radial-gradient(ellipse at 50% 35%, #16324a 0%, var(--bg) 62%); color:var(--text); opacity:1; transition:opacity .45s ease; }
   #xrs-splash.out { opacity:0; pointer-events:none; }
   #xrs-splash .sp-in { max-width:420px; width:100%; margin:auto; display:flex; flex-direction:column; align-items:center; animation:sp-rise .6s ease-out both; }
+  #xrs-splash .sp-logo-block { display:flex; flex-direction:column; align-items:center; margin:0; }   /* logo + word, centered midway between the two headlines (equal space above and below), set on open */
   #xrs-splash .sp-logo { width:64px; height:64px; margin:0 auto .95rem; border-radius:14px; overflow:hidden; background:transparent; display:flex; align-items:center; justify-content:center; box-shadow:0 8px 30px rgba(29,155,240,.35); }
   #xrs-splash .sp-logo img { width:64px; height:64px; display:block; }
   #xrs-splash .sp-brand { color:var(--accent); font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:.8rem; margin:0 0 1.35rem; }
@@ -254,8 +255,7 @@
   #xrs-splash .sp-bot { margin:1.2rem 0 .55rem; }
   #xrs-splash .sp-sub { margin:0 0 1.6rem; color:var(--muted); font-size:1.05rem; }
   #xrs-splash .sp-enter { min-width:200px; min-height:52px; padding:.75rem 2rem; border:none; border-radius:999px; background:var(--accent); color:#fff; font:inherit; font-size:1.1rem; font-weight:800; letter-spacing:.04em; cursor:pointer; -webkit-tap-highlight-color:transparent; box-shadow:0 8px 24px rgba(29,155,240,.35); }
-  #xrs-splash .sp-skip { min-height:44px; margin-top:.5rem; padding:.55rem 1.1rem; border:none; background:none; color:var(--muted); font:inherit; font-size:.9rem; text-decoration:underline; text-underline-offset:3px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-  #xrs-splash .sp-enter:focus-visible, #xrs-splash .sp-skip:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+  #xrs-splash .sp-enter:focus-visible { outline:3px solid #fff; outline-offset:3px; }
   @keyframes sp-rise { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion: reduce) { #xrs-splash, #xrs-splash .sp-in { transition:none; animation:none; } }
 
@@ -321,16 +321,29 @@
   el.id = 'xrs-splash'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sp-title');
   el.innerHTML = '<div class="sp-in">' +
     '<h2 class="sp-top" id="sp-title">Not just an app.</h2>' +
-    '<div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-128.png?v=20261210i" srcset="./logo-preview/xraysavvy-app-icon-128.png?v=20261210i 2x, ./logo-preview/xraysavvy-app-icon-192.png?v=20261210i 3x" alt="" width="64" height="64" decoding="async"></div>' +
-    '<p class="sp-brand">XRaySavvy</p>' +
+    '<div class="sp-logo-block"><div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-128.png?v=20261210i" srcset="./logo-preview/xraysavvy-app-icon-128.png?v=20261210i 2x, ./logo-preview/xraysavvy-app-icon-192.png?v=20261210i 3x" alt="" width="64" height="64" decoding="async"></div>' +
+    '<p class="sp-brand">XRaySavvy</p></div>' +
     '<p class="sp-bot">Your own<br>study room.</p>' +
     '<p class="sp-sub">Made by current students, for students.</p>' +
-    '<button type="button" class="sp-enter">Enter</button>' +
-    '<button type="button" class="sp-skip">Skip</button></div>';
+    '<button type="button" class="sp-enter">Enter</button></div>';
+  // Put the logo block exactly midway between the bottom of "Not just an app." and the top of "Your own study room.".
+  function centerLogo() {
+    var blk = el.querySelector('.sp-logo-block'), top = el.querySelector('.sp-top'), bot = el.querySelector('.sp-bot');
+    if (!blk || !top || !bot) return;
+    blk.style.marginTop = '0px'; blk.style.marginBottom = '0px';
+    var r = function (n) { var q = n.getBoundingClientRect(); return { t: q.top, b: q.bottom }; };
+    var a = r(top).b, z = r(bot).t, q = r(blk);
+    var shift = (a + z) / 2 - (q.t + q.b) / 2;          // > 0: move the block down
+    var bh = q.b - q.t, free = (z - a) - bh;              // space left to share above and below
+    if (!(free > 0)) return;
+    blk.style.marginTop = Math.max(0, free / 2 + shift).toFixed(2) + 'px';
+    blk.style.marginBottom = Math.max(0, free / 2 - shift).toFixed(2) + 'px';
+  }
   var done = false;
   function hide() {
     if (done) return; done = true;
     document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('resize', centerLogo);
     document.documentElement.style.overflow = '';
     if (reduce) { el.remove(); return; }
     el.classList.add('out'); setTimeout(function () { el.remove(); }, 500);
@@ -338,16 +351,17 @@
   function onKey(e) {
     if (e.key === 'Escape') { hide(); return; }
     if (e.key === 'Tab') {   // keep keyboard focus inside the intro while it is open
-      var b = [el.querySelector('.sp-enter'), el.querySelector('.sp-skip')];
-      var i = b.indexOf(document.activeElement);
-      e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus();
+      e.preventDefault(); try { el.querySelector('.sp-enter').focus({ preventScroll: true }); } catch (x) {}
     }
   }
   el.querySelector('.sp-enter').addEventListener('click', hide);
-  el.querySelector('.sp-skip').addEventListener('click', hide);
   document.addEventListener('keydown', onKey, true);
   document.documentElement.style.overflow = 'hidden';
   document.body.appendChild(el);
+  centerLogo();
+  window.addEventListener('resize', centerLogo);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(centerLogo);
+  var lg = el.querySelector('.sp-logo img'); if (lg && !lg.complete) lg.addEventListener('load', centerLogo);
   try { el.querySelector('.sp-enter').focus({ preventScroll: true }); } catch (e) {}
 })();
 </script>
