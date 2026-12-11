@@ -175,7 +175,7 @@
     var cap = h('div', { class: 'xrs-f50-cap' });
     var box = h('div', { class: 'xrs-f50', id: 'xrs-f50', style: 'display:none' }, [
       h('div', { class: 'xrs-f50-top' }, [pill, count]), bar, cap,
-      h('p', { class: 'xrs-f50-sub', text: 'The first ' + FOUNDING_CAP + ' members get Pro free for life. Today\'s Study Zen scenes stay free for everyone.' })]);
+      h('p', { class: 'xrs-f50-sub', text: 'The first ' + FOUNDING_CAP + ' members get Pro free for life. Current Study Zen scenes stay free for registered users.' })]);
     function set(n) {
       if (typeof n !== 'number' || !(n > 0)) { box.style.display = 'none'; return; }
       var taken = FOUNDING_CAP - n;
