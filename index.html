@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261211b -->
+<!-- build:20261211c -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -24,7 +24,7 @@
 <link rel="apple-touch-icon" href="./logo-preview/apple-touch-icon-180.png?v=20261204q">
 <script src="./deck-storage.js?v=1"></script>
 <script src="./auth.js?v=18"></script>
-<script src="./proj-tools.js?v=20261211b"></script>
+<script src="./proj-tools.js?v=20261211c"></script>
 <script src="./flashcards.js?v=16"></script>
 <script src="./holiday.js?v=20261201a"></script>
 <script src="./track.js?v=1" defer></script>
@@ -321,18 +321,52 @@
   el.id = 'xrs-splash'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sp-title');
   el.innerHTML = '<div class="sp-in">' +
     '<h2 class="sp-top" id="sp-title">Not just an app.</h2>' +
-    '<div class="sp-logo-block"><div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-128.png?v=20261211b" srcset="./logo-preview/xraysavvy-app-icon-128.png?v=20261211b 2x, ./logo-preview/xraysavvy-app-icon-192.png?v=20261211b 3x" alt="" width="64" height="64" decoding="async"></div>' +
+    '<div class="sp-logo-block"><div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-128.png?v=20261211c" srcset="./logo-preview/xraysavvy-app-icon-128.png?v=20261211c 2x, ./logo-preview/xraysavvy-app-icon-192.png?v=20261211c 3x" alt="" width="64" height="64" decoding="async"></div>' +
     '<p class="sp-brand">XRaySavvy</p></div>' +
     '<p class="sp-bot">Your own<br>study room.</p>' +
     '<p class="sp-sub">Made by current students, for students.</p>' +
     '<button type="button" class="sp-enter">Enter</button></div>';
-  // Put the logo block exactly midway between the bottom of "Not just an app." and the top of "Your own study room.".
+  // Put the logo block exactly midway between "Not just an app." and "Your own study room.", measured on the VISIBLE ink:
+  // from the bottom of the "p" in "app." down to the top of the hand icon, and from the bottom of "XRAYSAVVY" down to the
+  // top of "Your own". (Element boxes include line-height leading and the word's bottom margin, which made the block sit high.)
+  function inkMetrics(node, text) {
+    var cs = getComputedStyle(node);
+    var c = inkMetrics.ctx || (inkMetrics.ctx = document.createElement('canvas').getContext('2d'));
+    if (!c || typeof c.measureText('X').actualBoundingBoxAscent !== 'number') return null;
+    c.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    if (cs.textTransform === 'uppercase') text = text.toUpperCase();
+    var m = c.measureText(text);
+    return { asc: m.actualBoundingBoxAscent, desc: m.actualBoundingBoxDescent };
+  }
+  function baseline(node, atStart) {   // y of the text baseline (first line) via a zero-size inline-block probe
+    var p = document.createElement('span');
+    p.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+    if (atStart) node.insertBefore(p, node.firstChild); else node.appendChild(p);
+    var y = p.getBoundingClientRect().top; p.remove();
+    return y;
+  }
   function centerLogo() {
     var blk = el.querySelector('.sp-logo-block'), top = el.querySelector('.sp-top'), bot = el.querySelector('.sp-bot');
+    var logo = el.querySelector('.sp-logo'), brand = el.querySelector('.sp-brand');
     if (!blk || !top || !bot) return;
     blk.style.marginTop = '0px'; blk.style.marginBottom = '0px';
     var r = function (n) { var q = n.getBoundingClientRect(); return { t: q.top, b: q.bottom }; };
     var a = r(top).b, z = r(bot).t, q = r(blk);
+    var ink = false;
+    if (logo && brand) {
+      try {
+        var mt = inkMetrics(top, top.textContent), mb = inkMetrics(brand, brand.textContent);
+        var firstLine = ''; for (var n = bot.firstChild; n && n.nodeName !== 'BR'; n = n.nextSibling) if (n.nodeType === 3) firstLine += n.nodeValue;
+        var mo = inkMetrics(bot, firstLine.trim() || bot.textContent);
+        if (mt && mb && mo) {
+          a = baseline(top, false) + mt.desc;          // bottom ink of "Not just an app."
+          q = { t: r(logo).t, b: baseline(brand, false) + mb.desc };   // top of the hand icon .. bottom ink of "XRAYSAVVY"
+          z = baseline(bot, true) - mo.asc;            // top ink of "Your own"
+          ink = true;
+        }
+      } catch (e) { ink = false; }
+    }
+    if (!ink) { a = r(top).b; z = r(bot).t; q = r(blk); }
     var shift = (a + z) / 2 - (q.t + q.b) / 2;          // > 0: move the block down
     var bh = q.b - q.t, free = (z - a) - bh;              // space left to share above and below
     if (!(free > 0)) return;
@@ -3995,7 +4029,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261211b"></script>
-<script src="./welcome.js?v=20261211b" defer></script>
+<script src="./study-zen.js?v=20261211c"></script>
+<script src="./welcome.js?v=20261211c" defer></script>
 </body>
 </html>
