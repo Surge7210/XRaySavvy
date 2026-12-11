@@ -39,6 +39,19 @@
   }];
   window.XRS_FLASH_DECKS = DECKS;
 
+  // Built-in projection decks (Upper Extremity / Lower Extremity / Fluoro): "<Projection> Central Ray" -> the CR location,
+  // built from the same projection data the Projections tab uses (the data block on index.html; nothing is copied here).
+  // Open to guests. Added once, the first time the deck list is drawn; pages without that data block get none.
+  var projDecksAdded = false;
+  function addProjectionDecks() {
+    if (projDecksAdded || !window.XRS_PROJ) return;
+    var el = document.getElementById('data'), rows = null;
+    if (!el) return;
+    try { rows = JSON.parse(el.textContent); } catch (e) { return; }
+    projDecksAdded = true;
+    XRS_PROJ.buildProjectionDecks(rows).forEach(function (d) { d.enabled = true; DECKS.push(d); });
+  }
+
   var DAY = 86400000, MIN = 60000;
   function uid() { return (window.XRS && XRS.user && XRS.user.id) || 'guest'; }
   function key() { return 'xrs-flash-v1:' + uid(); }
@@ -117,6 +130,7 @@
 
   function renderHome() {
     deck = null;
+    addProjectionDecks();
     var h = '<h2 class="fc-h">Flashcards</h2>' + (SCHEDULING ? '<p class="fc-sub">Pick a deck. Your progress is private to you.</p><p class="fc-sync fc-sub" aria-live="polite">' + esc(syncText()) + '</p>' : '<p class="fc-sub">Pick a deck.</p>') + makeCta();
     var subs = {};
     DECKS.filter(function (d) { return d.enabled !== false; }).forEach(function (d) { (subs[d.subject] = subs[d.subject] || []).push(d); });
@@ -138,8 +152,8 @@
           '<button class="btn-primary fc-study" data-community="' + esc(sub) + '" type="button">Study</button></div>';
       });
     }
-    h += '<h3 class="fc-subject fc-shared-h">Decks Made by Students</h3>';
-    if (shared.cards.length) {
+    if (shared.cards.length) {   // heading only when there is at least one shared deck
+      h += '<h3 class="fc-subject fc-shared-h">Decks Made by Students</h3>';
       var ss = {};
       shared.cards.forEach(function (c) { (ss[c.subject] = ss[c.subject] || []).push(c); });
       h += '<p class="fc-sub">Made public by students. <b>Not reviewed by XRaySavvy</b> — check against your handouts.</p>';
