@@ -202,23 +202,36 @@
     videos.cabin = videos.rainy = null;
     if (scene) { scene.remove(); scene = null; }
   }
+  // Toolbar-stable viewport height. On iPhone Safari the toolbars collapse/expand while the page scrolls and
+  // innerHeight changes by ~60-120px each time. Sizing the Zen view (and its bottom room) from that live value
+  // moved the card and changed the document height mid-scroll, which showed up as a shake (Cabin: tall card).
+  // On touch devices we size from the largest height seen at this width instead; width changes (rotation) reset it.
+  var stW = 0, stH = 0, lastVH = 0, lastVW = 0, lastPadKey = '';
+  function stableInner() {
+    var w = window.innerWidth, ih = window.innerHeight;
+    var touch = (typeof isIOS !== 'undefined' && isIOS) || (window.matchMedia && matchMedia('(pointer:coarse)').matches);
+    if (!touch || w !== stW) { stW = w; stH = ih; }
+    else if (ih > stH) stH = ih;
+    return stH;
+  }
   function setHeight(view) {
+    var ihS = stableInner();
     var top = view.getBoundingClientRect().top + window.scrollY;
     var tabs = document.querySelector('.bottom-tabs');
     var focus = document.body.classList.contains('cz-focus');
     var tb = focus ? 0 : (tabs ? tabs.offsetHeight : 0);
     var reserve = 60;
     if (COZY_DOCK_V2 && dock && !dock.hidden) reserve = dock.offsetHeight + (focus ? 20 : 14);
-    var h = Math.max(260, window.innerHeight - top - tb - reserve);
-    document.body.style.setProperty('--cz-h', h + 'px');
+    var h = Math.max(260, ihS - top - tb - reserve);
+    if (document.body.style.getPropertyValue('--cz-h') !== h + 'px') document.body.style.setProperty('--cz-h', h + 'px');
     // Castle only: pin the card just under the castle base when there is enough room above the dock.
     // Video frame: dragons ~25-30%, castle ~30-47%. Pin at ~44% of the viewport (owner red line,
     // just under the castle). Use visualViewport / fallback so Safari toolbars are accounted for.
     // If the remaining band is too short (e.g. a short phone with tabs shown), fall back to the
     // normal centered card; the long-question page-scroll fix below still applies.
-    document.body.classList.remove('cz-castle-pin');
-    document.body.style.removeProperty('--cz-castle-pad');
-    document.body.style.removeProperty('--cz-castle-max');
+    if (document.body.classList.contains('cz-castle-pin')) document.body.classList.remove('cz-castle-pin');
+    if (document.body.style.getPropertyValue('--cz-castle-pad')) document.body.style.removeProperty('--cz-castle-pad');
+    if (document.body.style.getPropertyValue('--cz-castle-max')) document.body.style.removeProperty('--cz-castle-max');
     if (document.body.classList.contains('cz-rainy')) {
       var vv = window.visualViewport;
       var vhC = (vv && vv.height) ? vv.height : window.innerHeight;
@@ -250,23 +263,36 @@
     // Dock v2: if a long question makes the card taller than the free space, add room below it so the page can
     // scroll the whole card above the fixed dock (no padding when the card fits).
     if (COZY_DOCK_V2) {
-      view.style.paddingBottom = '';
       var cd = view.querySelector('.cz-card'), dkH = (dock && !dock.hidden) ? dock.offsetHeight : 0;
       if (cd && dkH) {
-        var dockTop = dock.getBoundingClientRect().top;   // fixed: viewport position
-        var over = cd.getBoundingClientRect().bottom + window.scrollY - dockTop;   // card bottom in page coords vs dock at scroll 0
-        if (over > -8) {
-          // The page must be able to scroll by `over` + a small gap. Padding can be partly absorbed by min-height, so top up until it is.
-          var pb = 0, req = window.innerHeight + over + 14;
-          for (var k = 0; k < 4; k++) {
-            var need = req - document.documentElement.scrollHeight;
-            if (need <= 0.5) break;
-            pb += Math.ceil(need); view.style.paddingBottom = pb + 'px';
+        // Only redo the padding when its inputs changed. Clearing and re-adding it shrinks the document for an
+        // instant, which clamps the scroll position; doing that on every viewport event made the page shake.
+        var padKey = [view.id, ihS, window.innerWidth, Math.round(cd.getBoundingClientRect().height), dkH, Math.round(top), tb, focus ? 1 : 0].join('|');
+        if (padKey !== lastPadKey || view.style.paddingBottom === '') {
+          lastPadKey = padKey;
+          var sy0 = window.scrollY;
+          var prevPb = view.style.paddingBottom;
+          view.style.paddingBottom = '';
+          // dock position as if the toolbar were collapsed, so toolbar-only changes do not change the result
+          var dockTop = dock.getBoundingClientRect().top + (ihS - window.innerHeight);
+          var over = cd.getBoundingClientRect().bottom + window.scrollY - dockTop;   // card bottom in page coords vs dock at scroll 0
+          var pbOut = '';
+          if (over > -8) {
+            // The page must be able to scroll by `over` + a small gap. Padding can be partly absorbed by min-height, so top up until it is.
+            var pb = 0, req = ihS + over + 14;
+            for (var k = 0; k < 4; k++) {
+              var need = req - document.documentElement.scrollHeight;
+              if (need <= 0.5) break;
+              pb += Math.ceil(need); view.style.paddingBottom = pb + 'px';
+            }
+            pbOut = view.style.paddingBottom;
           }
+          if (view.style.paddingBottom !== pbOut) view.style.paddingBottom = pbOut;
+          if (Math.abs(window.scrollY - sy0) > 0.5) window.scrollTo(0, sy0);   // undo any clamp from the clear above
         }
-      }
+      } else if (view.style.paddingBottom) { view.style.paddingBottom = ''; lastPadKey = ''; }
       if (!cardRO && window.ResizeObserver) {
-        cardRO = new ResizeObserver(function () { var v = document.body.classList.contains('cozy-on') && activeView(); if (v) setHeight(v); });
+        cardRO = new ResizeObserver(function () { schedViewport(true); });
         cozyCards().forEach(function (c) { cardRO.observe(c); });
       }
     }
@@ -775,15 +801,30 @@
       '<div class="cz-row cz-dep"><div class="cz-lab">Volume</div><div class="cz-vol"><input type="range" id="cozy-vol" min="0" max="1" step="0.05" value="' + p.vol + '" aria-label="Ambiance volume"></div>' +
       '<div class="cz-note">Starts muted each visit; tap to turn on.' + (isIOS ? ' On iPhone, the silent switch also mutes it.' : '') + '</div></div>');
   }
+  var vpRaf = 0, vpForce = false, vpBusy = false;
+  function schedViewport(force) {
+    if (force) vpForce = true;
+    if (vpRaf) return;
+    vpRaf = requestAnimationFrame(function () {
+      vpRaf = 0; var f = vpForce; vpForce = false;
+      if (vpBusy) return;
+      var v = document.body.classList.contains('cozy-on') && activeView(); if (!v) return;
+      var vv = window.visualViewport, vh = (vv && vv.height) ? vv.height : window.innerHeight, w = window.innerWidth;
+      // Ignore height changes under 2px (and no width change) unless the card itself resized.
+      if (!f && w === lastVW && Math.abs(vh - lastVH) < 2) return;
+      lastVW = w; lastVH = vh;
+      vpBusy = true;
+      try { setHeight(v); } finally { vpBusy = false; }
+    });
+  }
   function wire() {
     mo = new MutationObserver(function () { apply(); });
     [quizView, mcView, focusQuiz, focusControls, uploadQuiz].forEach(function (el) { if (el) mo.observe(el, { attributes: true, attributeFilter: ['class'] }); });
-    function onViewport() { var v = document.body.classList.contains('cozy-on') && activeView(); if (v) setHeight(v); }
-    window.addEventListener('resize', onViewport);
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', onViewport);
-      window.visualViewport.addEventListener('scroll', onViewport);
-    }
+    // Viewport changes are coalesced to one run per frame, and tiny or toolbar-only height changes are ignored.
+    // The visualViewport 'scroll' event is NOT used: nothing in setHeight depends on the visual viewport offset,
+    // and iOS fires it constantly while the toolbars settle.
+    window.addEventListener('resize', function () { schedViewport(false); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { schedViewport(false); });
     document.addEventListener('visibilitychange', function () { if (document.hidden) ambOnHidden(); else ambOnForeground(); });
     window.addEventListener('pagehide', function () { ambOnHidden(); });
     window.addEventListener('pageshow', function () { if (!document.hidden) ambOnForeground(); });
