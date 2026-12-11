@@ -2625,7 +2625,13 @@ function pickFieldOptions(correctProj, field, want) {
       opts.push(part.value);
     });
   }
-  const pools = [same, rest].map(pool => {
+  // A Focused quiz on one small body part has only a projection or two in its pool: fall back to the full routine list
+  // (same body part first) so there are still 3 real choices.
+  const inPool = new Set(poolAll);
+  const wide = (Array.isArray(data) ? data : []).filter(p => p !== correctProj && !inPool.has(p) && !XRS_PROJ.isNonRoutine(p));
+  const wideSame = wide.filter(p => p.extremity === correctProj.extremity);
+  const wideRest = wide.filter(p => p.extremity !== correctProj.extremity);
+  const pools = [same, rest, wideSame, wideRest].map(pool => {
     let list = pool;
     if (field === 'rotation') list = pool.filter(hasRotation);
     return shuffle(list);
@@ -3412,7 +3418,7 @@ function showFocusDone() {
   document.getElementById('fd-list').innerHTML = focusGroups.map(g => pgBar(g.label, g.items.length ? (g.correct / g.items.length) * 100 : 0, g.correct + ' of ' + g.items.length + ' correct')).join('');
   window.scrollTo(0, 0);
   try {
-    const old = document.getElementById('xrs-nudge'); if (old && !document.getElementById('focus-done').contains(old)) old.remove();
+    const old = document.getElementById('xrs-nudge'); if (old) old.remove();   // a card from an earlier finish never reappears; XRS.nudge decides (once per session)
     // Signed-out guests only (auth.js decides): one small "save your score" card, once per session.
     if (total && window.XRS && XRS.nudge) XRS.nudge({ after: document.getElementById('fd-list'), text: `Quiz done: ${focusCorrect} of ${total} fully correct` });
   } catch (e) {}
