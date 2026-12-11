@@ -55,6 +55,7 @@
     nudge: nudge,
     nudgeAllowed: nudgeAllowed,
     founding: false,
+    foundingNumber: null,
     foundingSpots: foundingSpots,
     foundingSpotsCached: foundingSpotsCached
   };
@@ -134,14 +135,36 @@
       else if (DONE_MSG[a.type] && XRS.user) notice('All set', DONE_MSG[a.type], true);
     }
   }
+  // Gold pill under the member's name in their own account sheet: "Founding Member #N" (same gold style as the FOUNDING 50 pill).
+  // Shown only when the member has a founding number; everyone else sees nothing. Only the signed-in member's own number is ever read.
+  function foundingPillText() {
+    var n = XRS.foundingNumber;
+    return (XRS.founding && typeof n === 'number' && n > 0) ? 'Founding Member #' + n : '';
+  }
+  function paintFoundingPill() {
+    var t = foundingPillText();
+    var pill = document.getElementById('xrs-fm-pill');
+    if (!t) { if (pill) pill.remove(); return; }
+    if (!pill) {
+      var anchor = document.getElementById('xrs-email-shown');
+      if (!anchor || !anchor.parentNode) return;
+      pill = h('div', { class: 'xrs-fm-pill', id: 'xrs-fm-pill' });
+      anchor.parentNode.appendChild(pill);
+    }
+    pill.textContent = t;
+  }
+
   async function loadProfile(sb) {
     try {
-      var r = await sb.from('profiles').select('display_name, founding_member').maybeSingle();
+      // Own row only (RLS "profiles: read own"); founding_number is readable by the member for their own row.
+      var r = await sb.from('profiles').select('display_name, founding_member, founding_number').maybeSingle();
       XRS.profileName = (r.data && r.data.display_name) || (XRS.user && XRS.user.meta.display_name) || '';
       XRS.founding = !!(r.data && r.data.founding_member);
+      var fn = r.data && r.data.founding_number;
+      XRS.foundingNumber = (typeof fn === 'number' && fn > 0) ? fn : null;
       renderButton();
       var fb = document.getElementById('xrs-founding');
-      if (fb) fb.style.display = XRS.founding ? '' : 'none';
+      if (fb) { fb.style.display = XRS.founding ? '' : 'none'; paintFoundingPill(); }
     } catch (e) { }
   }
 
@@ -298,6 +321,7 @@
     '.xrs-f50-cap{margin-top:0.3rem;font-size:0.75rem;color:var(--muted,#8b98a5)}' +
     '.xrs-f50-sub{margin:0.45rem 0 0;font-size:0.82rem;color:var(--muted,#8b98a5);line-height:1.4}' +
     '.xrs-badge{margin-top:0.8rem;padding:0.65rem 0.8rem;border-radius:12px;background:linear-gradient(135deg,rgba(29,155,240,.18),rgba(0,186,124,.12));border:1px solid rgba(29,155,240,.45)}' +
+    '.xrs-fm-pill{display:inline-block;margin-top:0.3rem;font-size:0.68rem;font-weight:700;letter-spacing:0.04em;color:#f5d58a;background:rgba(245,197,81,.12);border:1px solid rgba(245,197,81,.35);border-radius:999px;padding:0.18rem 0.5rem;white-space:nowrap}' +
     '.xrs-badge b{display:block;font-size:1rem}.xrs-badge span{display:block;color:var(--muted,#8b98a5);font-size:0.85rem;margin-top:0.15rem}' +
     '.xrs-shares-h{margin:1.1rem 0 0.25rem;font-size:0.95rem;color:var(--muted,#8b98a5)}' +
     '.xrs-share{margin-top:0.55rem;padding:0.75rem 0.8rem;border:1px solid var(--border,#38444d);border-radius:12px;background:var(--bg,#0f1419)}' +
@@ -715,11 +739,12 @@
       };
       sheet.appendChild(h('label', { for: 'xrs-editname', text: 'Your name (shown as your initials)' })); sheet.appendChild(nameIn);
       sheet.appendChild(nameSave); sheet.appendChild(nameMsg);
-      // Founding Member (first 50 accounts). Number is kept internally only; not shown yet.
+      // Founding Member (first 50 accounts). Members with a founding number see a gold "Founding Member #N" pill.
       var badge = h('div', { class: 'xrs-badge', id: 'xrs-founding', style: XRS.founding ? '' : 'display:none' }, [
         h('b', { text: '🎖️ Founding Member' }),
         h('span', { text: 'You\'ll get free lifetime Pro when Pro features launch.' })]);
       sheet.appendChild(badge);
+      paintFoundingPill();
       sheet.appendChild(h('div', { class: 'xrs-note', text: 'Your decks sync to this account and every answer counts toward your 📊 Progress.' }));
       var onIndex = /index\.html$|\/$/.test(location.pathname);
       sheet.appendChild(h('button', { class: 'xrs-go', onclick: function () { closeSheet(); if (onIndex && window.showProgressTab) window.showProgressTab(); else location.href = './index.html#progress'; }, text: '📊 See my progress' }));
@@ -733,7 +758,7 @@
         try { await flush(); } catch (e) { }
         try { var sb = await loadClient(); await sb.auth.signOut(); } catch (e) { }
         try { localStorage.removeItem(STORAGE_KEY); } catch (e) { }
-        XRS.user = null; XRS.profileName = ''; XRS.founding = false; emit(); closeSheet();
+        XRS.user = null; XRS.profileName = ''; XRS.founding = false; XRS.foundingNumber = null; emit(); closeSheet();
       };
       sheet.appendChild(out); sheet.appendChild(msg);
       sheet.appendChild(h('div', { class: 'xrs-note', text: 'Logging out keeps the decks saved on this device. ' + PRIVACY }));
