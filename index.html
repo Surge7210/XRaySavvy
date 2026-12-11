@@ -242,24 +242,20 @@
   .pg-idea { text-align:center; margin:1rem 0 0.5rem; } .pg-idea.hidden { display:none; }
   .pg-idea-btn { background:none; border:0; color:var(--accent); font:inherit; font-size:0.88rem; font-weight:600; text-decoration:underline; text-underline-offset:3px; cursor:pointer; padding:0.6rem 0.8rem; min-height:44px; }
 
-  /* ---- Intro splash (once per browser session; tap to skip; never blocks the app underneath) ---- */
-  #xrs-splash { position:fixed; inset:0; z-index:20000; display:flex; align-items:center; justify-content:center; text-align:center; padding:max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); background:radial-gradient(ellipse at 50% 35%, #16324a 0%, var(--bg) 62%); color:var(--text); cursor:pointer; -webkit-tap-highlight-color:transparent; opacity:1; transition:opacity .45s ease; }
+  /* ---- Intro splash: first visit ever (localStorage), signed-out only; the visitor reads at their own pace and taps Enter or Skip ---- */
+  #xrs-splash { position:fixed; inset:0; z-index:20000; display:flex; align-items:center; justify-content:center; text-align:center; overflow-y:auto; padding:max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); background:radial-gradient(ellipse at 50% 35%, #16324a 0%, var(--bg) 62%); color:var(--text); opacity:1; transition:opacity .45s ease; }
   #xrs-splash.out { opacity:0; pointer-events:none; }
-  #xrs-splash .sp-in { max-width:420px; width:100%; display:flex; flex-direction:column; align-items:center; animation:sp-rise .6s ease-out both; }
+  #xrs-splash .sp-in { max-width:420px; width:100%; margin:auto; display:flex; flex-direction:column; align-items:center; animation:sp-rise .6s ease-out both; }
   #xrs-splash .sp-logo { width:64px; height:64px; margin:0 auto .95rem; border-radius:14px; overflow:hidden; background:transparent; display:flex; align-items:center; justify-content:center; box-shadow:0 8px 30px rgba(29,155,240,.35); }
   #xrs-splash .sp-logo img { width:64px; height:64px; display:block; }
   #xrs-splash .sp-brand { color:var(--accent); font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:.8rem; margin:0 0 1.35rem; }
   #xrs-splash .sp-top, #xrs-splash .sp-bot { margin:0; font-size:clamp(2rem, 9vw, 2.8rem); line-height:1.12; font-weight:800; color:var(--text); }
   #xrs-splash .sp-top { margin-bottom:1.05rem; }
-  #xrs-splash .sp-bot { margin:0 0 .55rem; }
-  #xrs-splash .sp-sub { margin:0; color:var(--muted); font-size:1.05rem; }
-  #xrs-splash .sp-f100 { margin:1.2rem auto 0; display:inline-block; max-width:340px; padding:.55rem .9rem; border-radius:14px; background:rgba(29,155,240,.14); border:1px solid rgba(29,155,240,.45); font-size:.9rem; line-height:1.35; }
-  #xrs-splash .sp-skip { position:absolute; left:0; right:0; bottom:max(1.2rem, env(safe-area-inset-bottom)); color:var(--muted); font-size:.8rem; opacity:.8; }
-  #xrs-splash .sp-load { margin:0 auto 1.25rem; width:min(260px, 70vw); }
-  #xrs-splash .sp-track { height:6px; border-radius:99px; background:rgba(255,255,255,.12); overflow:hidden; }
-  #xrs-splash .sp-bar { height:100%; width:0; border-radius:99px; background:linear-gradient(90deg, var(--accent), #6cc4ff); box-shadow:0 0 12px rgba(29,155,240,.6); animation:sp-fill 4s linear forwards; }
-  #xrs-splash .sp-pct { margin-top:.45rem; color:var(--muted); font-size:.8rem; font-variant-numeric:tabular-nums; }
-  @keyframes sp-fill { from { width:0; } to { width:100%; } }
+  #xrs-splash .sp-bot { margin:1.2rem 0 .55rem; }
+  #xrs-splash .sp-sub { margin:0 0 1.6rem; color:var(--muted); font-size:1.05rem; }
+  #xrs-splash .sp-enter { min-width:200px; min-height:52px; padding:.75rem 2rem; border:none; border-radius:999px; background:var(--accent); color:#fff; font:inherit; font-size:1.1rem; font-weight:800; letter-spacing:.04em; cursor:pointer; -webkit-tap-highlight-color:transparent; box-shadow:0 8px 24px rgba(29,155,240,.35); }
+  #xrs-splash .sp-skip { min-height:44px; margin-top:.5rem; padding:.55rem 1.1rem; border:none; background:none; color:var(--muted); font:inherit; font-size:.9rem; text-decoration:underline; text-underline-offset:3px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #xrs-splash .sp-enter:focus-visible, #xrs-splash .sp-skip:focus-visible { outline:3px solid #fff; outline-offset:3px; }
   @keyframes sp-rise { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion: reduce) { #xrs-splash, #xrs-splash .sp-in { transition:none; animation:none; } }
 
@@ -279,42 +275,51 @@
 </head>
 <body>
 <script>
-/* Intro splash: ~4 s branded overlay, then fades. Once per browser session (sessionStorage), tap to skip,
-   respects prefers-reduced-motion, skipped for share links. It is only an overlay: the app below loads as normal. */
+/* Intro splash: shown once, on a visitor's first visit ever (localStorage flag, not session). No timer and no fake loading bar:
+   the visitor reads it at their own pace and taps Enter (or Skip). Never shown to signed-in visitors / returning accounts,
+   share links, or sign-in redirects. It is only an overlay: the app below loads as normal. */
 (function () {
+  var SEEN_KEY = 'xraysavvy.intro.v1';
   try {
     if (new URLSearchParams(location.search).has('share')) return;
-    if (sessionStorage.getItem('xraysavvy.splash.shown')) return;
-    sessionStorage.setItem('xraysavvy.splash.shown', '1');
+    if (/[?&#](code|access_token|refresh_token|token_hash|error|type)=/.test(location.href)) return;   // coming back from a sign-in / email link
+    if (localStorage.getItem(SEEN_KEY)) return;                                    // returning visitor
+    if (localStorage.getItem('xraysavvy-auth') || localStorage.getItem('xraysavvy.hasAccount')) return;   // signed in, or has had an account on this device
+    localStorage.setItem(SEEN_KEY, '1');
   } catch (e) { return; }
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var el = document.createElement('div');
-  el.id = 'xrs-splash'; el.setAttribute('role', 'presentation');
+  el.id = 'xrs-splash'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sp-title');
   el.innerHTML = '<div class="sp-in">' +
-    '<p class="sp-top">Not just an app.</p>' +
-    '<div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-rounded.png?v=20261204q" alt="" width="64" height="64"></div>' +
+    '<h2 class="sp-top" id="sp-title">Not just an app.</h2>' +
+    '<div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-128.png?v=20261210i" srcset="./logo-preview/xraysavvy-app-icon-128.png?v=20261210i 2x, ./logo-preview/xraysavvy-app-icon-192.png?v=20261210i 3x" alt="" width="64" height="64" decoding="async"></div>' +
     '<p class="sp-brand">XRaySavvy</p>' +
-    '<div class="sp-load"><div class="sp-track"><div class="sp-bar"></div></div><div class="sp-pct">Loading\u2026 0%</div></div>' +
     '<p class="sp-bot">Your own<br>study room.</p>' +
-    '<p class="sp-sub">Made by current students, for students.</p></div>' +
-    '<div class="sp-skip">Tap to skip</div>';
-  var pct = el.querySelector('.sp-pct'), t0 = Date.now();
-  function tick() {
-    var n = Math.min(100, Math.round((Date.now() - t0) / 40));
-    pct.textContent = n < 100 ? 'Loading\u2026 ' + n + '%' : 'Ready!';
-    if (n < 100 && !done) requestAnimationFrame(tick);
-  }
-  
+    '<p class="sp-sub">Made by current students, for students.</p>' +
+    '<button type="button" class="sp-enter">Enter</button>' +
+    '<button type="button" class="sp-skip">Skip</button></div>';
   var done = false;
   function hide() {
     if (done) return; done = true;
+    document.removeEventListener('keydown', onKey, true);
+    document.documentElement.style.overflow = '';
     if (reduce) { el.remove(); return; }
     el.classList.add('out'); setTimeout(function () { el.remove(); }, 500);
   }
-  el.addEventListener('click', hide);
+  function onKey(e) {
+    if (e.key === 'Escape') { hide(); return; }
+    if (e.key === 'Tab') {   // keep keyboard focus inside the intro while it is open
+      var b = [el.querySelector('.sp-enter'), el.querySelector('.sp-skip')];
+      var i = b.indexOf(document.activeElement);
+      e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus();
+    }
+  }
+  el.querySelector('.sp-enter').addEventListener('click', hide);
+  el.querySelector('.sp-skip').addEventListener('click', hide);
+  document.addEventListener('keydown', onKey, true);
+  document.documentElement.style.overflow = 'hidden';
   document.body.appendChild(el);
-  tick();
-  setTimeout(hide, 4000);
+  try { el.querySelector('.sp-enter').focus({ preventScroll: true }); } catch (e) {}
 })();
 </script>
 <canvas id="confetti-canvas"></canvas>
