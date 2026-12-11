@@ -284,7 +284,7 @@
     '.xrs-count{text-align:right;color:var(--muted,#8b98a5);font-size:0.78rem;margin-top:0.25rem;font-variant-numeric:tabular-nums}.xrs-count.warn{color:#ffd400}.xrs-count.max{color:#ff8a92}' +
     '.xrs-thanks{text-align:center;padding:1.2rem 0.4rem 0.4rem}.xrs-thanks .xrs-bulb{font-size:2.4rem;line-height:1}.xrs-thanks h3{margin:0.6rem 0 0.3rem;font-size:1.15rem}.xrs-thanks p{margin:0;color:var(--muted,#8b98a5);font-size:0.95rem;line-height:1.4}' +
     '.xrs-nudge{position:relative;margin:0.8rem 0 0;padding:0.8rem 2.2rem 0.8rem 0.9rem;border-radius:12px;background:var(--card,#1a2332);border:1px solid var(--border,#38444d);border-left:4px solid var(--accent,#1d9bf0);color:var(--text,#e7e9ea);font-size:0.95rem;line-height:1.4;text-align:left;animation:xrs-in .25s ease-out}' +
-    '.xrs-nudge p{margin:0 0 0.65rem}.xrs-nudge-row{display:flex;gap:0.5rem;flex-wrap:wrap}' +
+    '.xrs-nudge p{margin:0 0 0.65rem}.xrs-nudge .xrs-nudge-lead{margin:0 0 0.2rem;font-size:0.88rem;color:var(--muted,#8b98a5)}.xrs-nudge .xrs-nudge-head{font-weight:700}.xrs-nudge .xrs-nudge-f50{margin:-0.2rem 0 0.65rem;font-size:0.85rem;color:var(--muted,#8b98a5)}.xrs-nudge .xrs-nudge-f50 b{color:var(--text,#e7e9ea)}.xrs-nudge-row{display:flex;gap:0.5rem;flex-wrap:wrap}' +
     '.xrs-nudge-row button{min-height:40px;padding:0.5rem 1rem;border-radius:999px;font-size:0.92rem;font-weight:600;cursor:pointer;font-family:inherit}' +
     '.xrs-nudge-go{background:var(--accent,#1d9bf0);border:1px solid var(--accent,#1d9bf0);color:#fff}' +
     '.xrs-nudge-later{background:none;border:1px solid var(--border,#38444d);color:var(--muted,#8b98a5)}' +
@@ -774,13 +774,28 @@
       if (!nudgeAllowed() || !opts.after || !opts.after.parentNode) return false;
       addCss();
       ssSet(NUDGE_SESSION, '1');
+      // Small card: what happened (optional), the offer, the live Founding 50 count (only when the public count is known and > 0), then the buttons.
+      var spots = h('p', { class: 'xrs-nudge-f50', id: 'xrs-nudge-f50', style: 'display:none' });
       var card = h('div', { class: 'xrs-nudge', id: 'xrs-nudge', role: 'status', 'aria-live': 'polite' }, [
-        h('p', { id: 'xrs-nudge-text', text: (opts.text || 'Nice work! 🎉') + ' Make a free account to save your progress on every device.' }),
+        opts.text ? h('p', { id: 'xrs-nudge-text', class: 'xrs-nudge-lead', text: opts.text }) : null,
+        h('p', { class: 'xrs-nudge-head', text: 'Save your score and progress \u2013 free account' }),
+        spots,
         h('div', { class: 'xrs-nudge-row' }, [
           h('button', { type: 'button', class: 'xrs-nudge-go', id: 'xrs-nudge-go', text: 'Create free account', onclick: function () { hideNudge(); openAuth('signup'); } }),
           h('button', { type: 'button', class: 'xrs-nudge-later', id: 'xrs-nudge-later', text: 'Not now', onclick: snooze })]),
         h('button', { type: 'button', class: 'xrs-nudge-x', 'aria-label': 'Dismiss', text: '×', onclick: snooze })]);
       opts.after.parentNode.insertBefore(card, opts.after.nextSibling);
+      function showSpots(n) {
+        if (typeof n !== 'number' || !(n > 0)) { spots.style.display = 'none'; return; }
+        spots.textContent = '';
+        spots.appendChild(h('span', { class: 'xrs-f50-pill', text: 'FOUNDING ' + FOUNDING_CAP }));
+        spots.appendChild(document.createTextNode(' '));
+        spots.appendChild(h('b', { text: String(n) }));
+        spots.appendChild(document.createTextNode(' of ' + FOUNDING_CAP + ' spots left'));
+        spots.style.display = '';
+      }
+      var c = foundingSpotsCached(); if (c) showSpots(c.n);
+      try { foundingSpots().then(showSpots, function () { showSpots(null); }); } catch (e) { }
       return true;
     } catch (e) { return false; }
   }
