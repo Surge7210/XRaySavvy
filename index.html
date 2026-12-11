@@ -24,6 +24,7 @@
 <link rel="apple-touch-icon" href="./logo-preview/apple-touch-icon-180.png?v=20261204q">
 <script src="./deck-storage.js?v=1"></script>
 <script src="./auth.js?v=16"></script>
+<script src="./proj-tools.js?v=20261210i"></script>
 <script src="./flashcards.js?v=15"></script>
 <script src="./holiday.js?v=20261201a"></script>
 <script src="./track.js?v=1" defer></script>
@@ -1868,12 +1869,17 @@ function hideNrPrompt() {
   if (el) el.classList.add('hidden');
   pendingQuizStart = null;
 }
+// Quizzes are routine-only for everyone: the "Include non-routines?" step is not shown. Set to true to bring the step back
+// (the prompt markup, buttons and handlers are all still here); with it off, non-routine / trauma / additional projections are
+// quietly left out of every quiz pool.
+const SHOW_NON_ROUTINE_PROMPT = false;
 function askNonRoutinesIfNeeded(scope, startFn, groups) {
   hideNrPrompt();
   includeNonRoutines = null;
   const hasNr = scope.some(isNonRoutine);
   if (!hasNr) { includeNonRoutines = false; setQuizPool(scope); startFn(scope, groups); return; }
   pendingQuizStart = { scope, startFn, groups };
+  if (!SHOW_NON_ROUTINE_PROMPT) { finishNrChoice(false); return; }
   const el = document.getElementById('nr-prompt');
   const n = scope.filter(isNonRoutine).length;
   const hint = document.getElementById('nr-hint');
@@ -1895,7 +1901,7 @@ function finishNrChoice(include) {
   const pool = groups ? groups.reduce((a, g) => a.concat(g.items), []) : filterNonRoutines(pending.scope, include);
   hideNrPrompt();
   if (!pool.length) {
-    alert('No routine projections in this selection. Try including non-routines, or pick different body parts.');
+    alert(SHOW_NON_ROUTINE_PROMPT ? 'No routine projections in this selection. Try including non-routines, or pick different body parts.' : 'No routine projections in this selection. Pick different body parts.');
     showQuizChooser();
     return;
   }
@@ -2328,48 +2334,11 @@ function ghostJumpScare() {
 
 let currentMC = null;
 
+// Multiple choice shows 3 answers: 1 correct + 2 distractors (MC_CHOICES). Distractors are real CR locations from other
+// projections that are clearly different from the right answer and from each other (see proj-tools.js).
+const MC_CHOICES = 3;
 function generateDistractors(correct, pool) {
-  const distractors = new Set();
-  // Keys by normalized meaning, so "15° cephalic" and "15 degrees cephalad" count as the same option.
-  const seen = new Set([normalize(correct.crLocation)]);
-  const addOpt = v => { const k = normalize(v); if (v && !seen.has(k)) { seen.add(k); distractors.add(v); } };
-  // 1. One correct answer from a different projection
-  const others = pool.filter(p => normalize(p.crLocation) !== normalize(correct.crLocation));
-  if (others.length) {
-    const other = others[Math.floor(Math.random() * others.length)];
-    addOpt(other.crLocation);
-  }
-  // 2. Two close distractors
-  const loc = correct.crLocation;
-  // Try inch variations
-  const inchVariants = [
-    loc.replace(/(\d+(?:\/\d+)?|\d+–\d+)\s*inch/gi, (m, n) => {
-      const num = parseFloat(n.split('/')[0]) || 1;
-      return (num + 1) + ' inch';
-    }),
-    loc.replace(/(\d+(?:\/\d+)?|\d+–\d+)\s*inch/gi, (m, n) => {
-      const num = parseFloat(n.split('/')[0]) || 1;
-      return Math.max(0.5, num - 0.5) + ' inch';
-    }),
-    loc.replace(/midway|mid/gi, '1 inch medial to'),
-    loc.replace(/MSP/gi, '2 inches lateral to MSP'),
-    loc.replace(/T7/gi, 'T6'),
-    loc.replace(/C4/gi, 'C5'),
-    loc.replace(/iliac crest/gi, '2 inches above the iliac crest'),
-    loc.replace(/patellar apex/gi, 'patellar base'),
-  ];
-  for (const v of inchVariants) {
-    addOpt(v);
-    if (distractors.size >= 3) break;
-  }
-  // Fill remaining with random other locations
-  let guard = 0;
-  while (distractors.size < 3 && others.length) {
-    const o = others[Math.floor(Math.random() * others.length)];
-    addOpt(o.crLocation);
-    if (distractors.size >= 3 || ++guard > 200) break;
-  }
-  return Array.from(distractors).slice(0, 3);
+  return XRS_PROJ.pickDistractors(correct, pool, MC_CHOICES - 1, undefined, data);
 }
 
 function loadMC(opts) {
@@ -2377,7 +2346,7 @@ function loadMC(opts) {
   const pool = getQuizPool();
   if (!pool.length) { mcQuestionEl.textContent = 'No projections available.'; mcOptionsEl.innerHTML = ''; return; }
   if (!(opts && opts.keep && currentMC)) currentMC = pool[Math.floor(Math.random() * pool.length)];
-  mcQuestionEl.textContent = `What is the CR Location for a ${currentMC.projection} ${currentMC.extremity}?`;
+  mcQuestionEl.textContent = `What is the CR Location for a ${XRS_PROJ.projectionTitle(currentMC, data)}?`;
   mcOptionsEl.innerHTML = '';
   mcFeedback.innerHTML = '';
   const split = crLocationParts(currentMC);
@@ -2579,9 +2548,11 @@ function locationDistractor(p) {
   if (parts) return parts.map(x => x.value);
   return p && p.crLocation ? [p.crLocation] : [];
 }
-// 1 correct + up to 3 distractors from real projections (same body part first, then all).
+// 1 correct + 2 distractors (MC_CHOICES = 3) from real projections (same body part first, then all).
+// CR locations also skip any answer that is nearly the same as one already shown (proj-tools.js).
 function pickFieldOptions(correctProj, field, want) {
-  want = want || 4;
+  want = want || MC_CHOICES;
+  const isLoc = String(field).startsWith('location');
   const correct = fieldValue(correctProj, field);
   if (!correct) return [];
   const seen = new Set([optionKey(correct)]);
@@ -2604,22 +2575,26 @@ function pickFieldOptions(correctProj, field, want) {
     if (field === 'rotation') list = pool.filter(hasRotation);
     return shuffle(list);
   });
-  for (const pool of pools) {
-    for (const p of pool) {
-      if (opts.length >= want) break;
-      let vals = [];
-      const direct = fieldValue(p, field);
-      if (direct) vals = [direct];
-      else if (String(field).startsWith('location')) vals = locationDistractor(p);
-      for (const v of vals) {
+  for (const strict of [true, false]) {   // 1st pass skips near-duplicates; 2nd pass only if there were not enough clearly different answers
+    for (const pool of pools) {
+      for (const p of pool) {
         if (opts.length >= want) break;
-        if (!v) continue;
-        const k = optionKey(v);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        opts.push(v);
+        let vals = [];
+        const direct = fieldValue(p, field);
+        if (direct) vals = [direct];
+        else if (isLoc) vals = locationDistractor(p);
+        for (const v of vals) {
+          if (opts.length >= want) break;
+          if (!v) continue;
+          const k = optionKey(v);
+          if (seen.has(k)) continue;
+          if (strict && isLoc && opts.some(o => XRS_PROJ.tooSimilar(o, v))) continue;
+          seen.add(k);
+          opts.push(v);
+        }
       }
     }
+    if (opts.length >= want || !isLoc) break;
   }
   return shuffle(opts);
 }
@@ -2796,8 +2771,8 @@ function loadQuiz(opts) {
   quizSerial++;
   const hasRot = hasRotation(currentQuiz);
   quizQuestionEl.textContent = hasRot
-    ? `What is the CR Degree + Direction, CR Location, and Body Part Rotation for a ${currentQuiz.projection} ${currentQuiz.extremity}?`
-    : `What is the CR Degree + Direction, and CR Location for a ${currentQuiz.projection} ${currentQuiz.extremity}?`;
+    ? `What is the CR Degree + Direction, CR Location, and Body Part Rotation for a ${XRS_PROJ.projectionTitle(currentQuiz, data)}?`
+    : `What is the CR Degree + Direction, and CR Location for a ${XRS_PROJ.projectionTitle(currentQuiz, data)}?`;
   quizFeedback.innerHTML = '';
   const useMc = quizMode === 'focus' && focusAnswerStyle === 'mc';
   showQuizAnswerUI(useMc ? 'mc' : 'type');
