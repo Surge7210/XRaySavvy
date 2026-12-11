@@ -271,7 +271,35 @@
   .fmc-opt.good { border-color:#00ba7c; background:#0d3d2e; color:#00ba7c; }
   .fmc-opt.bad { border-color:#f4212e; background:#3d1a1c; color:#f4212e; }
   .fmc-opt:disabled { cursor:default; opacity:1; }
+  /* ---- Welcome block on the Projections home (static, so nothing moves when welcome.js loads) ---- */
+  #xrs-welcome{margin:0 0 0.9rem}
+  .xw-strip{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem 0.6rem;padding:0.5rem 1.9rem 0.5rem 0.75rem;border-radius:14px;border:1px solid rgba(29,155,240,.45);background:linear-gradient(135deg, rgba(29,155,240,.16), var(--card) 60%);margin-bottom:0.6rem}
+  .xw-strip p{margin:0;flex:1 1 7.5rem;min-width:0;font-size:0.84rem;font-weight:600;line-height:1.3}
+  .xw-try{flex:none;min-height:36px;padding:0.35rem 0.85rem;border-radius:999px;border:none;background:var(--accent);color:#fff;font:inherit;font-size:0.88rem;font-weight:700;cursor:pointer;white-space:nowrap}
+  .xw-x{position:absolute;top:0.05rem;right:0.05rem;width:34px;height:34px;border-radius:50%;border:none;background:transparent;color:var(--muted);font-size:1.25rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .xw-x:hover,.xw-x:focus-visible{color:var(--text);background:rgba(255,255,255,.06)}
+  .xw-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.45rem}
+  .xw-card{display:flex;flex-direction:column;align-items:stretch;gap:0;min-width:0;padding:0;background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
+  .xw-card:hover,.xw-card:focus-visible{border-color:var(--accent);outline:none}
+  .xw-thumb{display:block;width:100%;height:auto;aspect-ratio:2/1;object-fit:cover;object-position:top center;background:#0b1016;border:none;border-bottom:1px solid var(--border);border-radius:0}
+  .xw-go{display:none}
+  .xw-body{min-width:0;padding:0.35rem 0.45rem 0.45rem}
+  .xw-title{display:block;font-size:0.82rem;font-weight:700;line-height:1.25}
+  .xw-desc{display:block;margin-top:0.1rem;font-size:0.72rem;line-height:1.3;color:var(--muted)}
+  .xw-proof{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0.15rem 0.3rem;margin:0.4rem 0 0;font-size:0.68rem;color:var(--muted)}
+  .xw-proof > span{white-space:nowrap}
+  .xw-proof .xw-dot{opacity:.6}
+  .xw-f50{display:inline-flex;align-items:center;gap:0.35rem}
+  .xw-f50-pill{display:inline-block;font-size:0.62rem;font-weight:700;letter-spacing:0.07em;color:#f5d58a;background:rgba(245,197,81,.12);border:1px solid rgba(245,197,81,.35);border-radius:999px;padding:0.1rem 0.42rem}
+  .xw-f50 b{color:var(--text)}
+  @media (max-width:340px){.xw-title{font-size:0.74rem}.xw-desc{font-size:0.68rem}}
+  html.xw-off #xrs-welcome, html.xw-nostrip .xw-strip { display:none; }
+  .xw-f50.xw-pending { visibility:hidden; }
 </style>
+<script>
+/* Decide the welcome block's layout before first paint (signed-in visitors and visitors who closed the strip), so it never shifts afterwards. */
+(function(){var d=document.documentElement;try{var u=JSON.parse(localStorage.getItem('xraysavvy-auth')||'null');u=u&&(u.user||(u.currentSession&&u.currentSession.user));if(u&&u.id)d.classList.add('xw-off');if(localStorage.getItem('xraysavvy.welcomeStrip.v1')==='1')d.classList.add('xw-nostrip');}catch(e){}})();
+</script>
 </head>
 <body>
 <script>
@@ -351,6 +379,28 @@
     <span id="quiz-mode-name"></span>
   </div>
   <div id="ref-view">
+    <section id="xrs-welcome" aria-label="Welcome to XRaySavvy">
+      <div class="xw-strip">
+        <p>Free study tools built by current students, for students.</p>
+        <button type="button" class="xw-try" id="xw-try">Try a quiz, no sign-up</button>
+        <button type="button" class="xw-x" id="xw-x" aria-label="Hide welcome message">&times;</button>
+      </div>
+      <div class="xw-cards">
+        <button type="button" class="xw-card" data-xw="quiz">
+          <img class="xw-thumb" src="./assets/welcome/feat-quiz.webp?v=20261210h" alt="A multiple-choice projections quiz question on XRaySavvy" width="480" height="333" loading="lazy" decoding="async">
+          <span class="xw-body"><span class="xw-title">Projections quizzes and flashcards</span><span class="xw-desc">Practice CR angle and location.</span></span>
+        </button>
+        <a class="xw-card" href="./upload.html">
+          <img class="xw-thumb" src="./assets/welcome/feat-upload.webp" alt="The Upload &amp; Quiz page with a Tap to choose a file box" width="480" height="333" loading="lazy" decoding="async">
+          <span class="xw-body"><span class="xw-title">Upload &amp; Cram</span><span class="xw-desc">Turn your personal notes or class PowerPoint slides into a quiz</span></span>
+        </a>
+        <button type="button" class="xw-card" data-xw="zen">
+          <img class="xw-thumb" src="./assets/welcome/feat-zen-fire-wide.webp" alt="The Study Zen winter cabin with its fireplace, window, mug and book" width="480" height="333" loading="lazy" decoding="async">
+          <span class="xw-body"><span class="xw-title">Study Zen</span><span class="xw-desc">Your own study room with live backgrounds and white noise.</span></span>
+        </button>
+      </div>
+      <p class="xw-proof"><span>Built in a real rad tech program <span class="xw-dot">&middot;</span></span><span class="xw-f50 xw-pending" id="xw-f50"><span class="xw-f50-pill">FOUNDING 50</span><b id="xw-fnum">28</b><span id="xw-ftxt"> of 50 spots left</span></span></p>
+    </section>
     <div class="count" id="count"></div>
     <div id="results"></div>
   </div>
