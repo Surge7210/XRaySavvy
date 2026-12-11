@@ -246,10 +246,11 @@
   #xrs-splash { position:fixed; inset:0; z-index:20000; display:flex; align-items:center; justify-content:center; text-align:center; overflow-y:auto; padding:max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); background:radial-gradient(ellipse at 50% 35%, #16324a 0%, var(--bg) 62%); color:var(--text); opacity:1; transition:opacity .45s ease; }
   #xrs-splash.out { opacity:0; pointer-events:none; }
   #xrs-splash .sp-in { max-width:420px; width:100%; margin:auto; display:flex; flex-direction:column; align-items:center; animation:sp-rise .6s ease-out both; }
+  /* build 20261211c update: logo block enlarged 1.28x to match the TikTok intro (icon 64 -> 82px, word 0.8 -> 1.024rem, gap 0.95 -> 1.216rem). */
   #xrs-splash .sp-logo-block { display:flex; flex-direction:column; align-items:center; margin:0; }   /* logo + word, centered midway between the two headlines (equal space above and below), set on open */
-  #xrs-splash .sp-logo { width:64px; height:64px; margin:0 auto .95rem; border-radius:14px; overflow:hidden; background:transparent; display:flex; align-items:center; justify-content:center; box-shadow:0 8px 30px rgba(29,155,240,.35); }
-  #xrs-splash .sp-logo img { width:64px; height:64px; display:block; }
-  #xrs-splash .sp-brand { color:var(--accent); font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:.8rem; margin:0 0 1.35rem; }
+  #xrs-splash .sp-logo { width:82px; height:82px; margin:0 auto 1.216rem; border-radius:18px; overflow:hidden; background:transparent; display:flex; align-items:center; justify-content:center; box-shadow:0 8px 30px rgba(29,155,240,.35); }
+  #xrs-splash .sp-logo img { width:82px; height:82px; display:block; }
+  #xrs-splash .sp-brand { color:var(--accent); font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:1.024rem; margin:0 0 1.35rem; }
   #xrs-splash .sp-top, #xrs-splash .sp-bot { margin:0; font-size:clamp(2rem, 9vw, 2.8rem); line-height:1.12; font-weight:800; color:var(--text); }
   #xrs-splash .sp-top { margin-bottom:1.05rem; }
   #xrs-splash .sp-bot { margin:1.2rem 0 .55rem; }
@@ -321,7 +322,7 @@
   el.id = 'xrs-splash'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sp-title');
   el.innerHTML = '<div class="sp-in">' +
     '<h2 class="sp-top" id="sp-title">Not just an app.</h2>' +
-    '<div class="sp-logo-block"><div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-128.png?v=20261211c" srcset="./logo-preview/xraysavvy-app-icon-128.png?v=20261211c 2x, ./logo-preview/xraysavvy-app-icon-192.png?v=20261211c 3x" alt="" width="64" height="64" decoding="async"></div>' +
+    '<div class="sp-logo-block"><div class="sp-logo" aria-hidden="true"><img src="./logo-preview/xraysavvy-app-icon-rounded.png?v=20261211c" alt="" width="82" height="82" decoding="async"></div>' +
     '<p class="sp-brand">XRaySavvy</p></div>' +
     '<p class="sp-bot">Your own<br>study room.</p>' +
     '<p class="sp-sub">Made by current students, for students.</p>' +
