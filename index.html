@@ -295,6 +295,7 @@
   @media (max-width:340px){.xw-title{font-size:0.74rem}.xw-desc{font-size:0.68rem}}
   html.xw-off #xrs-welcome, html.xw-nostrip .xw-strip { display:none; }
   .xw-f50.xw-pending { visibility:hidden; }
+  @media (max-width:480px){ .xw-proof .xw-dot{display:none} }   /* the line always wraps on phones, so no dangling separator */
 </style>
 <script>
 /* Decide the welcome block's layout before first paint (signed-in visitors and visitors who closed the strip), so it never shifts afterwards. */
@@ -399,7 +400,7 @@
           <span class="xw-body"><span class="xw-title">Study Zen</span><span class="xw-desc">Your own study room with live backgrounds and white noise.</span></span>
         </button>
       </div>
-      <p class="xw-proof"><span>Built in a real rad tech program <span class="xw-dot">&middot;</span></span><span class="xw-f50 xw-pending" id="xw-f50"><span class="xw-f50-pill">FOUNDING 50</span><b id="xw-fnum">28</b><span id="xw-ftxt"> of 50 spots left</span></span></p>
+      <p class="xw-proof"><span>Built for what 1st-year rad tech students need <span class="xw-dot">&middot;</span></span><span class="xw-f50 xw-pending" id="xw-f50"><span class="xw-f50-pill">FOUNDING 50</span><b id="xw-fnum">28</b><span id="xw-ftxt"> of 50 spots left</span></span></p>
     </section>
     <div class="count" id="count"></div>
     <div id="results"></div>
