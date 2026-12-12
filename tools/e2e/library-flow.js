@@ -30,7 +30,7 @@ const TITLES = [
   ['Patient Care: Communication and Patient Assessment', 16], ['Radiographic Image Quality Factors', 27], ['Digital Imaging and PACS Basics', 19],
   ['Lower Extremity Positioning Lab Practical', 33], ['Spine, Thorax and Bony Thorax Review', 25], ['Fluoroscopy and Mobile Radiography', 11],
   ['Radiation Biology and Protection Final', 40], ['Cranium and Facial Bones Positioning', 21], ['Contrast Media and Venipuncture', 8],
-  ['Radiographic Pathology Chapter 3', 17], ['Medical Terminology Quiz 2', 13], ['Mammography and Bone Densitometry', 7]
+  ['Radiographic Pathology Chapter 3', 17], ['Medical Terminology Quiz 2', 13], ['Mammography and Bone Densitometry', 7], ['Physics_Module_3_Review', 26]
 ];
 const DECKS = TITLES.map((t, i) => deck('t' + (i + 1), t[0], t[1], t[2] ? { sourceShareId: 'SHAREtest' + String(i).padStart(4, '0'), shareDisplayName: 'Test Classmate', sourceTitle: t[0] } : {}));
 
@@ -65,6 +65,7 @@ const measure = page => page.evaluate(() => {
     const box = sp.querySelector('.ml-ttl'), span = box.firstChild, name = sp.getAttribute('title'), lines = +sp.dataset.lines || 2;
     const why = [];
     if (span.textContent !== name || !span.textContent.trim()) why.push('text changed/blank: ' + JSON.stringify(span.textContent));
+    if (/[_\-.]/.test(name) && !span.querySelector('wbr')) why.push('no <wbr> break after _ - .');
     if (getComputedStyle(span).writingMode !== 'horizontal-tb') why.push('writing-mode');
     // the rotated title box, and the text inside it (unrotated clone), must fit: no line-clamp cut, no word wider than the box
     const s = sp.getBoundingClientRect(), q = sp.querySelector('.ml-q').getBoundingClientRect(), r = span.getBoundingClientRect();
@@ -74,7 +75,7 @@ const measure = page => page.evaluate(() => {
     const cs = getComputedStyle(span);
     const probe = span.cloneNode(true); probe.style.cssText = 'position:absolute;left:-9999px;top:0;transform:none;display:block;overflow:visible;max-height:none;width:' + cs.width + ';font-size:' + cs.fontSize + ';line-height:' + cs.lineHeight + ';font-weight:650;overflow-wrap:break-word;letter-spacing:.01em';
     document.body.appendChild(probe); const full = probe.getBoundingClientRect().height;
-    let wide = 0; for (const wd of name.trim().split(/\s+/)) { probe.textContent = wd; probe.style.whiteSpace = 'nowrap'; probe.style.width = 'auto'; wide = Math.max(wide, probe.getBoundingClientRect().width); }
+    let wide = 0; for (const wd of name.trim().split(/\s+/).flatMap(w => w.match(/[^_\-.]*[_\-.]|[^_\-.]+/g) || [w])) { probe.textContent = wd; probe.style.whiteSpace = 'nowrap'; probe.style.width = 'auto'; wide = Math.max(wide, probe.getBoundingClientRect().width); }
     probe.remove();
     const fs = parseFloat(cs.fontSize);
     if (full > lines * fs * 1.15 + 1.5) why.push('title cut by line clamp (' + Math.round(full) + 'px vs ' + lines + ' lines)');
@@ -146,6 +147,30 @@ const measure = page => page.evaluate(() => {
       await page.fill('#mlSearch', 'tube'); await page.waitForTimeout(200);
       ok('search filters live across shelves', (await page.$$('.ml-sp')).length === 1);
       if (SHOTS) await page.screenshot({ path: SHOTS + 'owner-library-search-390.png' });
+      ok('clear button shows while the search has text', await page.$eval('#mlClear', b => !b.hidden));
+      const cb = await page.$eval('#mlClear', b => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, label: b.getAttribute('aria-label') }; });
+      ok('clear button is a 32-36px touch target labelled Clear search', cb.w >= 32 && cb.h >= 32 && cb.label === 'Clear search', JSON.stringify(cb));
+      // the underscore-joined title wraps onto 2+ lines with nothing clipped
+      await page.fill('#mlSearch', 'Physics_Module'); await page.waitForTimeout(250);
+      const us = await page.evaluate(() => {
+        const sp = [...document.querySelectorAll('.ml-sp')].find(x => x.getAttribute('title') === 'Physics_Module_3_Review'); if (!sp) return null;
+        const span = sp.querySelector('.ml-ttl span'), rg = document.createRange(); rg.selectNodeContents(span);
+        const rects = [...rg.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5), sr = sp.getBoundingClientRect();
+        return { text: span.textContent, wbr: span.querySelectorAll('wbr').length, lines: new Set(rects.map(r => Math.round(r.top))).size,
+          inside: rects.every(r => r.left >= sr.left + 2 && r.right <= sr.right - 2), fs: getComputedStyle(span).fontSize };
+      });
+      ok('Physics_Module_3_Review wraps onto 2+ lines, stays inside its spine, keeps its text', us && us.text === 'Physics_Module_3_Review' && us.wbr === 3 && us.lines >= 2 && us.inside, JSON.stringify(us));
+      if (SHOTS) await page.screenshot({ path: SHOTS + 'owner-library-search-clear-390.png' });
+      await page.click('#mlClear'); await page.waitForTimeout(250);
+      const cl = await page.evaluate(() => ({ value: document.getElementById('mlSearch').value, hidden: document.getElementById('mlClear').hidden, spines: document.querySelectorAll('#myLibrary .ml-sp').length, shelves: document.querySelectorAll('#myLibrary .ml-shelf').length, focus: document.activeElement && document.activeElement.id }));
+      ok('clear button clears the search, hides itself, and brings back every deck and shelf', cl.value === '' && cl.hidden && cl.spines === DECKS.length && cl.shelves >= 2, JSON.stringify(cl));
+      // Safari's own search cancel button is hidden, so there is only one X
+      await page.fill('#mlSearch', 'review'); await page.waitForTimeout(150);
+      ok('native search cancel button hidden (only one X)', await page.evaluate(() => { const st = document.getElementById('ml-style'); return !!st && /\.ml-search input::-webkit-search-cancel-button[^{]*\{[^}]*display:none/.test(st.textContent); }));
+      await page.click('.ml-vt button[data-view="list"]'); await page.waitForTimeout(200);
+      await page.click('#mlClear'); await page.waitForTimeout(200);
+      ok('clear button also restores the List view', (await page.$$('#myLibrary .ml-list .deck')).length === DECKS.length && (await page.$eval('#mlSearch', i => i.value)) === '');
+      await page.click('.ml-vt button[data-view="shelf"]'); await page.waitForTimeout(200);
       await page.fill('#mlSearch', 'zzzz'); await page.waitForTimeout(150);
       ok('search with no match says so', !!(await page.$('#mlNoMatch')));
       await page.fill('#mlSearch', ''); await page.waitForTimeout(150);

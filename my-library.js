@@ -104,9 +104,16 @@
     } catch (e) { }
     return t.length * fs * 0.58;
   }
-  // Greedy word wrap like the browser: returns the number of lines, or Infinity if a word is wider than the line.
+  // Pieces a line can break between: words split on spaces, and also after _ - . (the spine shows <wbr> there), so
+  // "Physics_Module_3_Review" wraps like "Physics_ Module_ 3_ Review" instead of staying one unbreakable line.
+  function breakPieces(text) {
+    var out = [];
+    String(text).trim().split(/\s+/).filter(Boolean).forEach(function (w) { (w.match(/[^_\-.]*[_\-.]|[^_\-.]+/g) || [w]).forEach(function (p) { out.push(p); }); });
+    return out;
+  }
+  // Greedy word wrap like the browser: returns the number of lines, or Infinity if a piece is wider than the line.
   function wrapLines(text, fs, len) {
-    var words = String(text).trim().split(/\s+/).filter(Boolean), lines = 1, cur = 0, space = textWidth(' ', fs);
+    var words = breakPieces(text), lines = 1, cur = 0, space = textWidth(' ', fs);
     for (var i = 0; i < words.length; i++) {
       var ww = textWidth(words[i], fs); if (ww > len) return Infinity;
       if (cur === 0) cur = ww; else if (cur + space + ww <= len) cur += space + ww; else { lines++; cur = ww; }
@@ -132,7 +139,7 @@
   }
   var api = { OWNER_ID: OWNER_ID, GENERAL: GENERAL, SHARED: SHARED, normalizeState: normalizeState, shelfOf: shelfOf, shelfName: shelfName,
     addShelf: addShelf, renameShelf: renameShelf, deleteShelf: deleteShelf, moveDeck: moveDeck, forgetMissing: forgetMissing,
-    matches: matches, group: group, badge: badge, spineLook: spineLook, titleFit: titleFit, wrapLines: wrapLines, hash: hash };
+    matches: matches, group: group, badge: badge, spineLook: spineLook, titleFit: titleFit, wrapLines: wrapLines, breakPieces: breakPieces, hash: hash };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- browser ----------
@@ -184,10 +191,15 @@
     '.ml-tools{display:flex;align-items:center;gap:6px;margin-bottom:9px}',
     '.ml-search{position:relative;flex:1 1 auto;min-width:0}',
     '.ml-tools .ml-new{min-height:40px;padding:.4rem .7rem;font-size:.78rem}',
-    '.ml-search input{width:100%;box-sizing:border-box;margin:0;padding:.55rem .6rem .55rem 2rem;font-size:16px;border-radius:10px;background:rgba(8,12,18,.62);border:1px solid rgba(150,170,195,.22);color:var(--text);font-family:inherit}',
+    '.ml-search input{width:100%;box-sizing:border-box;margin:0;padding:.55rem 2.4rem .55rem 2rem;font-size:16px;border-radius:10px;background:rgba(8,12,18,.62);border:1px solid rgba(150,170,195,.22);color:var(--text);font-family:inherit}',
     '.ml-search input::placeholder{color:#8b98a5}',
     '.ml-search::before{content:"";position:absolute;left:.75rem;top:50%;width:10px;height:10px;border:2px solid #8b98a5;border-radius:50%;transform:translateY(-62%);pointer-events:none}',
     '.ml-search::after{content:"";position:absolute;left:1.45rem;top:58%;width:6px;height:2px;background:#8b98a5;transform:rotate(45deg);pointer-events:none}',
+    '.ml-search input::-webkit-search-cancel-button,.ml-search input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}',
+    '.ml-clear{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:none;border-radius:50%;background:none;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;z-index:2}',
+    '.ml-clear[hidden]{display:none}',
+    '.ml-clear span{width:20px;height:20px;border-radius:50%;background:rgba(150,170,195,.28);color:#e7e9ea;font-size:12px;line-height:20px;text-align:center;display:block}',
+    '.ml-clear:focus-visible{outline:2px solid #7cc4fa;outline-offset:-4px}',
     '.ml-shelf{position:relative}',
     '.ml-bay{position:relative;height:166px;display:flex;align-items:flex-end;padding:0 8px 0 10px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}',
     '.ml-bay::-webkit-scrollbar{display:none}',
@@ -319,13 +331,17 @@
     var vtList = h('button', { type: 'button', 'data-view': 'list', 'aria-pressed': String(view === 'list'), onclick: function () { setView('list'); } }, '\u2630 List');
     countEl = h('span', { class: 'ml-cnt', id: 'mlCount' });
     var input = h('input', { type: 'search', id: 'mlSearch', placeholder: 'Search decks\u2026', 'aria-label': 'Search decks', autocomplete: 'off', enterkeyhint: 'search' });
-    input.addEventListener('input', function () { query = input.value; paint(); });
+    var clearBtn = h('button', { type: 'button', class: 'ml-clear', id: 'mlClear', 'aria-label': 'Clear search', hidden: '' }, h('span', { 'aria-hidden': 'true' }, '\u2715'));
+    var syncClear = function () { if (input.value) clearBtn.removeAttribute('hidden'); else clearBtn.setAttribute('hidden', ''); };
+    input.addEventListener('input', function () { query = input.value; syncClear(); paint(); });
+    clearBtn.addEventListener('click', function () { input.value = ''; query = ''; syncClear(); paint(); try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Escape' && input.value) { e.preventDefault(); clearBtn.click(); } });
     wrapEl = h('div', { id: 'mlShelves' });
     rootEl = h('div', { id: 'myLibrary' },
       h('div', { class: 'ml-lib' },
         h('div', { class: 'ml-head' }, h('h2', { id: 'mlHeading' }, 'My Library'), countEl, h('span', { class: 'ml-grow' }),
           h('div', { class: 'ml-vt', role: 'group', 'aria-label': 'View' }, vtShelf, vtList)),
-        h('div', { class: 'ml-tools' }, h('div', { class: 'ml-search' }, input),
+        h('div', { class: 'ml-tools' }, h('div', { class: 'ml-search' }, input, clearBtn),
           h('button', { type: 'button', class: 'ml-new', id: 'mlNewShelf', onclick: newShelfPrompt }, '+ Shelf')),
         wrapEl),
       h('div', { class: 'ml-foot' },
@@ -342,12 +358,19 @@
     paint();
   }
 
+  // The spine title text, with a <wbr> (line-break opportunity) after each _ - . so joined titles wrap. The text itself is unchanged.
+  function titleSpan(full) {
+    var span = h('span', { 'data-full': full }), re = /[_\-.](?!$)/g, last = 0, m;
+    while ((m = re.exec(full))) { span.append(full.slice(last, m.index + 1), doc.createElement('wbr')); last = m.index + 1; }
+    span.append(full.slice(last));
+    return span;
+  }
   function spine(d, shelfId) {
     var lk = spineLook(d), full = String(d.name || 'Untitled');
     var tf = titleFit(full, lk);
     var sp = h('button', { type: 'button', class: 'ml-sp k-' + lk.kind, 'data-deck': d.id, 'data-lines': String(tf.lines),
       style: '--w:' + lk.w + 'px;--h:' + lk.h + 'px;--tl:' + tf.tl + 'px;--tw:' + tf.tw + 'px;--fs:' + tf.fs + 'px;--ln:' + tf.lines, 'aria-label': full + ', ' + qCount(d) + ' questions. Open', title: full },
-      h('div', { class: 'ml-ttl' }, h('span', { 'data-full': full }, full)), h('div', { class: 'ml-q' }, badge(d)));
+      h('div', { class: 'ml-ttl' }, titleSpan(full)), h('div', { class: 'ml-q' }, badge(d)));
     sp.addEventListener('click', function () { openSheet(d.id, sp); });
     return sp;
   }

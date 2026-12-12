@@ -130,3 +130,19 @@ test('spine titles: rotated horizontal text (no writing-mode), sized from the ti
     }
   }
 });
+
+test('underscore/hyphen/dot-joined titles can break after _ - . in the line-fitting helper', () => {
+  assert.deepStrictEqual(ML.breakPieces('Physics_Module_3_Review'), ['Physics_', 'Module_', '3_', 'Review']);
+  assert.deepStrictEqual(ML.breakPieces('X-Ray Tube'), ['X-', 'Ray', 'Tube']);
+  const name = 'Physics_Module_3_Review', lk = ML.spineLook({ id: 'u1', name }), tf = ML.titleFit(name, lk);
+  assert.ok(Number.isFinite(ML.wrapLines(name, tf.fs, tf.tl)), 'joined title is not treated as one unbreakable word');
+  assert.ok(ML.wrapLines(name, tf.fs, tf.tl) <= tf.lines, 'joined title fits in its lines');
+  const lib = fs.readFileSync(path.join(__dirname, '..', 'my-library.js'), 'utf8');
+  assert.ok(/doc\.createElement\('wbr'\)/.test(lib), 'spine title gets <wbr> after _ - .');
+});
+
+test('search bar has its own clear button and hides the native one', () => {
+  const lib = fs.readFileSync(path.join(__dirname, '..', 'my-library.js'), 'utf8');
+  assert.ok(/id: 'mlClear', 'aria-label': 'Clear search'/.test(lib));
+  assert.ok(/::-webkit-search-cancel-button[^{]*\{[^}]*display:none/.test(lib));
+});
