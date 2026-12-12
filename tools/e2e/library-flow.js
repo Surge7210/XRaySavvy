@@ -30,7 +30,8 @@ const TITLES = [
   ['Patient Care: Communication and Patient Assessment', 16], ['Radiographic Image Quality Factors', 27], ['Digital Imaging and PACS Basics', 19],
   ['Lower Extremity Positioning Lab Practical', 33], ['Spine, Thorax and Bony Thorax Review', 25], ['Fluoroscopy and Mobile Radiography', 11],
   ['Radiation Biology and Protection Final', 40], ['Cranium and Facial Bones Positioning', 21], ['Contrast Media and Venipuncture', 8],
-  ['Radiographic Pathology Chapter 3', 17], ['Medical Terminology Quiz 2', 13], ['Mammography and Bone Densitometry', 7], ['Physics_Module_3_Review', 26]
+  ['Radiographic Pathology Chapter 3', 17], ['Medical Terminology Quiz 2', 13], ['Mammography and Bone Densitometry', 7], ['Physics_Module_3_Review', 26],
+  ['Chapter 1 - Basic Mathematics - Tagged', 50], ['Chapter 7 - Automatic Exposure Controls Updated 2024 - Tagged', 50]
 ];
 const DECKS = TITLES.map((t, i) => deck('t' + (i + 1), t[0], t[1], t[2] ? { sourceShareId: 'SHAREtest' + String(i).padStart(4, '0'), shareDisplayName: 'Test Classmate', sourceTitle: t[0] } : {}));
 
@@ -58,12 +59,32 @@ async function open(width, height, owner) {
   return { browser, page, errs };
 }
 
+const EXACT_TITLES = ['Chapter 1 - Basic Mathematics - Tagged', 'Physics Unit Exam 4: Chapters 7 & 8', 'Physics Unit Exam 1: Chapters 1 & 2', 'Physics Final Review', 'Chapter 7 - Automatic Exposure Controls Updated 2024 - Tagged', 'Physics_Module_3_Review'];
 const measure = page => page.evaluate(() => {
   const tabs = document.querySelector('.bottom-tabs').getBoundingClientRect();
   const problems = [];
+    const EXACT = ['Chapter 1 - Basic Mathematics - Tagged', 'Physics Unit Exam 4: Chapters 7 & 8', 'Physics Unit Exam 1: Chapters 1 & 2', 'Physics Final Review', 'Chapter 7 - Automatic Exposure Controls Updated 2024 - Tagged', 'Physics_Module_3_Review'];
+    const seenExact = new Set();
+    let minMargin = Infinity;
   for (const sp of document.querySelectorAll('#myLibrary .ml-sp')) {
     const box = sp.querySelector('.ml-ttl'), span = box.firstChild, name = sp.getAttribute('title'), lines = +sp.dataset.lines || 2;
     const why = [];
+    // strict: every text glyph (Range over each text node) must sit >= 4px inside .ttl at the top AND bottom of the spine
+    {
+      const tb = box.getBoundingClientRect(); let top = Infinity, bot = -Infinity;
+      const walker = document.createTreeWalker(span, NodeFilter.SHOW_TEXT); let tn;
+      while ((tn = walker.nextNode())) { const g = document.createRange(); g.selectNode(tn); for (const r of g.getClientRects()) { if (r.width < 0.3 || r.height < 0.3) continue; top = Math.min(top, r.top); bot = Math.max(bot, r.bottom); } }
+      if (top === Infinity) why.push('no glyph rects');
+      else {
+        const mt = top - tb.top, mb = tb.bottom - bot; minMargin = Math.min(minMargin, mt, mb);
+        if (mt < 4) why.push('top margin ' + mt.toFixed(1) + 'px < 4px');
+        if (mb < 4) why.push('bottom margin ' + mb.toFixed(1) + 'px < 4px');
+      }
+      if (span.scrollWidth > span.clientWidth) why.push('horizontal overflow ' + span.scrollWidth + '>' + span.clientWidth);
+      const qb = sp.querySelector('.ml-q').getBoundingClientRect();
+      if (bot > qb.top - 2) why.push('glyphs reach the count badge');
+      if (EXACT.includes(name)) seenExact.add(name);
+    }
     if (span.textContent !== name || !span.textContent.trim()) why.push('text changed/blank: ' + JSON.stringify(span.textContent));
     if (/[_\-.]/.test(name) && !span.querySelector('wbr')) why.push('no <wbr> break after _ - .');
     if (getComputedStyle(span).writingMode !== 'horizontal-tb') why.push('writing-mode');
@@ -79,9 +100,11 @@ const measure = page => page.evaluate(() => {
     probe.remove();
     const fs = parseFloat(cs.fontSize);
     if (full > lines * fs * 1.15 + 1.5) why.push('title cut by line clamp (' + Math.round(full) + 'px vs ' + lines + ' lines)');
-    if (wide > parseFloat(cs.width) + 0.5) why.push('a word is wider than the title line');
+    if (wide > parseFloat(cs.width) + 0.5 && !/break-word|anywhere/.test(cs.overflowWrap)) why.push('a word is wider than the title line');
     if (why.length) problems.push(name + ': ' + why.join(', '));
   }
+  for (const t of EXACT) if (!seenExact.has(t)) problems.push('missing exact title: ' + t);
+  window.__minTitleMargin = minMargin;
   const trimmed = [...document.querySelectorAll('#myLibrary .ml-ttl span')].filter(s => s.textContent !== s.dataset.full).length;
   window.scrollTo(0, document.documentElement.scrollHeight);
   const foot = document.querySelector('#myLibrary .ml-foot').getBoundingClientRect();
@@ -100,7 +123,17 @@ const measure = page => page.evaluate(() => {
     ok(w + ': tab says My Library', m.tab === 'My Library', m.tab);
     ok(w + ': every deck is a spine', m.spines === DECKS.length, m.spines);
     ok(w + ': every spine title is full, visible, centered, inside its spine (never blank or cut)', m.problems.length === 0, JSON.stringify(m.problems));
-    ok(w + ': smallest spine font >= 7.5px', Math.min(...m.fonts) >= 7.5, Math.min(...m.fonts));
+    const mm = await page.evaluate(() => window.__minTitleMargin);
+    ok(w + ': every glyph is >= 4px inside .ttl at the top and bottom (smallest margin ' + (mm && mm.toFixed ? mm.toFixed(1) : mm) + 'px)', mm >= 4, mm);
+    if (w === 390 && SHOTS) {
+      await page.evaluate((ex) => { document.querySelectorAll('#myLibrary .ml-sp').forEach(sp => { if (!ex.includes(sp.getAttribute('title'))) sp.style.display = 'none'; }); document.querySelectorAll('#myLibrary .ml-prop').forEach(p => p.style.display = 'none'); }, EXACT_TITLES);
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: SHOTS + 'owner-library-exact-titles-390.png' });
+      await page.evaluate(() => { document.querySelectorAll('#myLibrary .ml-sp').forEach(sp => { sp.style.display = ''; }); });
+      await page.evaluate(() => window.MyLibrary && null);
+      await page.click('.ml-vt button[data-view="list"]'); await page.click('.ml-vt button[data-view="shelf"]'); await page.waitForTimeout(250);
+    }
+    ok(w + ': smallest spine font >= 6.5px', Math.min(...m.fonts) >= 6.5, Math.min(...m.fonts));
     ok(w + ': no sideways page scroll', m.pageOverflow <= 0, m.pageOverflow);
     ok(w + ': footer clears the bottom tab bar', m.footBottom <= m.tabsTop + 0.5, m.footBottom + ' vs ' + m.tabsTop);
     ok(w + ': a full shelf scrolls inside itself', m.bays.some(b => b.sw > b.cw), JSON.stringify(m.bays));

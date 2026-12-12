@@ -123,10 +123,10 @@ test('spine titles: rotated horizontal text (no writing-mode), sized from the ti
     'Pneumoencephalography', 'Introduction to Radiographic Positioning and Related Anatomy Chapter 12', 'Bones']) {
     for (const id of ['a', 'b2', 'c33', 'd444', 'e5']) {
       const lk = ML.spineLook({ id, name }), tf = ML.titleFit(name, lk);
-      assert.ok(tf.fs >= 7.5 && tf.fs <= 11.5, name);
-      assert.ok(tf.lines >= 2 && tf.lines <= 4, name);
+      assert.ok(tf.fs >= 6.5 && tf.fs <= 11.5, name);
+      assert.ok(tf.lines >= 2 && tf.lines <= 5, name);
       assert.ok(tf.lines * 1.15 * tf.fs <= tf.tw + 0.5, name + ' lines fit across the spine');
-      assert.ok(ML.wrapLines(name, tf.fs, tf.tl) <= tf.lines, name + ' fits in its lines on spine ' + id);
+      assert.ok(ML.wrapLines(name, tf.fs, tf.tl - 12) <= tf.lines, name + ' fits in its lines on spine ' + id);
     }
   }
 });

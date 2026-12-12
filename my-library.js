@@ -91,7 +91,7 @@
   // Stable look per deck id: color family, width and height never change between visits.
   function spineLook(d) {
     var h = hash(d && d.id), len = String(d && d.name || '').length;
-    return { kind: KINDS[h % KINDS.length], w: 40 + ((h >>> 3) % 9) + Math.min(6, Math.floor(len / 14)), h: 134 + ((h >>> 7) % 19) };
+    return { kind: KINDS[h % KINDS.length], w: 40 + ((h >>> 3) % 9) + Math.min(6, Math.floor(len / 14)) + (len > 42 ? 4 : 0), h: 134 + ((h >>> 7) % 19) };
   }
   // Spine title style, decided only from the title length and the spine size (no DOM measuring, no character chopping).
   // The title box is (spine height - top padding - count badge area) long and (spine width - side padding) wide; 2 lines fit
@@ -100,9 +100,9 @@
   function textWidth(t, fs) {
     try {
       if (!measureCtx && typeof document !== 'undefined') measureCtx = document.createElement('canvas').getContext('2d');
-      if (measureCtx) { measureCtx.font = '650 ' + fs + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'; return measureCtx.measureText(t).width * 1.03; }
+      if (measureCtx) { measureCtx.font = '650 ' + fs + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'; return measureCtx.measureText(t).width * 1.18; }   // +18%: conservative for iOS SF Pro
     } catch (e) { }
-    return t.length * fs * 0.58;
+    return t.length * fs * 0.68;
   }
   // Pieces a line can break between: words split on spaces, and also after _ - . (the spine shows <wbr> there), so
   // "Physics_Module_3_Review" wraps like "Physics_ Module_ 3_ Review" instead of staying one unbreakable line.
@@ -111,11 +111,13 @@
     String(text).trim().split(/\s+/).filter(Boolean).forEach(function (w) { (w.match(/[^_\-.]*[_\-.]|[^_\-.]+/g) || [w]).forEach(function (p) { out.push(p); }); });
     return out;
   }
-  // Greedy word wrap like the browser: returns the number of lines, or Infinity if a piece is wider than the line.
+  // Greedy word wrap like the browser: returns the number of lines. A piece wider than the line is broken by the browser
+  // (overflow-wrap: break-word), so it counts as the lines it needs, estimated generously.
   function wrapLines(text, fs, len) {
     var words = breakPieces(text), lines = 1, cur = 0, space = textWidth(' ', fs);
     for (var i = 0; i < words.length; i++) {
-      var ww = textWidth(words[i], fs); if (ww > len) return Infinity;
+      var ww = textWidth(words[i], fs);
+      if (ww > len) { if (cur > 0) lines++; lines += Math.ceil(ww / len) - 1; cur = ww - (Math.ceil(ww / len) - 1) * len; continue; }
       if (cur === 0) cur = ww; else if (cur + space + ww <= len) cur += space + ww; else { lines++; cur = ww; }
     }
     return lines;
@@ -125,17 +127,21 @@
   function titleFit(name, lk) {
     var t = String(name == null ? 'Untitled' : name).trim() || 'Untitled', len = t.length;
     var start = len <= 16 ? 11.5 : len <= 28 ? 10.5 : len <= 42 ? 9.5 : 8.8;
-    var tl = lk.h - 12 - 21, tw = lk.w - 6;   // title area: spine height minus the 12px top padding and the ~21px count badge strip
-    var maxLines = Math.max(2, Math.min(4, Math.floor((tw + 0.5) / (1.15 * 7.5))));
-    var sizes = []; for (var fs = start; fs >= 7.5 - 0.01; fs -= 0.5) sizes.push(Math.round(fs * 10) / 10);
+    // .ttl inner height = spine height - 12px top padding - 4px gap - count badge (~15.5px) - 6px badge margin - 7px bottom padding = h - 44.5.
+    // The rotated box is 12px shorter than that, so it keeps >= 6px clear at each end; its 3px side padding plus 6px more leave
+    // >= 6px between the text and each end of the box (the top/bottom of the spine).
+    var ttlH = lk.h - 44.5, tl = ttlH - 12, tw = lk.w - 6;
+    var avail = tl - 6 - 6;
+    var maxLines = Math.max(2, Math.min(5, Math.floor((tw + 0.5) / (1.15 * 6.5))));
+    var sizes = []; for (var fs = start; fs >= 6.5 - 0.01; fs -= 0.5) sizes.push(Math.round(fs * 10) / 10);
     for (var L = 2; L <= maxLines; L++) {
       for (var k = 0; k < sizes.length; k++) {
         var f = sizes[k];
         if (L * 1.15 * f > tw + 0.5) continue;           // that many lines would not fit across the spine
-        if (wrapLines(t, f, tl) <= L) return { fs: f, lines: L, tl: tl, tw: tw };
+        if (wrapLines(t, f, avail) <= L) return { fs: f, lines: L, tl: tl, tw: tw };
       }
     }
-    return { fs: 7.5, lines: maxLines, tl: tl, tw: tw };   // extreme titles only: CSS line clamp ends the last line with an ellipsis
+    return { fs: 6.5, lines: maxLines, tl: tl, tw: tw };   // extreme titles only: CSS line clamp ends the last line with an ellipsis
   }
   var api = { OWNER_ID: OWNER_ID, GENERAL: GENERAL, SHARED: SHARED, normalizeState: normalizeState, shelfOf: shelfOf, shelfName: shelfName,
     addShelf: addShelf, renameShelf: renameShelf, deleteShelf: deleteShelf, moveDeck: moveDeck, forgetMissing: forgetMissing,
@@ -208,7 +214,7 @@
     '.ml-bay.ml-fade-l:not(.ml-fade-r){-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px);mask-image:linear-gradient(90deg,transparent,#000 22px)}',
     '.ml-books{display:flex;align-items:flex-end;gap:3px;height:100%;flex:none}',
     '.ml-empty{align-self:center;color:#7f8c99;font-size:.78rem;padding:0 4px 30px;white-space:normal}',
-    '.ml-sp{position:relative;flex:none;width:var(--w);height:var(--h);border-radius:4px 4px 2px 2px;border:none;margin:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;',
+    '.ml-sp{-webkit-text-size-adjust:100%;text-size-adjust:100%;position:relative;flex:none;width:var(--w);height:var(--h);border-radius:4px 4px 2px 2px;border:none;margin:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;',
     ' background:linear-gradient(90deg,rgba(0,0,0,.42) 0%,rgba(255,255,255,.16) 9%,rgba(255,255,255,.04) 22%,rgba(0,0,0,0) 55%,rgba(0,0,0,.18) 86%,rgba(0,0,0,.45) 100%),linear-gradient(180deg,var(--c1) 0%,var(--c2) 100%);',
     ' box-shadow:0 2px 3px rgba(0,0,0,.35),2px 0 6px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.22);display:flex;flex-direction:column;align-items:center;padding:12px 0 7px;color:#fff;transition:transform .18s ease,box-shadow .18s ease}',
     '.ml-sp::before,.ml-sp::after{content:"";position:absolute;left:4px;right:4px;height:1.5px;background:var(--g);opacity:.8;border-radius:1px}',
@@ -218,7 +224,7 @@
     '.ml-ttl{position:relative;flex:1 1 auto;min-height:0;align-self:stretch;overflow:hidden;margin:0 0 4px}',
     /* Normal horizontal text in a box as long as the title area is tall, rotated 90deg clockwise (reads top to bottom, like vertical-rl).
        No writing-mode, so iOS Safari's vertical-text sizing bugs cannot blank or chop titles. The box size comes from the spine's own pixel size. */
-    '.ml-ttl span{position:absolute;left:50%;top:50%;box-sizing:border-box;width:var(--tl,96px);max-height:var(--tw,34px);transform:translate(-50%,-50%) rotate(90deg);',
+    '.ml-ttl span{position:absolute;left:50%;top:50%;box-sizing:border-box;width:var(--tl,96px);max-height:var(--tw,34px);transform:translate(-50%,-50%) rotate(90deg);padding:0 3px;',
     ' display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--ln,2);overflow:hidden;text-align:center;white-space:normal;overflow-wrap:break-word;word-break:normal;',
     ' font-weight:650;font-size:var(--fs,11px);letter-spacing:.01em;line-height:1.15;color:#fbf8f1;text-shadow:0 1px 1px rgba(0,0,0,.55)}',
     '.ml-sp .ml-q{flex:none;font-size:9px;font-weight:800;letter-spacing:.03em;line-height:1;padding:2.5px 4px 2px;border-radius:999px;background:rgba(0,0,0,.32);color:#fff;border:1px solid rgba(255,255,255,.22);margin-bottom:6px;white-space:nowrap}',
