@@ -1,0 +1,103 @@
+// My Library (owner-only bookshelf preview of My Decks): shelf state, grouping, search and spine look (my-library.js),
+// plus guards that students keep the classic My Decks tab and that the page wires the library in safely.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const ML = require('../my-library.js');
+const upload = fs.readFileSync(path.join(__dirname, '..', 'upload.html'), 'utf8');
+const libSrc = fs.readFileSync(path.join(__dirname, '..', 'my-library.js'), 'utf8');
+const auth = fs.readFileSync(path.join(__dirname, '..', 'auth.js'), 'utf8');
+
+const decks = [
+  { id: 'a1', name: 'X-Ray Tube & Production', questions: [1, 2, 3] },
+  { id: 'b2', name: 'Patient Care Vitals', questions: [] , mode: 'learn', learn: { sections: [] } },
+  { id: 'c3', name: 'Classmates Midterm Pack', sourceShareId: 'SHAREabc123', questions: [1] },
+  { id: 'd4', name: 'Radiation Protection', questions: [], source: { kind: 'pdf', fileName: 'rp-slides.pdf' } }
+];
+
+test('a fresh state puts every deck on a shelf: own decks on General, shared copies on Shared with me', () => {
+  const s = ML.normalizeState(null);
+  const g = ML.group(s, decks, '');
+  assert.deepStrictEqual(g.map(x => x.id), ['shared', 'general']);
+  assert.deepStrictEqual(g.find(x => x.id === 'general').decks.map(d => d.id), ['a1', 'b2', 'd4']);
+  assert.deepStrictEqual(g.find(x => x.id === 'shared').decks.map(d => d.id), ['c3']);
+  const n = g.reduce((k, x) => k + x.decks.length, 0);
+  assert.strictEqual(n, decks.length, 'no deck is ever hidden');
+});
+
+test('custom shelves: add, move a deck, rename, delete moves its decks back (no deck deleted)', () => {
+  const s = ML.normalizeState(null);
+  const sh = ML.addShelf(s, '  Physics  ', 'p1');
+  assert.strictEqual(sh.name, 'Physics');
+  assert.throws(() => ML.addShelf(s, 'physics'), /already/);
+  assert.throws(() => ML.addShelf(s, 'General'), /already/);
+  assert.throws(() => ML.addShelf(s, '   '), /name/);
+  ML.moveDeck(s, decks[0], 'p1'); ML.moveDeck(s, decks[2], 'p1');
+  let g = ML.group(s, decks, '');
+  assert.deepStrictEqual(g[0].decks.map(d => d.id), ['a1', 'c3']);
+  ML.renameShelf(s, 'p1', 'Physics I');
+  assert.strictEqual(ML.shelfName(s, 'p1'), 'Physics I');
+  assert.strictEqual(ML.deleteShelf(s, 'p1'), 2);
+  g = ML.group(s, decks, '');
+  assert.strictEqual(ML.shelfOf(s, decks[0]), 'general');
+  assert.strictEqual(ML.shelfOf(s, decks[2]), 'shared');
+  assert.strictEqual(g.reduce((k, x) => k + x.decks.length, 0), decks.length);
+});
+
+test('moving a deck back to its starting shelf clears the stored assignment; unknown shelf ids fall back safely', () => {
+  const s = ML.normalizeState({ shelves: [{ id: 'p1', name: 'Physics' }], assign: { a1: 'p1', d4: 'gone', zz: 'p1' } });
+  assert.strictEqual(ML.shelfOf(s, decks[3]), 'general');
+  ML.moveDeck(s, decks[0], 'general');
+  assert.ok(!('a1' in s.assign));
+  ML.forgetMissing(s, decks);
+  assert.ok(!('zz' in s.assign), 'assignments of deleted decks are forgotten');
+  assert.throws(() => ML.moveDeck(s, decks[0], 'nope'), /no longer exists/);
+});
+
+test('normalizeState drops junk and duplicate shelves and never lets a custom shelf take a built-in id', () => {
+  const s = ML.normalizeState({ shelves: [{ id: 'general', name: 'x' }, { id: 'p', name: 'A' }, { id: 'p', name: 'B' }, { id: 'q', name: '' }, null], assign: { a: 5, b: 'p' } });
+  assert.deepStrictEqual(s.shelves, [{ id: 'p', name: 'A' }]);
+  assert.deepStrictEqual(s.assign, { b: 'p' });
+});
+
+test('search filters across shelves by deck name, original title and file name; empty shelves hide while searching', () => {
+  const s = ML.normalizeState(null); ML.addShelf(s, 'Empty one', 'e1');
+  assert.ok(ML.group(s, decks, '').some(x => x.id === 'e1'), 'an empty custom shelf shows normally');
+  const g = ML.group(s, decks, 'tube');
+  assert.deepStrictEqual(g.map(x => x.id), ['general']);
+  assert.deepStrictEqual(g[0].decks.map(d => d.id), ['a1']);
+  assert.strictEqual(ML.group(s, decks, 'rp-slides')[0].decks[0].id, 'd4');
+  assert.strictEqual(ML.group(s, decks, 'zzzz').length, 0);
+});
+
+test('spine look and badge are stable per deck id and stay in range', () => {
+  for (const d of decks) {
+    const a = ML.spineLook(d), b = ML.spineLook(Object.assign({}, d));
+    assert.deepStrictEqual(a, b);
+    assert.ok(a.w >= 40 && a.w <= 54 && a.h >= 134 && a.h <= 152);
+  }
+  assert.strictEqual(ML.badge(decks[0]), '3Q');
+  assert.strictEqual(ML.badge(decks[1]), 'LRN');
+  assert.strictEqual(ML.badge(decks[3]), 'PDF');
+});
+
+test('owner-only gate uses the same owner id as auth.js, and renderDecks keeps the classic list for everyone else', () => {
+  const id = /OWNER_ID = '([0-9a-f-]{36})'/.exec(auth)[1];
+  assert.strictEqual(ML.OWNER_ID, id);
+  assert.ok(/XRS\.user\.id === OWNER_ID/.test(libSrc));
+  assert.ok(/<button data-tab="decks">My Decks<\/button>/.test(upload), 'the tab still says My Decks in the page itself');
+  assert.ok(/<h2>My Decks<\/h2>/.test(upload));
+  const r = upload.indexOf('async function renderDecks()');
+  const body = upload.slice(r, r + 600);
+  assert.ok(/if \(window\.MyLibrary && MyLibrary\.isOn\(\)\) \{ await MyLibrary\.render\(\);/.test(body));
+  assert.ok(body.indexOf("$('deckList')") > body.indexOf('MyLibrary.off()'));
+});
+
+test('upload.html includes a versioned my-library.js after the app script and gives it the deck actions', () => {
+  const m = /src="\.\/my-library\.js\?v=(\w+)"/.exec(upload);
+  assert.ok(m);
+  assert.ok(upload.indexOf('src="./my-library.js') > upload.indexOf('async function renderDecks()'));
+  assert.ok(/window\.LibDeckActions = \{/.test(upload));
+  for (const k of ['list', 'start', 'learn', 'review', 'share', 'rename', 'remove', 'row', 'paintRow', 'tidy']) assert.ok(new RegExp('\\b' + k + '[(:]').test(upload.slice(upload.indexOf('window.LibDeckActions'))), 'missing action ' + k);
+});

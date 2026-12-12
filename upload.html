@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261211c -->
+<!-- build:20261212a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -4392,6 +4392,45 @@ function paintDeckRow(d, list) {
   row.append(ShareUI.statusEl(d));
   row.append(btns); list.append(row);
 }
+// My Library (owner-only preview, my-library.js): its tapped-book sheet runs these, which are the same handlers as the
+// deck row buttons above (paintDeckRow / renderLearnDeckRow). row() hands it the classic row so no button is ever lost.
+window.LibDeckActions = {
+  list: () => DeckStore.list(),
+  startLabel(d) {
+    if (d.mode === 'learn' && d.learn) return d.questions.length ? '▶ Quiz all (' + d.questions.length + ')' : '⚡ Exam Cram';
+    const p = CramSave.plan(d); return p ? QuizResume.buttonLabel(p.plan) : '▶ Start Quiz';
+  },
+  async start(d) {
+    const x = await DeckStore.get(d.id); if (!x) return;
+    if (x.mode === 'learn' && x.learn) { if (x.questions.length) startQuiz(x, null, 'all'); else openModes(x, 'cram'); return; }
+    const pl = CramSave.plan(x) && CramSave.load(x); if (pl) resumeQuiz(x, pl); else startFresh(x, null, 'all');
+  },
+  learnLabel(d) {
+    if (d.mode === 'learn' && d.learn) return doneCount(d) === d.learn.sections.length ? '📖 Review Learn' : '📖 Learn';
+    return (d.learnId || (d.src && d.src.parts && !isCramOnly(d))) ? '📖 Learn / Flashcards' : '⇄ Study modes';
+  },
+  async learn(d) {
+    const x = await DeckStore.get(d.id); if (!x) return;
+    if (x.mode === 'learn' && x.learn) { L = { deck: x, pending: {} }; const open = x.learn.sections.findIndex(z => z.status !== 'done'); openLearn(x, open >= 0 ? open : x.learn.current); return; }
+    if (x.learnId || (x.src && x.src.parts && !isCramOnly(x))) openModes(x, 'learn'); else openModes(x);
+  },
+  canReview: d => !!(window.DeckEdit && d.questions.length && !d.demo && !d.sample),
+  async review(d) { openReview(await DeckStore.get(d.id), 'saved'); },
+  canShare: d => !d.sample,
+  async share(d) { ShareUI.open(await DeckStore.get(d.id)); },
+  async rename(d) {
+    if (d.sourceShareId) { if (window.XRS && XRS.savedShares) XRS.savedShares.promptRename(d.sourceShareId, () => renderDecks()); return; }
+    const n = prompt('Rename deck', d.name); if (n && n.trim()) { await DeckStore.rename(d.id, n.trim()); renderDecks(); }
+  },
+  async remove(d) {
+    if (d.sourceShareId) { if (window.XRS && XRS.savedShares) XRS.savedShares.promptDelete(d.sourceShareId, () => renderDecks()); return; }
+    if (confirm('Delete "' + d.name + '"?')) { await DeckStore.remove(d.id); renderDecks(); }
+  },
+  status: d => d.sample ? null : ShareUI.statusEl(d),
+  paintRow: (d, list) => paintDeckRow(d, list),
+  row(d) { const tmp = el('div'); paintDeckRow(d, tmp); return tmp.firstChild; },
+  tidy(decks) { const plan = ShareCopies.tidyPlan(decks.filter(d => d.sourceShareId)); return plan.length ? tidyNote(plan) : null; }
+};
 
 // ===================== ADD MORE PHOTOS TO A SAVED DECK =====================
 // "📷 Add more photos" on an Exam Cram deck: reads the new photos, writes questions from ONLY those photos, and appends them
@@ -4496,6 +4535,9 @@ function tidyNote(plan) {
 }
 async function renderDecks() {
   exitDeckCtx();
+  // Owner-only preview: the owner account gets "My Library" (my-library.js); everyone else keeps this classic list unchanged.
+  if (window.MyLibrary && MyLibrary.isOn()) { await MyLibrary.render(); ShareUI.refresh(); return; }
+  if (window.MyLibrary) MyLibrary.off();
   const list = $('deckList'); list.innerHTML = '';
   const decks = await DeckStore.list();
   if (!decks.length) { list.append(el('div', { class: 'muted' }, 'No saved decks yet. Upload notes to make one.')); return; }
@@ -5333,6 +5375,7 @@ SharedView.resumePendingSave();
 })();
 </script>
 <!-- Reserved (disabled): <script src="./upload-flashcards.js?v=3"></script> -->
-<script src="./study-zen.js?v=20261211c"></script>
+<script src="./my-library.js?v=20261212a"></script>
+<script src="./study-zen.js?v=20261212a"></script>
 </body>
 </html>
