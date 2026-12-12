@@ -35,7 +35,8 @@ test('custom shelves: add, move a deck, rename, delete moves its decks back (no 
   assert.throws(() => ML.addShelf(s, '   '), /name/);
   ML.moveDeck(s, decks[0], 'p1'); ML.moveDeck(s, decks[2], 'p1');
   let g = ML.group(s, decks, '');
-  assert.deepStrictEqual(g[0].decks.map(d => d.id), ['a1', 'c3']);
+  assert.deepStrictEqual(g.find(x => x.id === 'p1').decks.map(d => d.id), ['a1', 'c3']);
+  assert.deepStrictEqual(g.map(x => x.id), ['general', 'p1'], 'a new shelf is added at the end of the saved order');
   ML.renameShelf(s, 'p1', 'Physics I');
   assert.strictEqual(ML.shelfName(s, 'p1'), 'Physics I');
   assert.strictEqual(ML.deleteShelf(s, 'p1'), 2);
@@ -145,4 +146,26 @@ test('search bar has its own clear button and hides the native one', () => {
   const lib = fs.readFileSync(path.join(__dirname, '..', 'my-library.js'), 'utf8');
   assert.ok(/id: 'mlClear', 'aria-label': 'Clear search'/.test(lib));
   assert.ok(/::-webkit-search-cancel-button[^{]*\{[^}]*display:none/.test(lib));
+});
+
+test('shelf order: older saves keep the old layout; saved order is kept, cleaned, and completed', () => {
+  assert.deepStrictEqual(ML.normalizeState({ shelves: [{ id: 'p', name: 'Physics' }] }).order, ['p', 'shared', 'general']);
+  assert.deepStrictEqual(ML.normalizeState({ shelves: [{ id: 'p', name: 'Physics' }, { id: 'c', name: 'Patient Care' }], order: ['general', 'c', 'gone', 'c'] }).order, ['general', 'c', 'p', 'shared']);
+});
+
+test('shelf order: move up/down among visible shelves, sort A to Z, and group() follows the saved order', () => {
+  const s = ML.normalizeState({ shelves: [{ id: 'p', name: 'Physics' }, { id: 'c', name: 'Patient Care' }, { id: 'o', name: 'Positioning' }] });
+  const ds = [{ id: 'a1', name: 'A', questions: [] }, { id: 'c3', name: 'S', sourceShareId: 'SH1', questions: [] }];
+  ML.moveDeck(s, ds[0], 'p');
+  assert.strictEqual(ML.moveShelf(s, 'p', -1), false, 'first shelf cannot move up');
+  assert.strictEqual(ML.moveShelf(s, 'general', 1), false, 'last shelf cannot move down');
+  assert.strictEqual(ML.moveShelf(s, 'o', -1), true);
+  assert.deepStrictEqual(s.order, ['p', 'o', 'c', 'shared', 'general']);
+  assert.strictEqual(ML.moveShelf(s, 'shared', 1), true);
+  assert.deepStrictEqual(s.order, ['p', 'o', 'c', 'general', 'shared']);
+  ML.sortShelvesAZ(s);
+  assert.deepStrictEqual(s.order.map(id => ML.shelfName(s, id)), ['General', 'Patient Care', 'Physics', 'Positioning', 'Shared with me']);
+  assert.deepStrictEqual(ML.group(s, ds, '').map(x => x.id), ['c', 'p', 'o', 'shared']);
+  ML.deleteShelf(s, 'o');
+  assert.ok(!s.order.includes('o'), 'deleted shelves leave the order');
 });

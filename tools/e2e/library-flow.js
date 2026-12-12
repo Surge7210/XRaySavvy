@@ -173,6 +173,47 @@ const measure = page => page.evaluate(() => {
       // after reload the shelf and assignment survive
       await page.reload(); await page.waitForTimeout(400); await page.click('.tabs button[data-tab="decks"]'); await page.waitForTimeout(500);
       ok('shelves survive a reload', await page.evaluate(() => { const shelf = [...document.querySelectorAll('.ml-shelf')].find(s => s.querySelector('.ml-nm').textContent === 'Physics'); return !!(shelf && shelf.querySelector('.ml-sp[data-deck="t1"]')); }));
+      // ---- shelf reordering ----
+      const shelfNames = () => page.$$eval('#myLibrary .ml-shelf', els => els.map(e => e.querySelector('.ml-nm').textContent));
+      const listNames = () => page.$$eval('#myLibrary .ml-list .deck-group .ml-nm', els => els.map(e => e.textContent));
+      await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('xraysavvy.library.v1')); st.shelves.push({ id: 'pc1', name: 'Patient Care' }, { id: 'po1', name: 'Positioning' }); st.order = (st.order || []).concat(['pc1', 'po1']); localStorage.setItem('xraysavvy.library.v1', JSON.stringify(st)); });
+      await page.reload(); await page.waitForTimeout(400); await page.click('.tabs button[data-tab="decks"]'); await page.waitForTimeout(500);
+      let names = await shelfNames();
+      ok('reorder: start order', JSON.stringify(names) === JSON.stringify(['Shared with me', 'General', 'Physics', 'Patient Care', 'Positioning']), JSON.stringify(names));
+      ok('reorder: every shelf name plate is a button with the move cue', await page.evaluate(() => { const ps = [...document.querySelectorAll('#myLibrary .ml-shelf .ml-plate')]; return ps.length === 5 && ps.every(p => p.tagName === 'BUTTON' && p.querySelector('.ml-grip')); }));
+      await page.click('.ml-plate[data-shelf-plate="general"]'); await page.waitForTimeout(350);
+      const so = await page.evaluate(() => { const sh = document.getElementById('mlSheet'), t = document.querySelector('.bottom-tabs').getBoundingClientRect(); if (!sh) return null; const r = sh.getBoundingClientRect();
+        return { title: sh.querySelector('#mlSheetTitle') && sh.querySelector('#mlSheetTitle').textContent, bottom: r.bottom, tabsTop: t.top, up: !!sh.querySelector('#mlShelfUp'), down: !!sh.querySelector('#mlShelfDown'), sort: !!sh.querySelector('#mlShelfSort'), rename: !!sh.querySelector('#mlShelfRename'), del: !!sh.querySelector('#mlShelfDelete'), downDisabled: sh.querySelector('#mlShelfDown') && sh.querySelector('#mlShelfDown').disabled }; });
+      ok('reorder: tapping a built-in shelf plate opens the shelf options sheet above the tab bar, without Rename/Delete', so && so.title === 'General' && so.bottom <= so.tabsTop + 1.5 && so.up && so.down && so.sort && !so.rename && !so.del, JSON.stringify(so));
+      if (SHOTS) await page.screenshot({ path: SHOTS + 'owner-library-reorder-sheet-390.png' });
+      await page.click('#mlShelfUp'); await page.waitForTimeout(200);
+      names = await shelfNames();
+      const st1 = await page.evaluate(() => ({ up: document.getElementById('mlShelfUp').disabled, down: document.getElementById('mlShelfDown').disabled, open: !!document.getElementById('mlShelfOpt') }));
+      ok('reorder: Move up moves General above Shared with me, keeps the sheet open, and disables Move up at the top', JSON.stringify(names) === JSON.stringify(['General', 'Shared with me', 'Physics', 'Patient Care', 'Positioning']) && st1.open && st1.up, JSON.stringify(names) + ' ' + JSON.stringify(st1));
+      await page.click('#mlShelfDown'); await page.waitForTimeout(200);
+      names = await shelfNames();
+      ok('reorder: Move down (without reopening) moves General back below Shared with me', JSON.stringify(names) === JSON.stringify(['Shared with me', 'General', 'Physics', 'Patient Care', 'Positioning']), JSON.stringify(names));
+      await page.click('#mlShelfDown'); await page.waitForTimeout(200);
+      names = await shelfNames();
+      ok('reorder: Move down again moves General below Physics', JSON.stringify(names) === JSON.stringify(['Shared with me', 'Physics', 'General', 'Patient Care', 'Positioning']), JSON.stringify(names));
+      await page.click('#mlShelfSort'); await page.waitForTimeout(250);
+      names = await shelfNames();
+      const sorted = JSON.stringify(['General', 'Patient Care', 'Physics', 'Positioning', 'Shared with me']);
+      ok('reorder: Sort shelves A to Z', JSON.stringify(names) === sorted, JSON.stringify(names));
+      if (SHOTS) await page.screenshot({ path: SHOTS + 'owner-library-reorder-sorted-390.png' });
+      await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+      await page.reload(); await page.waitForTimeout(400); await page.click('.tabs button[data-tab="decks"]'); await page.waitForTimeout(500);
+      names = await shelfNames();
+      ok('reorder: shelf order survives a reload', JSON.stringify(names) === sorted, JSON.stringify(names));
+      await page.click('.ml-vt button[data-view="list"]'); await page.waitForTimeout(250);
+      const ln = await listNames();
+      ok('reorder: List view uses the same shelf order', JSON.stringify(ln) === sorted, JSON.stringify(ln));
+      // custom shelf sheet keeps Rename / Delete
+      await page.click('.ml-list .ml-plate[data-shelf-plate]:has-text("Physics")'); await page.waitForTimeout(350);
+      const cu = await page.evaluate(() => { const sh = document.getElementById('mlSheet'); return sh ? { rename: !!sh.querySelector('#mlShelfRename'), del: !!sh.querySelector('#mlShelfDelete'), title: sh.querySelector('#mlSheetTitle').textContent } : null; });
+      ok('reorder: a custom shelf plate in List view opens options with Rename and Delete', cu && cu.rename && cu.del && cu.title === 'Physics', JSON.stringify(cu));
+      await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+      await page.click('.ml-vt button[data-view="shelf"]'); await page.waitForTimeout(250);
       const m2 = await measure(page);
       ok('after moving: still every spine title full and no page overflow', m2.problems.length === 0 && m2.pageOverflow <= 0, JSON.stringify(m2.problems));
       if (SHOTS) await page.screenshot({ path: SHOTS + 'owner-library-shelves-390.png' });

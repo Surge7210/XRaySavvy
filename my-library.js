@@ -24,7 +24,34 @@
     var seen = {}; shelves = shelves.filter(function (x) { if (seen[x.id]) return false; seen[x.id] = 1; return true; });
     var assign = {}, a = s.assign && typeof s.assign === 'object' ? s.assign : {};
     Object.keys(a).forEach(function (k) { if (typeof a[k] === 'string') assign[k] = a[k]; });
-    return { v: 1, shelves: shelves, assign: assign };
+    // Shelf order (custom shelves + the two built-in ones). Older saves have no order: keep the old layout
+    // (custom shelves, then Shared with me, then General). Shelves missing from a saved order are appended in that layout.
+    var ids = shelves.map(function (x) { return x.id; }).concat([SHARED, GENERAL]);
+    var order = Array.isArray(s.order) ? s.order.filter(function (id, i, arr) { return typeof id === 'string' && ids.indexOf(id) >= 0 && arr.indexOf(id) === i; }) : [];
+    ids.forEach(function (id) { if (order.indexOf(id) < 0) order.push(id); });
+    return { v: 1, shelves: shelves, assign: assign, order: order };
+  }
+  function syncOrder(state) {
+    var ids = state.shelves.map(function (x) { return x.id; }).concat([SHARED, GENERAL]);
+    state.order = (state.order || []).filter(function (id) { return ids.indexOf(id) >= 0; });
+    ids.forEach(function (id) { if (state.order.indexOf(id) < 0) state.order.push(id); });
+    return state.order;
+  }
+  // Visible shelves in display order (what the owner sees right now), used by Move up / Move down.
+  function visibleIds(state, decks, q) { return group(state, decks, q).map(function (s) { return s.id; }); }
+  // Move a shelf one step up (-1) or down (+1) among the visible shelves; hidden shelves keep their place.
+  function moveShelf(state, id, dir, visible) {
+    syncOrder(state);
+    var vis = visible || state.order, i = vis.indexOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= vis.length) return false;
+    var a = state.order.indexOf(id), b = state.order.indexOf(vis[j]);
+    if (a < 0 || b < 0) return false;
+    state.order[a] = vis[j]; state.order[b] = id; return true;
+  }
+  function sortShelvesAZ(state) {
+    syncOrder(state);
+    state.order = state.order.slice().sort(function (a, b) { return shelfName(state, a).localeCompare(shelfName(state, b), undefined, { sensitivity: 'base', numeric: true }); });
+    return state.order;
   }
   function shelfExists(state, id) { return id === GENERAL || id === SHARED || state.shelves.some(function (x) { return x.id === id; }); }
   function defaultShelfOf(d) { return d && d.sourceShareId ? SHARED : GENERAL; }
@@ -41,7 +68,7 @@
     var nm = cleanName(name); if (!nm) throw new Error('Give the shelf a name.');
     if (nameTaken(state, nm)) throw new Error('There is already a shelf called "' + nm + '".');
     var sh = { id: id || ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name: nm };
-    state.shelves.push(sh); return sh;
+    state.shelves.push(sh); syncOrder(state); return sh;
   }
   function renameShelf(state, id, name) {
     var sh = state.shelves.find(function (s) { return s.id === id; }); if (!sh) throw new Error('Only your own shelves can be renamed.');
@@ -52,7 +79,7 @@
   // Deleting a shelf never deletes decks: its decks go back to where they started (General, or Shared with me).
   function deleteShelf(state, id) {
     var i = state.shelves.findIndex(function (s) { return s.id === id; }); if (i < 0) return 0;
-    state.shelves.splice(i, 1); var moved = 0;
+    state.shelves.splice(i, 1); syncOrder(state); var moved = 0;
     Object.keys(state.assign).forEach(function (k) { if (state.assign[k] === id) { delete state.assign[k]; moved++; } });
     return moved;
   }
@@ -71,8 +98,11 @@
   }
   // Shelves in display order (your shelves, then Shared with me, then General), each with its decks (store order kept).
   function group(state, decks, q) {
-    var order = state.shelves.map(function (s) { return { id: s.id, name: s.name, custom: true } })
-      .concat([{ id: SHARED, name: 'Shared with me', custom: false }, { id: GENERAL, name: 'General', custom: false }]);
+    var custom = {}; state.shelves.forEach(function (s) { custom[s.id] = s; });
+    var order = syncOrder(state).map(function (id) {
+      if (custom[id]) return { id: id, name: custom[id].name, custom: true };
+      return { id: id, name: id === SHARED ? 'Shared with me' : 'General', custom: false };
+    });
     var by = {}; order.forEach(function (s) { s.decks = []; s.total = 0; by[s.id] = s; });
     decks.forEach(function (d) { var s = by[shelfOf(state, d)]; s.total++; if (matches(d, q)) s.decks.push(d); });
     return order.filter(function (s) {
@@ -145,7 +175,7 @@
   }
   var api = { OWNER_ID: OWNER_ID, GENERAL: GENERAL, SHARED: SHARED, normalizeState: normalizeState, shelfOf: shelfOf, shelfName: shelfName,
     addShelf: addShelf, renameShelf: renameShelf, deleteShelf: deleteShelf, moveDeck: moveDeck, forgetMissing: forgetMissing,
-    matches: matches, group: group, badge: badge, spineLook: spineLook, titleFit: titleFit, wrapLines: wrapLines, breakPieces: breakPieces, hash: hash };
+    matches: matches, group: group, badge: badge, spineLook: spineLook, titleFit: titleFit, wrapLines: wrapLines, breakPieces: breakPieces, moveShelf: moveShelf, sortShelvesAZ: sortShelvesAZ, syncOrder: syncOrder, visibleIds: visibleIds, hash: hash };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- browser ----------
@@ -236,7 +266,24 @@
     ' box-shadow:0 8px 14px rgba(0,0,0,.55),0 2px 3px rgba(0,0,0,.5),inset 0 -1px 0 rgba(0,0,0,.4)}',
     '.ml-plank::before{content:"";position:absolute;left:0;right:0;top:4px;height:1px;background:rgba(70,38,12,.35)}',
     '.ml-plate{position:absolute;right:10px;top:50%;transform:translateY(-40%);display:flex;align-items:center;gap:6px;max-width:calc(100% - 24px);white-space:nowrap;z-index:2;padding:3px 9px 3px 8px;border-radius:999px;background:rgba(20,12,6,.62);border:1px solid rgba(255,225,180,.22);box-shadow:0 2px 6px rgba(0,0,0,.3);font:inherit;font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#d7dee6}',
-    'button.ml-plate{cursor:pointer}',
+    'button.ml-plate{cursor:pointer;-webkit-tap-highlight-color:transparent}',
+    '.ml-plate-list{font-size:.72rem}',
+    '.ml-plate .ml-grip{flex:none;font-size:.8rem;line-height:1;color:#c9b48f;opacity:.85;margin-left:1px;letter-spacing:0}',
+    '.ml-so-head{padding-right:30px}',
+    '.ml-cta .ml-mv{background:#223044;color:#e7e9ea;border:1px solid #3a4a5e;display:flex;align-items:center;justify-content:center;gap:6px}',
+    '.ml-cta .ml-mv span{font-size:1.1rem;line-height:1}',
+    '.ml-cta .ml-mv:disabled{opacity:.35}',
+    '.ml-sort{display:block;width:100%;margin-top:8px;min-height:44px;border-radius:12px;font:inherit;font-size:.92rem;font-weight:700;background:rgba(29,155,240,.10);color:#8ecdf7;border:1px dashed rgba(125,190,240,.45);cursor:pointer}',
+    '.ml-so-order{margin-top:12px;padding-top:8px;border-top:1px solid rgba(160,185,215,.14)}',
+    '.ml-so-row{display:flex;align-items:center;gap:8px;padding:.42rem .5rem;border-radius:9px;font-size:.86rem;color:#c9d3dd}',
+    '.ml-so-row.cur{background:#1b2a3d;color:#fff;font-weight:700}',
+    '.ml-so-row .ml-dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}',
+    '.ml-so-row .ml-so-i{width:1.1rem;color:#7f8c99;font-size:.76rem;text-align:right}',
+    '.ml-so-row .ml-so-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.ml-so-row .ml-n{color:#8e9ba8;font-size:.76rem}',
+    '.ml-so-manage{display:flex;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(160,185,215,.14)}',
+    '.ml-so-manage button{flex:1 1 0;min-height:44px;border-radius:10px;font:inherit;font-size:.88rem;font-weight:650;color:var(--text);background:#1b2636;border:1px solid #2e3d52;cursor:pointer}',
+    '.ml-so-manage button.ml-del{color:#ff8a92;border-color:#4a2a30;background:#2a1c22}',
     '.ml-plate .ml-nm{overflow:hidden;text-overflow:ellipsis;min-width:0}',
     '.ml-plate .ml-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}',
     '.ml-plate .ml-n{flex:none;font-weight:600;letter-spacing:.02em;text-transform:none;color:#8e9ba8;font-size:.7rem}',
@@ -390,16 +437,44 @@
     wrapEl.querySelectorAll('.ml-bay').forEach(edgeFade);
   }
 
-  function shelfMenu(s) {
-    var acts = [
-      { t: 'Rename shelf', f: function () { var n = prompt('Rename shelf', s.name); if (n == null) return; try { renameShelf(state, s.id, n); saveState(state); paint(); } catch (e) { alert(e.message); } } },
-      { t: 'Delete shelf', f: function () {
-        var n = s.total, msg = n ? 'Delete the "' + s.name + '" shelf? Its ' + n + ' deck' + (n === 1 ? '' : 's') + ' move back to General (shared copies to Shared with me). No decks are deleted.' : 'Delete the empty "' + s.name + '" shelf?';
-        if (!confirm(msg)) return; deleteShelf(state, s.id); saveState(state); paint(); } }
-    ];
-    var body = h('div', { class: 'ml-pick', style: 'border-top:none;margin-top:0;padding-top:0' }, h('h4', { id: 'mlSheetTitle' }, 'Shelf: ' + s.name),
-      acts.map(function (a) { return h('button', { type: 'button', onclick: function () { closeSheet(); a.f(); } }, a.t); }));
+  // Every shelf name plate is a button that opens the shelf options sheet (move up/down, sort A-Z, rename/delete for custom shelves).
+  function plateBtn(s, n, listMode) {
+    return h('button', { type: 'button', class: 'ml-plate' + (listMode ? ' ml-plate-list' : ''), style: (listMode ? 'position:static;transform:none;' : '') + '--c:' + s.dot, 'data-shelf-plate': s.id,
+      'aria-label': 'Shelf ' + s.name + ' options', 'aria-haspopup': 'dialog', onclick: function () { shelfOptions(s.id); } },
+      h('span', { class: 'ml-dot' }), h('span', { class: 'ml-nm' }, s.name), h('span', { class: 'ml-n' }, n + (listMode ? '' : (n === 1 ? ' deck' : ' decks'))), h('span', { class: 'ml-grip', 'aria-hidden': 'true' }, '\u21C5'));
+  }
+  function shelfOptions(id) {
+    var body = h('div', { class: 'ml-shelfopt', id: 'mlShelfOpt' });
     showSheet(body, null);
+    paintShelfOptions(id);
+  }
+  function paintShelfOptions(id) {
+    var body = doc.getElementById('mlShelfOpt'); if (!body) return;
+    var groups = group(state, lastDecks, ''), vis = groups.map(function (g) { return g.id; });
+    var g = groups.find(function (x) { return x.id === id; });
+    if (!g) { closeSheet(); return; }
+    var i = vis.indexOf(id), custom = g.custom;
+    var move = function (dir) { if (moveShelf(state, id, dir, vis)) { saveState(state); paint(); paintShelfOptions(id); } };
+    var up = h('button', { type: 'button', class: 'ml-mv', id: 'mlShelfUp', onclick: function () { move(-1); }, disabled: i <= 0 ? '' : null }, h('span', { 'aria-hidden': 'true' }, '\u2191'), 'Move up');
+    var down = h('button', { type: 'button', class: 'ml-mv', id: 'mlShelfDown', onclick: function () { move(1); }, disabled: i >= vis.length - 1 ? '' : null }, h('span', { 'aria-hidden': 'true' }, '\u2193'), 'Move down');
+    var sort = h('button', { type: 'button', class: 'ml-sort', id: 'mlShelfSort', onclick: function () { sortShelvesAZ(state); saveState(state); paint(); paintShelfOptions(id); } }, 'Sort shelves A \u2192 Z');
+    body.innerHTML = '';
+    body.append(
+      h('div', { class: 'ml-so-head' }, h('span', { class: 'ml-pill', style: 'margin:0' }, 'Shelf ' + (i + 1) + ' of ' + vis.length),
+        h('h3', { class: 'ml-title', id: 'mlSheetTitle', style: 'margin-top:6px' }, g.name),
+        h('div', { class: 'ml-meta' }, g.total + (g.total === 1 ? ' deck' : ' decks'))),
+      h('div', { class: 'ml-cta' }, up, down),
+      sort,
+      h('div', { class: 'ml-so-order', id: 'mlShelfOrder' }, groups.map(function (x, k) {
+        return h('div', { class: 'ml-so-row' + (x.id === id ? ' cur' : ''), 'data-shelf': x.id }, h('span', { class: 'ml-so-i' }, String(k + 1)), h('span', { class: 'ml-dot', style: '--c:' + x.dot }), h('span', { class: 'ml-so-nm' }, x.name), h('span', { class: 'ml-n' }, String(x.total)));
+      })));
+    if (custom) {
+      body.append(h('div', { class: 'ml-so-manage' },
+        h('button', { type: 'button', id: 'mlShelfRename', onclick: function () { var n = prompt('Rename shelf', g.name); if (n == null) return; try { renameShelf(state, id, n); saveState(state); paint(); paintShelfOptions(id); } catch (e) { alert(e.message); } } }, 'Rename shelf'),
+        h('button', { type: 'button', class: 'ml-del', id: 'mlShelfDelete', onclick: function () {
+          var n = g.total, msg = n ? 'Delete the "' + g.name + '" shelf? Its ' + n + ' deck' + (n === 1 ? '' : 's') + ' move back to General (shared copies to Shared with me). No decks are deleted.' : 'Delete the empty "' + g.name + '" shelf?';
+          if (!confirm(msg)) return; deleteShelf(state, id); saveState(state); closeSheet(); paint(); } }, 'Delete shelf')));
+    }
   }
   function shelfEl(s, idx, total) {
     var bay = h('div', { class: 'ml-bay' });
@@ -409,9 +484,7 @@
     bay.append(books);
     if (s.decks.length && idx === 0) { var w = doc.createElement('div'); w.innerHTML = SUCC; bay.append(w.firstChild); }
     else if (s.decks.length && idx === total - 1 && total > 1) bay.append(h('div', { class: 'ml-prop ml-frame', 'aria-hidden': 'true' }, h('div', null, h('div', null, h('img', { src: ICON_IMG, alt: '', width: '32', height: '42', decoding: 'async' })))));
-    var label = [h('span', { class: 'ml-dot' }), h('span', { class: 'ml-nm' }, s.name), h('span', { class: 'ml-n' }, s.total + (s.total === 1 ? ' deck' : ' decks'))];
-    var plate = s.custom ? h('button', { type: 'button', class: 'ml-plate', style: '--c:' + s.dot, 'aria-label': 'Shelf ' + s.name + ' options', onclick: function () { shelfMenu(s); } }, label)
-      : h('div', { class: 'ml-plate', style: '--c:' + s.dot }, label);
+    var plate = plateBtn(s, s.total);
     return h('div', { class: 'ml-shelf', 'data-shelf': s.id }, bay, h('div', { class: 'ml-plank' }, plate), h('div', { class: 'ml-brk' }, h('i', { class: 'l' }), h('i', { class: 'r' })));
   }
 
@@ -427,7 +500,7 @@
     else if (view === 'list') {
       var list = h('div', { class: 'ml-list' });
       groups.forEach(function (s) {
-        list.append(h('h3', { class: 'deck-group', 'data-shelf': s.id }, h('span', { class: 'ml-plate', style: 'position:static;transform:none;--c:' + s.dot }, h('span', { class: 'ml-dot' }), h('span', { class: 'ml-nm' }, s.name), h('span', { class: 'ml-n' }, s.decks.length + ''))));
+        list.append(h('h3', { class: 'deck-group', 'data-shelf': s.id }, plateBtn(s, s.decks.length, true)));
         if (!s.decks.length) list.append(h('div', { class: 'muted small', style: 'padding:.2rem 0 .5rem' }, 'Empty shelf.'));
         s.decks.forEach(function (d) { a.paintRow(d, list); });
       });
