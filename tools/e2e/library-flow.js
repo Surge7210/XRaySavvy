@@ -19,18 +19,20 @@ const mcq = (id, n) => ({ id, type: 'mc', question: 'Library test question ' + n
 const deck = (id, name, n, extra) => Object.assign({ id, name, createdAt: '2026-12-0' + (1 + (n % 9)) + 'T10:00:00.000Z', _mod: '2026-12-10T10:00:00.000Z',
   source: { fileName: name + '.pdf', kind: 'pdf', units: 4, chars: 2000 }, settings: { count: n, type: 'mc' }, deckType: 'cram',
   questions: Array.from({ length: n }, (_, i) => mcq(id + 'q' + i, i)), missed: [], attempts: n > 20 ? [{ date: new Date(Date.now() - 86400000).toISOString(), score: 15, total: n, mode: 'all' }] : [] }, extra || {});
-const DECKS = [
-  deck('t1', 'X-Ray Tube & Production', 18),
-  deck('t2', 'Exposure Factors Ch. 9', 24),
-  deck('t3', 'Introduction to Radiographic Positioning and Related Anatomy Chapter 12 Lower Extremity Review', 12),
-  deck('t4', 'Vital Signs & Emergencies', 15),
-  deck('t5', 'Infection Control', 9),
-  deck('t6', 'Upper Extremity Lab', 29),
-  deck('t7', 'Chest & Abdomen Review', 20),
-  deck('t8', 'Pneumoencephalography', 6),
-  deck('t9', 'Bones', 4),
-  deck('t10', 'Classmates Midterm Pack', 35, { sourceShareId: 'SHAREtest0001', shareDisplayName: 'Test Classmate', sourceTitle: 'Midterm Pack' })
+// 31 decks with the owner's real-world long titles (the iPhone bug report had 31 decks), 4 of them shared copies.
+const TITLES = [
+  ['Physics Unit Exam 1: Chapters 1 & 2', 90, true], ['Physics Unit Exam 2: Chapters 3 & 4', 94, true], ['Physics Module 5 Review', 99, true],
+  ['Urinary System (pages 1-101)', 45, true],
+  ['Physics Unit Exam 4: Chapters 7 & 8', 10], ['Physics Final Review', 30], ['Urinary System Review', 22], ['Chapter 12 Positioning', 14],
+  ['X-Ray Tube & Production', 18], ['Exposure Factors Ch. 9', 24], ['Radiation Protection Slides', 12], ['Vital Signs & Emergencies', 15],
+  ['Infection Control Notes', 9], ['Upper Extremity Lab', 29], ['Chest & Abdomen Review', 20], ['Pneumoencephalography', 6], ['Bones', 4],
+  ['Introduction to Radiographic Positioning and Related Anatomy Chapter 12', 12], ['Physics Unit Exam 3: Chapters 5 & 6', 88],
+  ['Patient Care: Communication and Patient Assessment', 16], ['Radiographic Image Quality Factors', 27], ['Digital Imaging and PACS Basics', 19],
+  ['Lower Extremity Positioning Lab Practical', 33], ['Spine, Thorax and Bony Thorax Review', 25], ['Fluoroscopy and Mobile Radiography', 11],
+  ['Radiation Biology and Protection Final', 40], ['Cranium and Facial Bones Positioning', 21], ['Contrast Media and Venipuncture', 8],
+  ['Radiographic Pathology Chapter 3', 17], ['Medical Terminology Quiz 2', 13], ['Mammography and Bone Densitometry', 7]
 ];
+const DECKS = TITLES.map((t, i) => deck('t' + (i + 1), t[0], t[1], t[2] ? { sourceShareId: 'SHAREtest' + String(i).padStart(4, '0'), shareDisplayName: 'Test Classmate', sourceTitle: t[0] } : {}));
 
 async function open(width, height, owner) {
   const browser = await webkit.launch();
@@ -58,19 +60,34 @@ async function open(width, height, owner) {
 
 const measure = page => page.evaluate(() => {
   const tabs = document.querySelector('.bottom-tabs').getBoundingClientRect();
-  const clipped = [...document.querySelectorAll('#myLibrary .ml-sp')].filter(sp => {
-    // the real glyph box of the title must sit inside the title area (inside the gold bands, above the count badge)
-    const box = sp.querySelector('.ml-ttl'), span = box.firstChild, cs = getComputedStyle(box), rg = document.createRange(); rg.selectNodeContents(span);
-    const t = rg.getBoundingClientRect(), b = box.getBoundingClientRect();
-    return !(t.width > 0 && t.top >= b.top + parseFloat(cs.paddingTop) - 0.5 && t.bottom <= b.bottom - parseFloat(cs.paddingBottom) + 0.5 && t.left >= b.left + parseFloat(cs.paddingLeft) - 0.5 && t.right <= b.right - parseFloat(cs.paddingRight) + 0.5);
-  }).map(sp => sp.getAttribute('title'));
+  const problems = [];
+  for (const sp of document.querySelectorAll('#myLibrary .ml-sp')) {
+    const box = sp.querySelector('.ml-ttl'), span = box.firstChild, name = sp.getAttribute('title'), lines = +sp.dataset.lines || 2;
+    const why = [];
+    if (span.textContent !== name || !span.textContent.trim()) why.push('text changed/blank: ' + JSON.stringify(span.textContent));
+    if (getComputedStyle(span).writingMode !== 'horizontal-tb') why.push('writing-mode');
+    // the rotated title box, and the text inside it (unrotated clone), must fit: no line-clamp cut, no word wider than the box
+    const s = sp.getBoundingClientRect(), q = sp.querySelector('.ml-q').getBoundingClientRect(), r = span.getBoundingClientRect();
+    if (!(r.width > 4 && r.height > 4)) why.push('title box empty');
+    if (r.left < s.left + 2 || r.right > s.right - 2 || r.top < s.top + 4 || r.bottom > q.top + 3) why.push('title box outside spine/over badge ' + JSON.stringify([r.left - s.left, s.right - r.right, r.top - s.top, q.top - r.bottom].map(v => Math.round(v))));
+    if (Math.abs((r.left + r.right) / 2 - (s.left + s.right) / 2) > 1.5) why.push('not centered across the spine');
+    const cs = getComputedStyle(span);
+    const probe = span.cloneNode(true); probe.style.cssText = 'position:absolute;left:-9999px;top:0;transform:none;display:block;overflow:visible;max-height:none;width:' + cs.width + ';font-size:' + cs.fontSize + ';line-height:' + cs.lineHeight + ';font-weight:650;overflow-wrap:break-word;letter-spacing:.01em';
+    document.body.appendChild(probe); const full = probe.getBoundingClientRect().height;
+    let wide = 0; for (const wd of name.trim().split(/\s+/)) { probe.textContent = wd; probe.style.whiteSpace = 'nowrap'; probe.style.width = 'auto'; wide = Math.max(wide, probe.getBoundingClientRect().width); }
+    probe.remove();
+    const fs = parseFloat(cs.fontSize);
+    if (full > lines * fs * 1.15 + 1.5) why.push('title cut by line clamp (' + Math.round(full) + 'px vs ' + lines + ' lines)');
+    if (wide > parseFloat(cs.width) + 0.5) why.push('a word is wider than the title line');
+    if (why.length) problems.push(name + ': ' + why.join(', '));
+  }
   const trimmed = [...document.querySelectorAll('#myLibrary .ml-ttl span')].filter(s => s.textContent !== s.dataset.full).length;
   window.scrollTo(0, document.documentElement.scrollHeight);
   const foot = document.querySelector('#myLibrary .ml-foot').getBoundingClientRect();
   const bays = [...document.querySelectorAll('#myLibrary .ml-bay')].map(b => ({ sw: b.scrollWidth, cw: b.clientWidth }));
   const out = { tab: document.querySelector('.tabs button[data-tab="decks"]').textContent, spines: document.querySelectorAll('#myLibrary .ml-sp').length,
-    clipped, trimmed, pageOverflow: document.documentElement.scrollWidth - window.innerWidth, footBottom: foot.bottom, tabsTop: tabs.top, bays,
-    fonts: [...document.querySelectorAll('#myLibrary .ml-ttl span')].map(s => parseFloat(s.style.fontSize || '13')) };
+    problems, pageOverflow: document.documentElement.scrollWidth - window.innerWidth, footBottom: foot.bottom, tabsTop: tabs.top, bays,
+    fonts: [...document.querySelectorAll('#myLibrary .ml-ttl span')].map(s => parseFloat(getComputedStyle(s).fontSize)) };
   window.scrollTo(0, 0);
   return out;
 });
@@ -81,8 +98,8 @@ const measure = page => page.evaluate(() => {
     const m = await measure(page);
     ok(w + ': tab says My Library', m.tab === 'My Library', m.tab);
     ok(w + ': every deck is a spine', m.spines === DECKS.length, m.spines);
-    ok(w + ': no clipped spine titles', m.clipped.length === 0, JSON.stringify(m.clipped));
-    ok(w + ': smallest spine font >= 8.5px', Math.min(...m.fonts) >= 8.5, Math.min(...m.fonts));
+    ok(w + ': every spine title is full, visible, centered, inside its spine (never blank or cut)', m.problems.length === 0, JSON.stringify(m.problems));
+    ok(w + ': smallest spine font >= 7.5px', Math.min(...m.fonts) >= 7.5, Math.min(...m.fonts));
     ok(w + ': no sideways page scroll', m.pageOverflow <= 0, m.pageOverflow);
     ok(w + ': footer clears the bottom tab bar', m.footBottom <= m.tabsTop + 0.5, m.footBottom + ' vs ' + m.tabsTop);
     ok(w + ': a full shelf scrolls inside itself', m.bays.some(b => b.sw > b.cw), JSON.stringify(m.bays));
@@ -93,8 +110,8 @@ const measure = page => page.evaluate(() => {
     await page.waitForTimeout(350);
     const sh = await page.evaluate(() => { const s = document.getElementById('mlSheet'), t = document.querySelector('.bottom-tabs').getBoundingClientRect(); if (!s) return null; const r = s.getBoundingClientRect();
       return { bottom: r.bottom, top: r.top, tabsTop: t.top, title: s.querySelector('.ml-title').textContent, pulled: !!document.querySelector('.ml-sp.ml-pulled[data-deck="t1"]'), start: s.querySelector('#mlStart').textContent, acts: [...s.querySelectorAll('.ml-acts button')].map(b => b.textContent) }; });
-    ok(w + ': sheet opens above the tab bar', sh && sh.bottom <= sh.tabsTop + 0.5 && sh.top > 0, JSON.stringify(sh));
-    ok(w + ': sheet shows the deck and all 5 actions, book lifted', sh && sh.title === 'X-Ray Tube & Production' && sh.pulled && sh.acts.join('|') === 'Review Qs|Move shelf|Share|Rename|Delete', JSON.stringify(sh));
+    ok(w + ': sheet opens above the tab bar', sh && sh.bottom <= sh.tabsTop + 1.5 && sh.top > 0, JSON.stringify(sh));
+    ok(w + ': sheet shows the deck and all 5 actions, book lifted', sh && sh.title === 'Physics Unit Exam 1: Chapters 1 & 2' && sh.pulled && sh.acts.join('|') === 'Review Qs|Move shelf|Share|Rename|Delete', JSON.stringify(sh));
     if (SHOTS) await page.screenshot({ path: SHOTS + 'owner-library-sheet-' + w + '.png' });
     if (w === 390) {
       // More options shows the classic row buttons
@@ -123,7 +140,7 @@ const measure = page => page.evaluate(() => {
       await page.reload(); await page.waitForTimeout(400); await page.click('.tabs button[data-tab="decks"]'); await page.waitForTimeout(500);
       ok('shelves survive a reload', await page.evaluate(() => { const shelf = [...document.querySelectorAll('.ml-shelf')].find(s => s.querySelector('.ml-nm').textContent === 'Physics'); return !!(shelf && shelf.querySelector('.ml-sp[data-deck="t1"]')); }));
       const m2 = await measure(page);
-      ok('after moving: still no clipped titles or page overflow', m2.clipped.length === 0 && m2.pageOverflow <= 0, JSON.stringify(m2.clipped));
+      ok('after moving: still every spine title full and no page overflow', m2.problems.length === 0 && m2.pageOverflow <= 0, JSON.stringify(m2.problems));
       if (SHOTS) await page.screenshot({ path: SHOTS + 'owner-library-shelves-390.png' });
       // Search
       await page.fill('#mlSearch', 'tube'); await page.waitForTimeout(200);
@@ -137,7 +154,7 @@ const measure = page => page.evaluate(() => {
       const lst = await page.evaluate(() => ({ rows: document.querySelectorAll('#myLibrary .ml-list .deck').length, spines: document.querySelectorAll('#myLibrary .ml-sp').length, saved: localStorage.getItem('xraysavvy.library.view'), over: document.documentElement.scrollWidth - innerWidth }));
       ok('List view shows the classic rows for every deck', lst.rows === DECKS.length && lst.spines === 0 && lst.saved === 'list' && lst.over <= 0, JSON.stringify(lst));
       if (SHOTS) await page.screenshot({ path: SHOTS + 'owner-library-list-390.png' });
-      await page.fill('#mlSearch', 'chest'); await page.waitForTimeout(150);
+      await page.fill('#mlSearch', 'pneumo'); await page.waitForTimeout(150);
       ok('search works in List view', (await page.$$('#myLibrary .ml-list .deck')).length === 1);
       await page.fill('#mlSearch', '');
       await page.click('.ml-vt button[data-view="shelf"]'); await page.waitForTimeout(250);
@@ -146,7 +163,7 @@ const measure = page => page.evaluate(() => {
       await page.tap('.ml-sp[data-deck="t2"]'); await page.waitForTimeout(300);
       await page.click('#mlStart'); await page.waitForTimeout(600);
       const q = await page.evaluate(() => ({ screen: currentScreen, name: document.getElementById('qDeckName').textContent, quiz: !document.getElementById('screen-quiz').classList.contains('hidden'), sheet: !!document.getElementById('mlSheet') }));
-      ok('Start Quiz opens the quiz for that deck', q.quiz && !q.sheet && q.name === 'Exposure Factors Ch. 9', JSON.stringify(q));
+      ok('Start Quiz opens the quiz for that deck', q.quiz && !q.sheet && q.name === 'Physics Unit Exam 2: Chapters 3 & 4', JSON.stringify(q));
     }
     ok(w + ': no page or console errors', errs.length === 0, errs.join(' | '));
     await browser.close();

@@ -87,7 +87,7 @@ test('owner-only gate uses the same owner id as auth.js, and renderDecks keeps t
   assert.strictEqual(ML.OWNER_ID, id);
   assert.ok(/XRS\.user\.id === OWNER_ID/.test(libSrc));
   assert.ok(/<button data-tab="decks">My Decks<\/button>/.test(upload), 'the tab still says My Decks in the page itself');
-  assert.ok(/<h2>My Decks<\/h2>/.test(upload));
+  assert.ok(/<h2 id="decksHeading">My Decks<\/h2>/.test(upload));
   const r = upload.indexOf('async function renderDecks()');
   const body = upload.slice(r, r + 600);
   assert.ok(/if \(window\.MyLibrary && MyLibrary\.isOn\(\)\) \{ await MyLibrary\.render\(\);/.test(body));
@@ -100,4 +100,33 @@ test('upload.html includes a versioned my-library.js after the app script and gi
   assert.ok(upload.indexOf('src="./my-library.js') > upload.indexOf('async function renderDecks()'));
   assert.ok(/window\.LibDeckActions = \{/.test(upload));
   for (const k of ['list', 'start', 'learn', 'review', 'share', 'rename', 'remove', 'row', 'paintRow', 'tidy']) assert.ok(new RegExp('\\b' + k + '[(:]').test(upload.slice(upload.indexOf('window.LibDeckActions'))), 'missing action ' + k);
+});
+
+test('account sheet: the owner sees "My Library", everyone else "My Decks"', () => {
+  assert.ok(/function decksName\(\) \{ return XRS\.user && XRS\.user\.id === OWNER_ID \? 'My Library' : 'My Decks'; \}/.test(auth));
+  assert.ok(/id: 'xrs-mydecks', onclick: openMyDecks, text: '📚 ' \+ decksName\(\)/.test(auth));
+  assert.ok(!/text: '📚 My Decks'/.test(auth), 'no hard-coded My Decks label on the account button');
+});
+
+test('upload.html save buttons and notes name the place "My Library" only for the owner (via LibDeckActions.name)', () => {
+  assert.ok(/name: \(\) => window\.MyLibrary && MyLibrary\.isOn\(\) \? 'My Library' : 'My Decks'/.test(upload));
+  assert.ok(!/'Save to My Decks'/.test(upload.slice(upload.indexOf('<section id="screen-share"'))), 'no hard-coded Save to My Decks outside the static demo button');
+  assert.ok(/hd\.textContent = isOwner\(\) \? 'My Library' : 'My Decks'/.test(libSrc));
+});
+
+test('spine titles: rotated horizontal text (no writing-mode), sized from the title and spine, never chopped by JS', () => {
+  const lib = fs.readFileSync(path.join(__dirname, '..', 'my-library.js'), 'utf8');
+  assert.ok(!/writing-mode:\s*vertical/.test(lib), 'no vertical writing-mode on spines');
+  assert.ok(!/span\.textContent = t \+ /.test(lib), 'no JS character-chopping loop');
+  assert.ok(/rotate\(90deg\)/.test(lib));
+  for (const name of ['Physics Unit Exam 1: Chapters 1 & 2', 'Physics Unit Exam 2: Chapters 3 & 4', 'Urinary System Review', 'Chapter 12 Positioning',
+    'Pneumoencephalography', 'Introduction to Radiographic Positioning and Related Anatomy Chapter 12', 'Bones']) {
+    for (const id of ['a', 'b2', 'c33', 'd444', 'e5']) {
+      const lk = ML.spineLook({ id, name }), tf = ML.titleFit(name, lk);
+      assert.ok(tf.fs >= 7.5 && tf.fs <= 11.5, name);
+      assert.ok(tf.lines >= 2 && tf.lines <= 4, name);
+      assert.ok(tf.lines * 1.15 * tf.fs <= tf.tw + 0.5, name + ' lines fit across the spine');
+      assert.ok(ML.wrapLines(name, tf.fs, tf.tl) <= tf.lines, name + ' fits in its lines on spine ' + id);
+    }
+  }
 });

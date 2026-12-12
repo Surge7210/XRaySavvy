@@ -93,10 +93,46 @@
     var h = hash(d && d.id), len = String(d && d.name || '').length;
     return { kind: KINDS[h % KINDS.length], w: 40 + ((h >>> 3) % 9) + Math.min(6, Math.floor(len / 14)), h: 134 + ((h >>> 7) % 19) };
   }
-
+  // Spine title style, decided only from the title length and the spine size (no DOM measuring, no character chopping).
+  // The title box is (spine height - top padding - count badge area) long and (spine width - side padding) wide; 2 lines fit
+  // across every spine, 3 on the wider ones.
+  var measureCtx = null;
+  function textWidth(t, fs) {
+    try {
+      if (!measureCtx && typeof document !== 'undefined') measureCtx = document.createElement('canvas').getContext('2d');
+      if (measureCtx) { measureCtx.font = '650 ' + fs + 'px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'; return measureCtx.measureText(t).width * 1.03; }
+    } catch (e) { }
+    return t.length * fs * 0.58;
+  }
+  // Greedy word wrap like the browser: returns the number of lines, or Infinity if a word is wider than the line.
+  function wrapLines(text, fs, len) {
+    var words = String(text).trim().split(/\s+/).filter(Boolean), lines = 1, cur = 0, space = textWidth(' ', fs);
+    for (var i = 0; i < words.length; i++) {
+      var ww = textWidth(words[i], fs); if (ww > len) return Infinity;
+      if (cur === 0) cur = ww; else if (cur + space + ww <= len) cur += space + ww; else { lines++; cur = ww; }
+    }
+    return lines;
+  }
+  // Spine title style from the title text and the spine size. Tries the size for the title length first, then smaller sizes
+  // (down to 7.5px) and 2 -> 3 -> 4 lines (as many as fit across the spine), until the whole title fits. Never chops the text.
+  function titleFit(name, lk) {
+    var t = String(name == null ? 'Untitled' : name).trim() || 'Untitled', len = t.length;
+    var start = len <= 16 ? 11.5 : len <= 28 ? 10.5 : len <= 42 ? 9.5 : 8.8;
+    var tl = lk.h - 12 - 21, tw = lk.w - 6;   // title area: spine height minus the 12px top padding and the ~21px count badge strip
+    var maxLines = Math.max(2, Math.min(4, Math.floor((tw + 0.5) / (1.15 * 7.5))));
+    var sizes = []; for (var fs = start; fs >= 7.5 - 0.01; fs -= 0.5) sizes.push(Math.round(fs * 10) / 10);
+    for (var L = 2; L <= maxLines; L++) {
+      for (var k = 0; k < sizes.length; k++) {
+        var f = sizes[k];
+        if (L * 1.15 * f > tw + 0.5) continue;           // that many lines would not fit across the spine
+        if (wrapLines(t, f, tl) <= L) return { fs: f, lines: L, tl: tl, tw: tw };
+      }
+    }
+    return { fs: 7.5, lines: maxLines, tl: tl, tw: tw };   // extreme titles only: CSS line clamp ends the last line with an ellipsis
+  }
   var api = { OWNER_ID: OWNER_ID, GENERAL: GENERAL, SHARED: SHARED, normalizeState: normalizeState, shelfOf: shelfOf, shelfName: shelfName,
     addShelf: addShelf, renameShelf: renameShelf, deleteShelf: deleteShelf, moveDeck: moveDeck, forgetMissing: forgetMissing,
-    matches: matches, group: group, badge: badge, spineLook: spineLook, hash: hash };
+    matches: matches, group: group, badge: badge, spineLook: spineLook, titleFit: titleFit, wrapLines: wrapLines, hash: hash };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- browser ----------
@@ -167,9 +203,12 @@
     '.ml-sp::before{top:5.5px;box-shadow:0 3px 0 -.25px var(--g)}',
     '.ml-sp::after{bottom:5px;box-shadow:0 -3px 0 -.25px var(--g)}',
     '.ml-sp:focus-visible{outline:2px solid #7cc4fa;outline-offset:2px}',
-    '.ml-ttl{flex:1 1 auto;min-height:0;align-self:stretch;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0 3px 4px}',
-    '.ml-ttl span{display:block;writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;text-orientation:mixed;white-space:normal;max-height:100%;text-align:center;flex:none;overflow-wrap:normal;word-break:normal;',
-    ' font-weight:650;font-size:13px;letter-spacing:.012em;line-height:1.05;color:#fbf8f1;text-shadow:0 1px 1px rgba(0,0,0,.55)}',
+    '.ml-ttl{position:relative;flex:1 1 auto;min-height:0;align-self:stretch;overflow:hidden;margin:0 0 4px}',
+    /* Normal horizontal text in a box as long as the title area is tall, rotated 90deg clockwise (reads top to bottom, like vertical-rl).
+       No writing-mode, so iOS Safari's vertical-text sizing bugs cannot blank or chop titles. The box size comes from the spine's own pixel size. */
+    '.ml-ttl span{position:absolute;left:50%;top:50%;box-sizing:border-box;width:var(--tl,96px);max-height:var(--tw,34px);transform:translate(-50%,-50%) rotate(90deg);',
+    ' display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--ln,2);overflow:hidden;text-align:center;white-space:normal;overflow-wrap:break-word;word-break:normal;',
+    ' font-weight:650;font-size:var(--fs,11px);letter-spacing:.01em;line-height:1.15;color:#fbf8f1;text-shadow:0 1px 1px rgba(0,0,0,.55)}',
     '.ml-sp .ml-q{flex:none;font-size:9px;font-weight:800;letter-spacing:.03em;line-height:1;padding:2.5px 4px 2px;border-radius:999px;background:rgba(0,0,0,.32);color:#fff;border:1px solid rgba(255,255,255,.22);margin-bottom:6px;white-space:nowrap}',
     '.ml-sp.ml-pulled{transform:translateY(-9px);box-shadow:0 0 0 2px #7cc4fa,0 10px 18px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.22)}',
     '.k-navy{--c1:#25406e;--c2:#172a4c;--g:#d9b56c}.k-slate{--c1:#3d6d99;--c2:#2a4f75;--g:#e6d3a3}.k-amber{--c1:#c98a36;--c2:#9d6622;--g:#fff0cf}.k-teal{--c1:#1f7068;--c2:#124b46;--g:#e3c98c}',
@@ -250,7 +289,10 @@
 
   function ensureStyle() { if (doc.getElementById('ml-style')) return; var s = doc.createElement('style'); s.id = 'ml-style'; s.textContent = CSS; doc.head.appendChild(s); }
   function tabBtn() { return doc.querySelector('.tabs button[data-tab="decks"]'); }
-  function applyLabels() { var b = tabBtn(); if (b) b.textContent = isOwner() ? 'My Library' : 'My Decks'; }
+  function applyLabels() {
+    var b = tabBtn(); if (b) b.textContent = isOwner() ? 'My Library' : 'My Decks';
+    var hd = doc.getElementById('decksHeading'); if (hd) hd.textContent = isOwner() ? 'My Library' : 'My Decks';
+  }
 
   // Move the classic sync / storage / message lines into the library footer (ids kept, so DeckSync and Backup keep working), and back.
   function mount() {
@@ -302,35 +344,16 @@
 
   function spine(d, shelfId) {
     var lk = spineLook(d), full = String(d.name || 'Untitled');
-    var sp = h('button', { type: 'button', class: 'ml-sp k-' + lk.kind, 'data-deck': d.id, style: '--w:' + lk.w + 'px;--h:' + lk.h + 'px', 'aria-label': full + ', ' + qCount(d) + ' questions. Open', title: full },
+    var tf = titleFit(full, lk);
+    var sp = h('button', { type: 'button', class: 'ml-sp k-' + lk.kind, 'data-deck': d.id, 'data-lines': String(tf.lines),
+      style: '--w:' + lk.w + 'px;--h:' + lk.h + 'px;--tl:' + tf.tl + 'px;--tw:' + tf.tw + 'px;--fs:' + tf.fs + 'px;--ln:' + tf.lines, 'aria-label': full + ', ' + qCount(d) + ' questions. Open', title: full },
       h('div', { class: 'ml-ttl' }, h('span', { 'data-full': full }, full)), h('div', { class: 'ml-q' }, badge(d)));
     sp.addEventListener('click', function () { openSheet(d.id, sp); });
     return sp;
   }
-  // Shrink the font (13px down to 8.5px), then trim with an ellipsis, until the vertical title fits inside its spine.
-  // Measured on the real glyph box (a Range), since WebKit's scroll sizes are unreliable for vertical text.
-  function fitTitle(sp) {
-    var box = sp.querySelector('.ml-ttl'), span = box && box.firstChild; if (!span) return true;
-    var cs = root.getComputedStyle(box), padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0, padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
-    var availH = box.clientHeight - padT - padB, availW = box.clientWidth - padL - padR;
-    if (availH <= 0 || availW <= 0) return false;
-    span.style.maxHeight = availH + 'px';
-    var full = span.getAttribute('data-full'); span.textContent = full;
-    var rg = doc.createRange();
-    var fits = function () {
-      rg.selectNodeContents(span); var t = rg.getBoundingClientRect(), b = box.getBoundingClientRect();
-      return t.top >= b.top + padT - 0.5 && t.bottom <= b.bottom - padB + 0.5 && t.left >= b.left + padL - 0.5 && t.right <= b.right - padR + 0.5;
-    };
-    var fs = 13; span.style.fontSize = fs + 'px';
-    while (!fits() && fs > 8.5) { fs -= 0.5; span.style.fontSize = fs + 'px'; }
-    if (!fits()) { var t = full; while (!fits() && t.length > 3) { t = t.slice(0, -1).replace(/\s+$/, ''); span.textContent = t + '\u2026'; } }
-    sp.classList.toggle('ml-fit', fits());
-    return true;
-  }
   function edgeFade(bay) { var more = bay.scrollWidth - bay.clientWidth - bay.scrollLeft > 2; bay.classList.toggle('ml-fade-r', more); bay.classList.toggle('ml-fade-l', bay.scrollLeft > 2); }
   function fitAll() {
     if (!wrapEl || !wrapEl.isConnected) return;
-    wrapEl.querySelectorAll('.ml-sp').forEach(fitTitle);
     wrapEl.querySelectorAll('.ml-bay').forEach(function (bay) {
       var prop = bay.querySelector('.ml-prop'), books = bay.querySelector('.ml-books'); if (!prop || !books || !bay.clientWidth) return;
       prop.style.display = (bay.clientWidth - books.offsetWidth - 26 >= 52) ? '' : 'none';

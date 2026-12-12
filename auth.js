@@ -391,6 +391,8 @@
     if (window.DeckDB) { try { return DeckDB.count(); } catch (e) { return 0; } }
     try { var v = JSON.parse(localStorage.getItem('xraysavvy.decks.v1') || '[]'); return Array.isArray(v) ? v.length : 0; } catch (e) { return 0; }
   }
+  // Owner-only preview: the owner account calls this place "My Library" (my-library.js); everyone else keeps "My Decks".
+  function decksName() { return XRS.user && XRS.user.id === OWNER_ID ? 'My Library' : 'My Decks'; }
   function openMyDecks() {
     closeSheet();
     if (window.showMyDecks) window.showMyDecks(); // only upload.html defines it
@@ -749,7 +751,7 @@
       var onIndex = /index\.html$|\/$/.test(location.pathname);
       sheet.appendChild(h('button', { class: 'xrs-go', onclick: function () { closeSheet(); if (onIndex && window.showProgressTab) window.showProgressTab(); else location.href = './index.html#progress'; }, text: '📊 See my progress' }));
       var dc = deckCount();
-      sheet.appendChild(h('button', { class: 'xrs-go alt', id: 'xrs-mydecks', onclick: openMyDecks, text: '📚 My Decks' + (dc ? ' (' + dc + ')' : '') }));
+      sheet.appendChild(h('button', { class: 'xrs-go alt', id: 'xrs-mydecks', onclick: openMyDecks, text: '📚 ' + decksName() + (dc ? ' (' + dc + ')' : '') }));
       sheet.appendChild(h('button', { class: 'xrs-go alt', id: 'xrs-idea-open', onclick: function () { openIdea('feature', 'account'); }, text: '\uD83D\uDCA1 Suggest an idea' }));
       renderSavedShareList(sheet);
       var out = h('button', { class: 'xrs-go sec', id: 'xrs-logout', text: 'Log out' });

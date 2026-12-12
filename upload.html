@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261212a -->
+<!-- build:20261212b -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <script>
 /* Stale-page guard: GitHub Pages lets browsers (iPhone Safari especially) reuse upload.html for 10 minutes, so a student can keep
@@ -46,7 +46,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="./logo-preview/favicon-16.png?v=20261204q">
 <link rel="apple-touch-icon" href="./logo-preview/apple-touch-icon-180.png?v=20261204q">
 <script src="./deck-storage.js?v=1"></script>
-<script src="./auth.js?v=18"></script>
+<script src="./auth.js?v=19"></script>
 <script src="./holiday.js?v=20261201a"></script>
 <script src="./track.js?v=1" defer></script>
 <style>
@@ -533,7 +533,7 @@ body.kb-open .bottom-tabs { display:none; }
 <!-- ============ MY DECKS ============ -->
 <section id="screen-decks" class="hidden">
   <div class="card">
-    <h2>My Decks</h2>
+    <h2 id="decksHeading">My Decks</h2>
     <p class="muted small" style="margin-top:0" id="deckWhere">Saved on this phone/browser only. Use Export to back them up.</p>
     <div id="syncBar" class="row hidden" style="margin:-0.2rem 0 0.4rem"><span class="muted small" id="syncStatus"></span><button class="btn btn-secondary btn-sm" id="syncNowBtn">↻ Sync now</button></div>
     <div id="deckList"></div>
@@ -2976,6 +2976,7 @@ function showResults(early) {
   $('retryMissedBtn').classList.toggle('hidden', !missedQs.length);
   $('saveDemoBtn').classList.toggle('hidden', (!quiz.deck.demo && !quiz.deck.shared) || isSharePreview(quiz.deck));
   if (quiz.deck.shared && !isSharePreview(quiz.deck)) SharedView.paintSaveBtn($('saveDemoBtn'));
+  else if (quiz.deck.demo && !$('saveDemoBtn').disabled) $('saveDemoBtn').textContent = 'Save to ' + LibDeckActions.name();
   for (const q of missedQs) {
     const d = el('div', { class: 'miss' });
     d.append(el('div', { style: 'font-weight:600' }, q.question));
@@ -4396,6 +4397,8 @@ function paintDeckRow(d, list) {
 // deck row buttons above (paintDeckRow / renderLearnDeckRow). row() hands it the classic row so no button is ever lost.
 window.LibDeckActions = {
   list: () => DeckStore.list(),
+  // The owner reads "My Library" wherever the page names this place; everyone else keeps "My Decks".
+  name: () => window.MyLibrary && MyLibrary.isOn() ? 'My Library' : 'My Decks',
   startLabel(d) {
     if (d.mode === 'learn' && d.learn) return d.questions.length ? '▶ Quiz all (' + d.questions.length + ')' : '⚡ Exam Cram';
     const p = CramSave.plan(d); return p ? QuizResume.buttonLabel(p.plan) : '▶ Start Quiz';
@@ -4538,6 +4541,7 @@ async function renderDecks() {
   // Owner-only preview: the owner account gets "My Library" (my-library.js); everyone else keeps this classic list unchanged.
   if (window.MyLibrary && MyLibrary.isOn()) { await MyLibrary.render(); ShareUI.refresh(); return; }
   if (window.MyLibrary) MyLibrary.off();
+  $('decksHeading').textContent = 'My Decks';
   const list = $('deckList'); list.innerHTML = '';
   const decks = await DeckStore.list();
   if (!decks.length) { list.append(el('div', { class: 'muted' }, 'No saved decks yet. Upload notes to make one.')); return; }
@@ -5125,8 +5129,8 @@ const SharedView = (() => {
     saving.set(shareId, p); return p;
   }
   function paintSaveBtn(btn) {
-    btn.disabled = false; btn.textContent = 'Save to My Decks';
-    if (state && state.id) savedDeckFor(state.id).then(d => { if (d && btn.isConnected) { btn.textContent = 'Saved ✓ Open My Decks'; } });
+    btn.disabled = false; btn.textContent = 'Save to ' + LibDeckActions.name();
+    if (state && state.id) savedDeckFor(state.id).then(d => { if (d && btn.isConnected) { btn.textContent = 'Saved ✓ Open ' + LibDeckActions.name(); } });
   }
   function show() {
     exitDeckCtx();
@@ -5186,7 +5190,7 @@ const SharedView = (() => {
     if (preview) {
       card.append(shareGateEl('shareGateLanding'));
     } else {
-      const saveBtn = el('button', { class: 'btn btn-secondary', id: 'svSave', style: 'margin-top:0.9rem' }, 'Save to My Decks');
+      const saveBtn = el('button', { class: 'btn btn-secondary', id: 'svSave', style: 'margin-top:0.9rem' }, 'Save to ' + LibDeckActions.name());
       saveBtn.onclick = () => saveCopy(saveBtn);
       paintSaveBtn(saveBtn);
       card.append(saveBtn, el('div', { class: 'muted small', style: 'margin-top:0.5rem' },
@@ -5199,9 +5203,9 @@ const SharedView = (() => {
           if (d) {
             const where = window.DeckSync ? DeckSync.where(d.id) : 'device';
             note.classList.remove('err');
-            note.textContent = where === 'account' ? 'Saved to your account. You can reopen it under My Decks → Shared with me.'
-              : where === 'failed' ? 'Saved on this device (under My Decks → Shared with me), but it hasn\'t reached your account yet: ' + DeckSync.lastError()
-              : 'Saved on this device (under My Decks → Shared with me). Syncing to your account…';
+            note.textContent = where === 'account' ? 'Saved to your account. You can reopen it under ' + LibDeckActions.name() + ' → Shared with me.'
+              : where === 'failed' ? 'Saved on this device (under ' + LibDeckActions.name() + ' → Shared with me), but it hasn\'t reached your account yet: ' + DeckSync.lastError()
+              : 'Saved on this device (under ' + LibDeckActions.name() + ' → Shared with me). Syncing to your account…';
             if (where === 'pending' && window.DeckSync) DeckSync.onSync(paint);
           } else if (state.saveError) { note.classList.add('err'); note.textContent = 'Not saved. ' + state.saveError; }
         });
@@ -5309,7 +5313,7 @@ const SharedView = (() => {
       if (!c) { const r = await fetchShare(p.id); c = r.data || null; }
       if (!c || c.preview) return;
       await doSave(p.id, c);
-      if (currentScreen === 'share') show(); else if (currentScreen === 'decks' || currentScreen === 'upload') { await renderDecks(); showScreen('decks'); $('deckMsg').textContent = 'Saved “' + c.title + '” to My Decks.'; }
+      if (currentScreen === 'share') show(); else if (currentScreen === 'decks' || currentScreen === 'upload') { await renderDecks(); showScreen('decks'); $('deckMsg').textContent = 'Saved “' + c.title + '” to ' + LibDeckActions.name() + '.'; }
     } catch (e) { /* ignore */ } finally { resuming = false; }
   }
   if (window.XRS) XRS.on(async u => {
@@ -5375,7 +5379,7 @@ SharedView.resumePendingSave();
 })();
 </script>
 <!-- Reserved (disabled): <script src="./upload-flashcards.js?v=3"></script> -->
-<script src="./my-library.js?v=20261212a"></script>
-<script src="./study-zen.js?v=20261212a"></script>
+<script src="./my-library.js?v=20261212b"></script>
+<script src="./study-zen.js?v=20261212b"></script>
 </body>
 </html>
