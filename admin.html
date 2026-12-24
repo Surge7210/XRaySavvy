@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261205k -->
+<!-- build:20261224a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -451,7 +451,7 @@
     if (window.__USAGE_MOCK) { renderSignups(window.__USAGE_MOCK.signups, null); return; }
     try {
       var sb = await XRS.client();
-      var r = await sb.rpc('admin_recent_signups', { limit_n: 25 });
+      var r = await sb.rpc('admin_recent_signups', { limit_n: 100 });
       if (r.error) throw r.error;
       renderSignups(r.data, null);
     } catch (e) { renderSignups(null, 'Sign-ups unavailable: ' + (e.message || e)); }
