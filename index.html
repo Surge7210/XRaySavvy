@@ -545,6 +545,9 @@
 
   <div id="flash-view" class="hidden"></div>
 
+  <!-- Study Room (owner-only preview) -->
+  <div id="study-room-view" class="hidden"></div>
+
   <div id="progress-view" class="hidden">
     <div id="progress-body"></div>
     <p id="idea-link-wrap" class="pg-idea hidden"><button type="button" id="idea-link" class="pg-idea-btn">💡 What should we build next?</button></p>
@@ -553,6 +556,8 @@
 <nav class="bottom-tabs" aria-label="Main">
   <div class="bt-inner">
     <button class="bt active" id="tab-ref" aria-current="page" aria-label="X-Ray Projections"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19"/><path d="M9 7h6M9 11h4"/></svg></span><span class="bt-label">X-Ray<br>Projections</span></button>
+    <!-- Study Room (owner-only preview): shown only for the owner; CSS hides it otherwise -->
+    <button class="bt" id="tab-studyroom" aria-hidden="true"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-5a2 2 0 0 1 4 0v5"/></svg></span><span class="bt-label">Study Room</span></button>
     <button class="bt" id="tab-quiz"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17.2h.01"/></svg></span><span class="bt-label">Quiz</span></button>
     <button class="bt" id="tab-flash"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg></span><span class="bt-label">Flashcards</span></button>
     <button class="bt" id="tab-progress"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="bt-label">Progress</span></button>
@@ -1686,6 +1691,7 @@
   }
 ]
 </script>
+<script src="./study-room.js?v=20261224b"></script>
 <script>
 const data = JSON.parse(document.getElementById('data').textContent);
 const resultsEl = document.getElementById('results');
@@ -3280,6 +3286,23 @@ function showFlashTab() {
   if (window.renderFlashcards) window.renderFlashcards(flashView);
 }
 tabFlash.onclick = showFlashTab;
+// ---- Study Room tab (owner-only preview) ----
+const tabStudyRoom = document.getElementById('tab-studyroom');
+const studyRoomView = document.getElementById('study-room-view');
+function studyRoomOwner() { return !!(window.XRSStudyRoom && XRSStudyRoom.isOwner()); }
+function showStudyRoomTab() {
+  if (!studyRoomOwner()) { tabRef.onclick(); return; }
+  clearConfetti();
+  setActiveTab(tabStudyRoom);
+  refView.classList.add('hidden'); quizView.classList.add('hidden'); mcView.classList.add('hidden');
+  refControls.classList.add('hidden'); focusControls.classList.add('hidden');
+  XRSStudyRoom.render();
+}
+if (tabStudyRoom) tabStudyRoom.onclick = showStudyRoomTab;
+window.showStudyRoomTab = showStudyRoomTab;
+window.showQuizChooser = showQuizChooser;
+// Owner signed out (or switched account) while on Study Room: go back to the projections home.
+window.__srLeave = () => { if (tabStudyRoom && tabStudyRoom.classList.contains('active')) tabRef.onclick(); };
 const MODE_INFO = new Map([[tabRandom, ['Random Quiz', 'random']], [tabFocus, ['Focused Quiz', 'focus']], [tabMC, ['Multiple Choice', 'mc']]]);
 
 let refScrollY = 0;
@@ -3298,11 +3321,12 @@ function setHash(h) {
 }
 
 function setActiveTab(active) {
-  const bottom = active === tabRef ? tabRef : active === tabProgress ? tabProgress : active === tabFlash ? tabFlash : tabQuiz;
-  [tabRef, tabQuiz, tabFlash, tabProgress].forEach(t => { t.classList.toggle('active', t === bottom); t.removeAttribute('aria-current'); });
+  const bottom = active === tabRef ? tabRef : active === tabProgress ? tabProgress : active === tabFlash ? tabFlash : active === tabStudyRoom ? tabStudyRoom : tabQuiz;
+  [tabRef, tabQuiz, tabFlash, tabProgress, tabStudyRoom].filter(Boolean).forEach(t => { t.classList.toggle('active', t === bottom); t.removeAttribute('aria-current'); });
   bottom.setAttribute('aria-current', 'page');
   progressView.classList.toggle('hidden', active !== tabProgress);
   flashView.classList.toggle('hidden', active !== tabFlash);
+  if (studyRoomView) studyRoomView.classList.toggle('hidden', active !== tabStudyRoom);
   setFocusStage(null);
   quizChooser.classList.toggle('hidden', active !== tabQuiz);
   const info = MODE_INFO.get(active);
@@ -3311,7 +3335,7 @@ function setActiveTab(active) {
   const wasRef = !document.body.classList.contains('no-ref');
   if (wasRef && active !== tabRef) refScrollY = window.scrollY;
   document.body.classList.toggle('no-ref', active !== tabRef);
-  setHash(active === tabRef ? '' : active === tabProgress ? 'progress' : active === tabFlash ? 'flashcards' : active === tabQuiz ? 'quiz' : info[1]);
+  setHash(active === tabRef ? '' : active === tabProgress ? 'progress' : active === tabFlash ? 'flashcards' : active === tabStudyRoom ? 'study-room' : active === tabQuiz ? 'quiz' : info[1]);
   if (active === tabRef) { if (!wasRef) { const y = refScrollY; requestAnimationFrame(() => window.scrollTo(0, y)); } }
   else window.scrollTo(0, 0);
   rememberLastTab(active);
@@ -3866,7 +3890,7 @@ function restoreQuizSession(s) {
 }
 function resumeQuizSessionIfAny() {
   const h = (location.hash || '').slice(1).toLowerCase();
-  if (h === 'progress' || h === 'flashcards' || h === 'flash' || h === 'reference' || h === 'ref') return false;
+  if (h === 'progress' || h === 'flashcards' || h === 'flash' || h === 'reference' || h === 'ref' || h === 'study-room') return false;
   const s = readQuizSession();
   if (!s) return false;
   if (restoreQuizSession(s)) return true;
@@ -3926,6 +3950,7 @@ function routeFromHash() {
   else if (h === 'focus' || h === 'focused') tabFocus.onclick();
   else if (h === 'mc' || h === 'multiple-choice') tabMC.onclick();
   else if (h === 'reference' || h === 'ref') tabRef.onclick();
+  else if (h === 'study-room' || h === 'studyroom') showStudyRoomTab();
 }
 window.addEventListener('hashchange', routeFromHash);
 // iPhone Safari can restore the main app from its back-forward cache (no reload, so startRouting doesn't run again).
@@ -3957,13 +3982,13 @@ function rememberLastTab(active) {
   if (lastTabRestoring) return;
   const uid = lastTabEligibleUid();
   if (!uid) return;
-  const tab = active === tabRef ? 'projections' : active === tabFlash ? 'flashcards' : active === tabProgress ? 'progress' : 'quiz';
+  const tab = active === tabRef ? 'projections' : active === tabFlash ? 'flashcards' : active === tabProgress ? 'progress' : active === tabStudyRoom ? 'study-room' : 'quiz';
   try { localStorage.setItem(LAST_TAB_PRE + uid, tab); } catch (e) {}
 }
 function readLastTab(uid) {
   try {
     const t = localStorage.getItem(LAST_TAB_PRE + uid);
-    return (t === 'projections' || t === 'quiz' || t === 'flashcards' || t === 'progress') ? t : null;
+    return (t === 'projections' || t === 'quiz' || t === 'flashcards' || t === 'progress' || t === 'study-room') ? t : null;
   } catch (e) { return null; }
 }
 function clearLastTab(uid) { try { localStorage.removeItem(LAST_TAB_PRE + uid); } catch (e) {} }
@@ -3979,6 +4004,7 @@ function restoreLastTab(tab) {
   try {
     if (tab === 'flashcards') showFlashTab();
     else if (tab === 'progress') showProgressTab();
+    else if (tab === 'study-room') showStudyRoomTab();
     else if (tab === 'quiz') showQuizChooser();
     else if (tab === 'projections' && typeof tabRef.onclick === 'function') tabRef.onclick();
   } catch (e) {}
