@@ -9,16 +9,14 @@
   var ZEN_SCENE = 'xrs-cozy-live-scene', ZEN_BG = 'xrs-cozy-live-bg', ZEN_BG_UID = 'xrs-cozy-live-bg-uid', ZEN_BG_DIRTY = 'xrs-cozy-live-bg-dirty';
   var ROOMS = {
     cabin: { name: 'Winter Cabin', blurb: 'Snowy cabin at night, crackling fire', poster: './assets/bg-cabin-live-moon2-poster.jpg?v=20261204p', webp: './assets/bg-cabin-live-moon2-poster.webp?v=20261204p', video: './assets/bg-cabin-live-moon2.mp4', pos: '4% 50%' },
-    rainy: { name: 'Castle', blurb: 'Castle window over the valley', poster: './assets/bg-zen-window-norain-poster.jpg?v=20261204p', webp: './assets/bg-zen-window-norain-poster.webp?v=20261204p', video: './assets/bg-zen-window-norain.mp4', pos: '50% 38%' }
+    rainy: { name: 'Castle', blurb: 'Castle window over the valley', poster: './assets/bg-zen-window-norain-poster.jpg?v=20261204p', webp: './assets/bg-zen-window-norain-poster.webp?v=20261204p', video: './assets/bg-zen-window-norain.mp4', pos: '50% 38%' },
+    penthouse: { name: 'Penthouse View', blurb: 'City skyline lounge, sunset or night', poster: './assets/bg-penthouse-night-poster.jpg?v=20261223a', webp: './assets/bg-penthouse-night-poster.webp?v=20261223a', video: './assets/bg-penthouse-night.mp4', pos: '50% 50%' },
+    retro: { name: '90s CRT TV Room', blurb: 'Retro bedroom with a working CRT TV', poster: './assets/bg-retro-room-poster.jpg?v=20261224b', webp: './assets/bg-retro-room-poster.webp?v=20261224b', video: './assets/bg-retro-room.mp4', pos: '50% 50%' }
   };
-  var SOON = [
-    { name: 'Penthouse View', blurb: 'City skyline at night through floor-to-ceiling windows', art: 'sr-art-penthouse' },
-    { name: '90s CRT TV Room', blurb: 'Retro bedroom with a TV that plays your videos', art: 'sr-art-retro' }
-  ];
   function isOwner() { return !!(window.XRS && XRS.user && XRS.user.id === OWNER_ID); }
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function currentRoom() { return get(ZEN_SCENE) === 'rainy' ? 'rainy' : 'cabin'; }
+  function currentRoom() { var s = get(ZEN_SCENE); return ROOMS[s] ? s : 'cabin'; }
   function zenOn() { return get(ZEN_BG) === 'cozy' && window.XRS && XRS.user && get(ZEN_BG_UID) === XRS.user.id; }
   function refreshZen() { try { if (window.XRSZen && XRSZen.refresh) XRSZen.refresh(); } catch (e) {} }
   function selectRoom(id) { if (!ROOMS[id]) return; put(ZEN_SCENE, id); refreshZen(); paint(); }
@@ -120,7 +118,6 @@
     view.dataset.built = '1';
     view.innerHTML = '<div class="sr-head"><h2>My Study Room</h2><p>Pick your room, then settle in and study.</p></div>' +
       '<div class="sr-sec">Your rooms</div><div class="sr-grid" id="sr-live"></div>' +
-      '<div class="sr-sec">Coming soon</div><div class="sr-grid" id="sr-soon"></div>' +
       '<p class="sr-now" id="sr-now"></p>' +
       '<div class="sr-actions">' +
       '<button type="button" class="btn-primary" id="sr-quiz">📝 Quiz in this room</button>' +
@@ -129,8 +126,6 @@
       '</div>';
     var live = view.querySelector('#sr-live');
     Object.keys(ROOMS).forEach(function (id) { live.appendChild(card(id, ROOMS[id])); });
-    var soon = view.querySelector('#sr-soon');
-    SOON.forEach(function (s) { soon.appendChild(soonCard(s)); });
     view.querySelector('#sr-quiz').onclick = function () { turnZenOn(); if (typeof window.showQuizChooser === 'function') window.showQuizChooser(); };
     view.querySelector('#sr-preview-btn').onclick = function () { openPreview(currentRoom()); };
   }
