@@ -126,6 +126,27 @@
     ].filter(function (d) { return d.cards.length; });
   }
 
-  var api = { projectionTitle: projectionTitle, pickDistractors: pickDistractors, tooSimilar: tooSimilar, similarity: similarity, buildProjectionDecks: buildProjectionDecks, isNonRoutine: isNonRoutine, norm: norm };
+  // ---- Renamed projections (build 20261226): old names saved before the rename still point at the same projection ----
+  // Saved quiz sessions (xraysavvy.quizResume.v1.*), quiz history rows (quiz_results.projection) and any
+  // name-keyed progress keep the name that was current when they were saved. Lookups go through canonicalProjection().
+  var RENAMED_PROJECTIONS = [
+    { extremity: 'Sacrum', from: 'AP Axial (Prone)', to: 'PA Axial (Prone)' },
+    { extremity: 'Coccyx', from: 'AP Axial (Prone)', to: 'PA Axial (Prone)' }
+  ];
+  function canonicalProjection(extremity, projection) {
+    var e = String(extremity == null ? '' : extremity), n = String(projection == null ? '' : projection);
+    for (var i = 0; i < RENAMED_PROJECTIONS.length; i++) {
+      var r = RENAMED_PROJECTIONS[i];
+      if (r.extremity === e && r.from === n) return r.to;
+    }
+    return projection;
+  }
+  // Earlier names of a projection (so a search for the old name still finds it).
+  function formerProjectionNames(extremity, projection) {
+    var e = String(extremity == null ? '' : extremity);
+    return RENAMED_PROJECTIONS.filter(function (r) { return r.extremity === e && r.to === projection; }).map(function (r) { return r.from; });
+  }
+
+  var api = { canonicalProjection: canonicalProjection, formerProjectionNames: formerProjectionNames, projectionTitle: projectionTitle, pickDistractors: pickDistractors, tooSimilar: tooSimilar, similarity: similarity, buildProjectionDecks: buildProjectionDecks, isNonRoutine: isNonRoutine, norm: norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.XRS_PROJ = api;
 })(typeof window !== 'undefined' ? window : this);

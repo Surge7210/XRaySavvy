@@ -91,3 +91,40 @@ test('quiz settings: routine-only (flag kept), 3 choices, GI Terminology stays d
   assert.ok(/id: 'gi-terms'[\s\S]{0,120}enabled: false/.test(fc));
   assert.ok(!/class="fc-subject fc-shared-h">Decks Made by Students<\/h3>';\s*\n\s*if/.test(fc), 'heading only inside the shared-decks branch');
 });
+
+test('prone sacrum/coccyx rename: PA Axial (Prone), other values unchanged, old names still resolve', () => {
+  const sac = data.filter(p => p.extremity === 'Sacrum' && /Prone/.test(p.projection));
+  const coc = data.filter(p => p.extremity === 'Coccyx' && /Prone/.test(p.projection));
+  assert.equal(sac.length, 1); assert.equal(coc.length, 1);
+  assert.equal(sac[0].projection, 'PA Axial (Prone)');
+  assert.equal(coc[0].projection, 'PA Axial (Prone)');
+  assert.equal(sac[0].crDegree, '15° caudal');
+  assert.equal(sac[0].crLocation, 'Enters MSP at the level of the sacral curve');
+  assert.equal(coc[0].crDegree, '10° cephalic');
+  assert.equal(coc[0].crLocation, 'Enters MSP at the level of the palpable coccyx');
+  assert.ok(!data.some(p => p.projection === 'AP Axial (Prone)'), 'old name no longer displayed');
+  // supine names untouched
+  assert.ok(data.some(p => p.extremity === 'Sacrum' && p.projection === 'AP Axial (Supine)'));
+  assert.ok(data.some(p => p.extremity === 'Coccyx' && p.projection === 'AP Axial (Supine)'));
+  // quiz wording
+  assert.equal(T.projectionTitle(sac[0], data), 'PA Axial Sacrum (Prone)');
+  assert.equal(T.projectionTitle(coc[0], data), 'PA Axial Coccyx (Prone)');
+  // backward-compatible aliases for saved sessions / history keyed by the old name
+  assert.equal(T.canonicalProjection('Sacrum', 'AP Axial (Prone)'), 'PA Axial (Prone)');
+  assert.equal(T.canonicalProjection('Coccyx', 'AP Axial (Prone)'), 'PA Axial (Prone)');
+  assert.equal(T.canonicalProjection('Sacrum', 'AP Axial (Supine)'), 'AP Axial (Supine)');
+  assert.equal(T.canonicalProjection('Knee', 'AP Axial (Prone)'), 'AP Axial (Prone)');
+  assert.equal(T.canonicalProjection('Sacrum', 'PA Axial (Prone)'), 'PA Axial (Prone)');
+  assert.deepEqual(T.formerProjectionNames('Sacrum', 'PA Axial (Prone)'), ['AP Axial (Prone)']);
+  assert.deepEqual(T.formerProjectionNames('Coccyx', 'PA Axial (Prone)'), ['AP Axial (Prone)']);
+  assert.deepEqual(T.formerProjectionNames('Sacrum', 'Lateral'), []);
+  // every alias target exists in the data
+  for (const [e, old] of [['Sacrum', 'AP Axial (Prone)'], ['Coccyx', 'AP Axial (Prone)']]) {
+    assert.ok(data.some(p => p.extremity === e && p.projection === T.canonicalProjection(e, old)));
+  }
+  // tutor master list in the worker uses the new name too
+  const worker = fs.readFileSync(path.join(__dirname, '..', 'worker', 'worker.js'), 'utf8');
+  assert.ok(worker.includes('Sacrum/Coccyx Sacrum PA Axial Prone | CR 15° caudal | at Level of sacral curve'));
+  assert.ok(worker.includes('Sacrum/Coccyx Coccyx PA Axial Prone | CR 10° cephalic | at Level of palpable coccyx'));
+  assert.ok(!/AP Axial Prone/.test(worker));
+});

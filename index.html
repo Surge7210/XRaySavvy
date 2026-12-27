@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261224b -->
+<!-- build:20261226a -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -24,7 +24,7 @@
 <link rel="apple-touch-icon" href="./logo-preview/apple-touch-icon-180.png?v=20261204q">
 <script src="./deck-storage.js?v=1"></script>
 <script src="./auth.js?v=19"></script>
-<script src="./proj-tools.js?v=20261211c"></script>
+<script src="./proj-tools.js?v=20261226a"></script>
 <script src="./flashcards.js?v=16"></script>
 <script src="./holiday.js?v=20261201a"></script>
 <script src="./track.js?v=1" defer></script>
@@ -1434,7 +1434,7 @@
   },
   {
     "extremity": "Sacrum",
-    "projection": "AP Axial (Prone)",
+    "projection": "PA Axial (Prone)",
     "crDegree": "15° caudal",
     "crLocation": "Enters MSP at the level of the sacral curve",
     "rotation": null,
@@ -1452,7 +1452,7 @@
   },
   {
     "extremity": "Coccyx",
-    "projection": "AP Axial (Prone)",
+    "projection": "PA Axial (Prone)",
     "crDegree": "10° cephalic",
     "crLocation": "Enters MSP at the level of the palpable coccyx",
     "rotation": null,
@@ -1783,7 +1783,7 @@ function normalizeSearch(q) {
 function matches(p, q) {
   if (!q) return true;
   const s = normalizeSearch(q).toLowerCase();
-  const fields = [p.extremity, p.projection, p.crDegree, p.crLocation, p.rotation || '', p.bestShows || ''];
+  const fields = [p.extremity, p.projection, p.crDegree, p.crLocation, p.rotation || '', p.bestShows || ''].concat(XRS_PROJ.formerProjectionNames ? XRS_PROJ.formerProjectionNames(p.extremity, p.projection) : []);
   return fields.some(f => normalizeSearch(String(f)).toLowerCase().includes(s));
 }
 function syncFilters() {
@@ -3620,7 +3620,7 @@ function drawProgress(d) {
   if ((d.most_missed || []).length) {
     html += `<div class="card"><h3 class="pg-h">🎯 Most-missed projections</h3>
       <button class="btn-primary" id="pg-weak" style="width:100%; padding:0.7rem; border:none; border-radius:10px; font-size:1rem; cursor:pointer; margin:0.2rem 0 0.6rem;">Quiz my weak spots (${d.most_missed.length})</button>
-      ${d.most_missed.map(m => `<div class="pg-row"><div class="t"><span>${pgEsc(m.projection)} <span style="color:var(--accent); font-size:0.8rem;">${pgEsc(m.group_label)}</span></span><span>missed ${m.missed} of ${m.n}</span></div></div>`).join('')}
+      ${d.most_missed.map(m => `<div class="pg-row"><div class="t"><span>${pgEsc(canonProjName(m.group_label, m.projection))} <span style="color:var(--accent); font-size:0.8rem;">${pgEsc(m.group_label)}</span></span><span>missed ${m.missed} of ${m.n}</span></div></div>`).join('')}
     </div>`;
   }
   if ((d.by_group || []).length) {
@@ -3645,7 +3645,7 @@ function drawProgress(d) {
 }
 
 function startWeakSpots(list) {
-  const keys = new Set((list || []).map(m => m.group_label + '|' + m.projection));
+  const keys = new Set((list || []).map(m => m.group_label + '|' + canonProjName(m.group_label, m.projection)));
   weakPool = data.filter(p => keys.has(p.extremity + '|' + p.projection));
   if (!weakPool.length) { alert('No weak spots to quiz yet — keep practicing!'); return; }
   tabFocus.onclick();
@@ -3686,8 +3686,13 @@ function quizSessionUid() {
   return (u && u.id) ? String(u.id) : 'guest';
 }
 function qsStorageKey(uid) { return QS_KEY_PRE + (uid || quizSessionUid()); }
+// Old names of renamed projections (e.g. Sacrum/Coccyx "AP Axial (Prone)" -> "PA Axial (Prone)") still resolve.
+function canonProjName(ext, proj) {
+  return (window.XRS_PROJ && XRS_PROJ.canonicalProjection) ? XRS_PROJ.canonicalProjection(ext, proj) : proj;
+}
 function findProjByName(ext, proj) {
-  return data.find(p => p.extremity === ext && p.projection === proj) || null;
+  const want = canonProjName(ext, proj);
+  return data.find(p => p.extremity === ext && p.projection === want) || null;
 }
 function readQuizSession(uid) {
   try {
@@ -3767,7 +3772,7 @@ function quizResumeLabel(s) {
     const name = (s.weak ? 'My weak spots' : (s.groups && s.groups[0] && s.groups[0].label) || 'Focused Quiz');
     return name + ' · question ' + n + ' of ' + total;
   }
-  const cur = s.current ? s.current[1] + (s.current[0] ? ' · ' + s.current[0] : '') : '';
+  const cur = s.current ? canonProjName(s.current[0], s.current[1]) + (s.current[0] ? ' · ' + s.current[0] : '') : '';
   return (s.mode === 'mc' ? 'Multiple Choice' : 'Random Quiz') + (cur ? ' · ' + cur : '');
 }
 function renderQuizResumeBanner() {
@@ -4030,7 +4035,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261224b"></script>
+<script src="./study-zen.js?v=20261226a"></script>
 <script src="./welcome.js?v=20261211c" defer></script>
 </body>
 </html>
