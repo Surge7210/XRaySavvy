@@ -1,5 +1,5 @@
 /* Study Room bottom tab (live for everyone; Watch Room & Penthouse View remain owner-only).
-   Bottom bar for everyone: X-Ray Projections · Study Room · Quiz · Flashcards · Upload.
+   Bottom bar for everyone: X-Ray Projections · Quiz · Study Room · Flashcards · Upload.
    Progress stays reachable via the Account menu ("See my progress") and #progress.
    - Signed-out visitors: can view Winter Cabin & Castle artwork; selecting or quizzing prompts a free account.
    - Registered students: Winter Cabin & Castle work fully; Penthouse View & Watch Room show "Coming later" text cards with no images.

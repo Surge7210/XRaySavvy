@@ -131,3 +131,16 @@ test('Study Room rollout: everyone gets Study Room tab, Progress hidden from bar
   assert.ok(auth.includes('xrs-progress-out'), 'auth.js exposes Progress link when signed out');
   assert.ok(sr.includes('if (!isOwner()) return;') && sr.includes('Create a free account to study here'), 'study-room.js gates Watch Room and shows signed-out CTA');
 });
+
+test('Bottom tabs appear in the same order on index.html and upload.html', () => {
+  const fs = require('fs');
+  const path = require('path');
+  for (const name of ['index.html', 'upload.html']) {
+    const html = fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+    const nav = html.match(/<nav class="bottom-tabs"[\s\S]*?<\/nav>/);
+    assert.ok(nav, name + ' has a bottom tab bar');
+    const ids = [...nav[0].matchAll(/<(?:button|a) [^>]* id="(tab-[^"]+)"[^>]*>/g)]
+      .filter(m => m[1] !== 'tab-progress').map(m => m[1]);
+    assert.deepEqual(ids, ['tab-ref', 'tab-quiz', 'tab-studyroom', 'tab-flash', 'tab-upload'], name);
+  }
+});
