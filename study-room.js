@@ -390,8 +390,8 @@
       '<div class="sr-grid" id="sr-live"></div>' +
       '<p class="sr-now" id="sr-now"></p>' +
       '<div class="sr-actions">' +
-      '<button type="button" class="btn-primary" id="sr-quiz">📝 Quiz in this room</button>' +
-      '<a class="btn-secondary" id="sr-library" href="./upload.html#decks">📚 Study My Library</a>' +
+      '<button type="button" class="btn-primary" id="sr-quiz">📝 Quiz on Projections</button>' +
+      '<a class="btn-secondary" id="sr-library" href="./upload.html#decks">📚 Quiz on My Uploads</a>' +
       '<button type="button" class="btn-secondary" id="sr-preview-btn">🌙 Preview room</button>' +
       '</div>' +
       '<hr class="sr-divider">' +
@@ -481,7 +481,7 @@
     now.innerHTML = '';
     now.appendChild(document.createTextNode('Selected room: '));
     var b = document.createElement('b'); b.textContent = ROOMS[cur].name; now.appendChild(b);
-    now.appendChild(document.createTextNode(zenOn() ? ' · Study Zen is on' : ' · "Quiz in this room" turns Study Zen on'));
+    now.appendChild(document.createTextNode(zenOn() ? ' · Study Zen is on' : ' · "Quiz on Projections" turns Study Zen on'));
     paintWatchLinks();
   }
 
@@ -495,7 +495,7 @@
       preview = document.createElement('div'); preview.id = 'sr-preview'; preview.setAttribute('role', 'dialog'); preview.setAttribute('aria-modal', 'true');
       preview.innerHTML = '<img alt="" decoding="async"><div class="sr-pv-ov"></div>' +
         '<div class="sr-pv-top"><span class="sr-pv-title"></span><button type="button" class="sr-pv-close">Done</button></div>' +
-        '<div class="sr-pv-bottom"><button type="button" class="btn-primary" id="sr-pv-quiz" style="background:var(--accent);color:#fff">📝 Quiz in this room</button></div>';
+        '<div class="sr-pv-bottom"><button type="button" class="btn-primary" id="sr-pv-quiz" style="background:var(--accent);color:#fff">📝 Quiz on Projections</button></div>';
       document.body.appendChild(preview);
       preview.querySelector('.sr-pv-close').onclick = closePreview;
       preview.querySelector('#sr-pv-quiz').onclick = function () { closePreview(); turnZenOn(); if (typeof window.showQuizChooser === 'function') window.showQuizChooser(); };
