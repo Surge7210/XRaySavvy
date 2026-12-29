@@ -631,7 +631,7 @@
         h('button', { class: view === 'signup' ? 'on' : '', onclick: function () { openSheet('signup'); }, text: 'Sign up' })]));
       var form = h('form', { id: 'xrs-form', novalidate: '' });
       var name = null;
-      if (view === 'signup') { name = h('input', { type: 'text', id: 'xrs-name', autocomplete: 'nickname', maxlength: String(NAME_MAX), placeholder: 'e.g. Sam', required: '' }); form.appendChild(h('label', { for: 'xrs-name', text: 'Name (shown as your initials)' })); form.appendChild(name); }
+      if (view === 'signup') { name = h('input', { type: 'text', id: 'xrs-name', autocomplete: 'nickname', maxlength: String(NAME_MAX), placeholder: 'e.g. Sam', required: '' }); form.appendChild(h('label', { for: 'xrs-name', text: 'Name' })); form.appendChild(name); }
       var email = h('input', { type: 'email', id: 'xrs-email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', required: '' });
       var pass = h('input', { type: 'password', id: 'xrs-pass', autocomplete: view === 'signup' ? 'new-password' : 'current-password', minlength: '6', required: '' });
       form.appendChild(h('label', { for: 'xrs-email', text: 'Email' })); form.appendChild(email);
@@ -676,7 +676,7 @@
       };
       sheet.appendChild(form);
       if (view === 'login') sheet.appendChild(h('button', { class: 'xrs-link', id: 'xrs-forgot', onclick: function () { openSheet('forgot'); }, text: 'Forgot password?' }));
-      sheet.appendChild(h('div', { class: 'xrs-note', text: 'Optional: log in to sync your decks across devices and track your progress. ' + PRIVACY }));
+      sheet.appendChild(h('div', { class: 'xrs-note', text: 'Optional: log in to sync your decks across devices and track your progress. Accounts store only your email, your decks and your quiz results.' }));
       sheet.appendChild(h('div', { style: 'text-align:center;margin-top:0.25rem' }, [h('button', { type: 'button', class: 'xrs-link', id: 'xrs-progress-out', onclick: function () { closeSheet(); if (onIndex && window.showProgressTab) window.showProgressTab(); else location.href = './index.html#progress'; }, text: '📊 See my progress' })]));
       var dcOut = deckCount();
       if (dcOut) sheet.appendChild(h('div', { style: 'text-align:center' }, [h('button', { class: 'xrs-link', id: 'xrs-mydecks', onclick: openMyDecks, text: '📚 My Decks on this device (' + dcOut + ')' })]));
