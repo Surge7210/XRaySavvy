@@ -190,6 +190,7 @@
     '.sr-head h2{margin:0.2rem 0 0.2rem;font-size:1.35rem}',
     '.sr-head p{margin:0 0 0.9rem;color:var(--muted);font-size:0.9rem}',
     '.sr-sec{font-size:0.78rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);margin:1.1rem 0 0.5rem}',
+    '#sr-watch-heading{font-size:1rem;font-weight:700;color:var(--text)}',
     '.sr-sec-sub{margin:-0.2rem 0 0.7rem;color:var(--muted);font-size:0.84rem;line-height:1.35}',
     '.sr-grid{display:grid;grid-template-columns:1fr 1fr;gap:0.7rem}',
     '.sr-card{position:relative;display:flex;flex-direction:column;width:100%;padding:0;border-radius:14px;overflow:hidden;border:2px solid var(--border);background:var(--card);color:var(--text);font:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}',
