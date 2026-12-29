@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<!-- build:20261229d -->
+<!-- build:20261229e -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XRaySavvy: Rad Tech Study Tools</title>
 <meta name="description" content="Free study tools built by current students, for students. Projections, quizzes, flashcards, and quizzes from your own notes and slides.">
@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="./logo-preview/favicon-16.png?v=20261204q">
 <link rel="apple-touch-icon" href="./logo-preview/apple-touch-icon-180.png?v=20261204q">
 <script src="./deck-storage.js?v=1"></script>
-<script src="./auth.js?v=19"></script>
+<script src="./auth.js?v=20"></script>
 <script src="./proj-tools.js?v=20261226a"></script>
 <script src="./flashcards.js?v=16"></script>
 <script src="./holiday.js?v=20261201a"></script>
@@ -51,6 +51,8 @@
   .bottom-tabs .bt.active .ic { background:rgba(29,155,240,0.18); }
   .bottom-tabs .bt:focus-visible { outline:2px solid var(--accent); outline-offset:-4px; border-radius:12px; }
   body.kb-open .bottom-tabs { display:none; }
+#tab-progress { display:none; }
+#tab-studyroom .bt-label { white-space:nowrap; }
   /* ---- Flashcards ---- */
   #flash-view { max-width:800px; margin:0 auto; padding:1rem 1rem 6rem; }
   .fc-h { margin:0 0 .2rem; } .fc-sub,.fc-note,.fc-deck-b,.fc-deck-n,.fc-tap,.fc-left { color:var(--muted); font-size:.9rem; }
@@ -545,7 +547,7 @@
 
   <div id="flash-view" class="hidden"></div>
 
-  <!-- Study Room (owner-only preview) -->
+  <!-- Study Room -->
   <div id="study-room-view" class="hidden"></div>
 
   <div id="progress-view" class="hidden">
@@ -556,11 +558,10 @@
 <nav class="bottom-tabs" aria-label="Main">
   <div class="bt-inner">
     <button class="bt active" id="tab-ref" aria-current="page" aria-label="X-Ray Projections"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19"/><path d="M9 7h6M9 11h4"/></svg></span><span class="bt-label">X-Ray<br>Projections</span></button>
-    <!-- Study Room (owner-only preview): shown only for the owner; CSS hides it otherwise -->
-    <button class="bt" id="tab-studyroom" aria-hidden="true"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-5a2 2 0 0 1 4 0v5"/></svg></span><span class="bt-label">Study Room</span></button>
+    <button class="bt" id="tab-studyroom"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-5a2 2 0 0 1 4 0v5"/></svg></span><span class="bt-label">Study Room</span></button>
     <button class="bt" id="tab-quiz"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17.2h.01"/></svg></span><span class="bt-label">Quiz</span></button>
     <button class="bt" id="tab-flash"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></svg></span><span class="bt-label">Flashcards</span></button>
-    <button class="bt" id="tab-progress"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="bt-label">Progress</span></button>
+    <button class="bt" id="tab-progress" aria-hidden="true"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="bt-label">Progress</span></button>
     <a class="bt" id="tab-upload" href="./upload.html"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 18v-6M9 14.5 12 11.5l3 3"/></svg></span><span class="bt-label">Upload</span></a>
   </div>
 </nav>
@@ -1691,7 +1692,7 @@
   }
 ]
 </script>
-<script src="./study-room.js?v=20261229d"></script>
+<script src="./study-room.js?v=20261229e"></script>
 <script>
 const data = JSON.parse(document.getElementById('data').textContent);
 const resultsEl = document.getElementById('results');
@@ -3286,23 +3287,19 @@ function showFlashTab() {
   if (window.renderFlashcards) window.renderFlashcards(flashView);
 }
 tabFlash.onclick = showFlashTab;
-// ---- Study Room tab (owner-only preview) ----
+// ---- Study Room tab ----
 const tabStudyRoom = document.getElementById('tab-studyroom');
 const studyRoomView = document.getElementById('study-room-view');
-function studyRoomOwner() { return !!(window.XRSStudyRoom && XRSStudyRoom.isOwner()); }
 function showStudyRoomTab() {
-  if (!studyRoomOwner()) { tabRef.onclick(); return; }
   clearConfetti();
   setActiveTab(tabStudyRoom);
   refView.classList.add('hidden'); quizView.classList.add('hidden'); mcView.classList.add('hidden');
   refControls.classList.add('hidden'); focusControls.classList.add('hidden');
-  XRSStudyRoom.render();
+  if (window.XRSStudyRoom) XRSStudyRoom.render();
 }
 if (tabStudyRoom) tabStudyRoom.onclick = showStudyRoomTab;
 window.showStudyRoomTab = showStudyRoomTab;
 window.showQuizChooser = showQuizChooser;
-// Owner signed out (or switched account) while on Study Room: go back to the projections home.
-window.__srLeave = () => { if (tabStudyRoom && tabStudyRoom.classList.contains('active')) tabRef.onclick(); };
 const MODE_INFO = new Map([[tabRandom, ['Random Quiz', 'random']], [tabFocus, ['Focused Quiz', 'focus']], [tabMC, ['Multiple Choice', 'mc']]]);
 
 let refScrollY = 0;
@@ -4061,7 +4058,7 @@ document.addEventListener('click', function(e) {
   }
 });
 </script>
-<script src="./study-zen.js?v=20261229d"></script>
+<script src="./study-zen.js?v=20261229e"></script>
 <script src="./welcome.js?v=20261211c" defer></script>
 </body>
 </html>

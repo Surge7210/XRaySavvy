@@ -677,6 +677,7 @@
       sheet.appendChild(form);
       if (view === 'login') sheet.appendChild(h('button', { class: 'xrs-link', id: 'xrs-forgot', onclick: function () { openSheet('forgot'); }, text: 'Forgot password?' }));
       sheet.appendChild(h('div', { class: 'xrs-note', text: 'Optional: log in to sync your decks across devices and track your progress. ' + PRIVACY }));
+      sheet.appendChild(h('div', { style: 'text-align:center;margin-top:0.25rem' }, [h('button', { type: 'button', class: 'xrs-link', id: 'xrs-progress-out', onclick: function () { closeSheet(); if (onIndex && window.showProgressTab) window.showProgressTab(); else location.href = './index.html#progress'; }, text: '📊 See my progress' })]));
       var dcOut = deckCount();
       if (dcOut) sheet.appendChild(h('div', { style: 'text-align:center' }, [h('button', { class: 'xrs-link', id: 'xrs-mydecks', onclick: openMyDecks, text: '📚 My Decks on this device (' + dcOut + ')' })]));
       setTimeout(function () { (name || email).focus(); }, 50);

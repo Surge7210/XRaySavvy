@@ -77,3 +77,57 @@ test('normalizeWatchLinks filters invalid items and preserves valid saved links'
   assert.equal(out[0].title, 'Chest PA');
   assert.equal(out[1].url, 'https://radiopaedia.org/cases/1');
 });
+
+const fs = require('fs');
+const path = require('path');
+const { OWNER_ID, getStudyRoomAccess, resolveRoom } = require('../study-room.js');
+
+test('getStudyRoomAccess gates signed-out, registered student, and owner correctly', () => {
+  const out = getStudyRoomAccess(null);
+  assert.strictEqual(out.signedIn, false);
+  assert.strictEqual(out.isOwner, false);
+  assert.deepStrictEqual(out.allowedLiveRooms, ['cabin', 'rainy']);
+  assert.strictEqual(out.canUseLiveRooms, false);
+  assert.strictEqual(out.canUsePenthouse, false);
+  assert.strictEqual(out.canUseWatchRoom, false);
+
+  const student = getStudyRoomAccess({ id: 'student-user-123' });
+  assert.strictEqual(student.signedIn, true);
+  assert.strictEqual(student.isOwner, false);
+  assert.deepStrictEqual(student.allowedLiveRooms, ['cabin', 'rainy']);
+  assert.strictEqual(student.canUseLiveRooms, true);
+  assert.strictEqual(student.canUsePenthouse, false);
+  assert.strictEqual(student.canUseWatchRoom, false);
+
+  const owner = getStudyRoomAccess({ id: OWNER_ID });
+  assert.strictEqual(owner.signedIn, true);
+  assert.strictEqual(owner.isOwner, true);
+  assert.deepStrictEqual(owner.allowedLiveRooms, ['cabin', 'rainy', 'penthouse']);
+  assert.strictEqual(owner.canUseLiveRooms, true);
+  assert.strictEqual(owner.canUsePenthouse, true);
+  assert.strictEqual(owner.canUseWatchRoom, true);
+});
+
+test('resolveRoom falls back penthouse and retro to cabin for non-owners', () => {
+  assert.strictEqual(resolveRoom('cabin', false), 'cabin');
+  assert.strictEqual(resolveRoom('rainy', false), 'rainy');
+  assert.strictEqual(resolveRoom('penthouse', false), 'cabin');
+  assert.strictEqual(resolveRoom('retro', false), 'cabin');
+  assert.strictEqual(resolveRoom(null, false), 'cabin');
+  assert.strictEqual(resolveRoom('penthouse', true), 'penthouse');
+  assert.strictEqual(resolveRoom('retro', true), 'cabin');
+});
+
+test('Study Room rollout: everyone gets Study Room tab, Progress hidden from bar but reachable in auth.js (including signed out)', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const upload = fs.readFileSync(path.join(__dirname, '..', 'upload.html'), 'utf8');
+  const auth = fs.readFileSync(path.join(__dirname, '..', 'auth.js'), 'utf8');
+  const sr = fs.readFileSync(path.join(__dirname, '..', 'study-room.js'), 'utf8');
+
+  assert.ok(/#tab-progress\s*\{\s*display:none/.test(index), 'index.html hides #tab-progress');
+  assert.ok(/#tab-progress\s*\{\s*display:none/.test(upload), 'upload.html hides #tab-progress');
+  assert.ok(!/<button[^>]*id="tab-studyroom"[^>]*aria-hidden="true"/.test(index), 'index.html #tab-studyroom is visible to all');
+  assert.ok(!/<a[^>]*id="tab-studyroom"[^>]*aria-hidden="true"/.test(upload), 'upload.html #tab-studyroom is visible to all');
+  assert.ok(auth.includes('xrs-progress-out'), 'auth.js exposes Progress link when signed out');
+  assert.ok(sr.includes('if (!isOwner()) return;') && sr.includes('Create a free account to study here'), 'study-room.js gates Watch Room and shows signed-out CTA');
+});

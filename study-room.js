@@ -1,11 +1,9 @@
-/* Study Room bottom tab (owner-only preview).
-   Owner account only (same public, non-secret OWNER_ID as auth.js / my-library.js): the bottom bar becomes
-   X-Ray Projections · Study Room · Quiz · Flashcards · Upload (Progress moves to the Account menu's "See my progress",
-   which already opens it). Everyone else keeps the original 5 tabs unchanged.
-   Live Scenes (Winter Cabin, Castle, Penthouse View) read/write the same Study Zen settings study-zen.js uses
-   (scene key + Background = Study Zen), then call XRSZen.refresh().
-   Watch Room is a separate section below Live Scenes where the owner can save video links (per device in localStorage
-   key "xrs-watch-room-links.v1") and watch embeddable videos on the 90s CRT TV without starting a quiz. */
+/* Study Room bottom tab (live for everyone; Watch Room & Penthouse View remain owner-only).
+   Bottom bar for everyone: X-Ray Projections · Study Room · Quiz · Flashcards · Upload.
+   Progress stays reachable via the Account menu ("See my progress") and #progress.
+   - Signed-out visitors: can view Winter Cabin & Castle artwork; selecting or quizzing prompts a free account.
+   - Registered students: Winter Cabin & Castle work fully; Penthouse View & Watch Room show "Coming later" text cards with no images.
+   - Owner account (OWNER_ID): full access to Penthouse View, 90s CRT TV Room, saved links (xrs-watch-room-links.v1), and CRT TV player. */
 (function () {
   var WATCH_LINKS_KEY = 'xrs-watch-room-links.v1';
   var MAX_WATCH_LINKS = 50;
@@ -133,12 +131,41 @@
     return out;
   }
 
+  var OWNER_ID = 'd08e9b9c-3e14-45f5-8ad0-44df864ff0ee';
+  var PUBLIC_ROOMS = ['cabin', 'rainy'];
+  var OWNER_ROOMS = ['cabin', 'rainy', 'penthouse'];
+
+  function getStudyRoomAccess(user) {
+    var uid = user && user.id ? String(user.id) : '';
+    var owner = uid === OWNER_ID;
+    var signedIn = !!uid;
+    return {
+      signedIn: signedIn,
+      isOwner: owner,
+      allowedLiveRooms: owner ? OWNER_ROOMS.slice() : PUBLIC_ROOMS.slice(),
+      canUseLiveRooms: signedIn,
+      canUsePenthouse: owner,
+      canUseWatchRoom: owner
+    };
+  }
+
+  function resolveRoom(savedScene, isOwnerFlag) {
+    var allowed = isOwnerFlag ? OWNER_ROOMS : PUBLIC_ROOMS;
+    return allowed.indexOf(savedScene) !== -1 ? savedScene : 'cabin';
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { parseWatchUrl: parseWatchUrl, normalizeWatchLinks: normalizeWatchLinks, WATCH_LINKS_KEY: WATCH_LINKS_KEY };
+    module.exports = {
+      parseWatchUrl: parseWatchUrl,
+      normalizeWatchLinks: normalizeWatchLinks,
+      WATCH_LINKS_KEY: WATCH_LINKS_KEY,
+      OWNER_ID: OWNER_ID,
+      getStudyRoomAccess: getStudyRoomAccess,
+      resolveRoom: resolveRoom
+    };
   }
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
-  var OWNER_ID = 'd08e9b9c-3e14-45f5-8ad0-44df864ff0ee';
   var ZEN_SCENE = 'xrs-cozy-live-scene', ZEN_BG = 'xrs-cozy-live-bg', ZEN_BG_UID = 'xrs-cozy-live-bg-uid', ZEN_BG_DIRTY = 'xrs-cozy-live-bg-dirty';
   var ROOMS = {
     cabin: { name: 'Winter Cabin', blurb: 'Snowy cabin at night, crackling fire', poster: './assets/bg-cabin-live-moon2-poster.jpg?v=20261204p', webp: './assets/bg-cabin-live-moon2-poster.webp?v=20261204p', video: './assets/bg-cabin-live-moon2.mp4', pos: '4% 50%' },
@@ -154,13 +181,24 @@
     pos: '50% 50%'
   };
 
-  function isOwner() { return !!(window.XRS && XRS.user && XRS.user.id === OWNER_ID); }
+  function access() { return getStudyRoomAccess(window.XRS && XRS.user); }
+  function isOwner() { return access().isOwner; }
+  function isSignedIn() { return access().signedIn; }
+  function viewMode() { var a = access(); return a.isOwner ? 'owner' : a.signedIn ? 'student' : 'out'; }
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function currentRoom() { var s = get(ZEN_SCENE); return ROOMS[s] ? s : 'cabin'; }
+  function currentRoom() { return resolveRoom(get(ZEN_SCENE), isOwner()); }
   function zenOn() { return get(ZEN_BG) === 'cozy' && window.XRS && XRS.user && get(ZEN_BG_UID) === XRS.user.id; }
   function refreshZen() { try { if (window.XRSZen && XRSZen.refresh) XRSZen.refresh(); } catch (e) {} }
-  function selectRoom(id) { if (!ROOMS[id]) return; put(ZEN_SCENE, id); refreshZen(); paint(); }
+  function openSignup() { if (window.XRS && XRS.openAuth) XRS.openAuth('signup'); }
+  function openLogin() { if (window.XRS && XRS.openAuth) XRS.openAuth('login'); }
+
+  function selectRoom(id) {
+    if (!isSignedIn()) { openSignup(); return; }
+    var a = access();
+    if (a.allowedLiveRooms.indexOf(id) === -1) return;
+    put(ZEN_SCENE, id); refreshZen(); paint();
+  }
   // Same writes study-zen.js setBg('cozy') makes: local mirror + owner id + unsaved flag (saved to the account on next load).
   function turnZenOn() {
     if (!window.XRS || !XRS.user) return;
@@ -182,9 +220,7 @@
   var css = document.createElement('style');
   css.id = 'study-room-css';
   css.textContent = [
-    '#tab-studyroom{display:none}',
-    'body.sr-owner #tab-studyroom{display:flex}',
-    'body.sr-owner #tab-progress{display:none}',
+    '#tab-progress{display:none}',
     '#tab-studyroom .bt-label{white-space:nowrap}',
     '#study-room-view{padding-bottom:1.25rem}',
     '.sr-head h2{margin:0.2rem 0 0.2rem;font-size:1.35rem}',
@@ -213,7 +249,7 @@
     '.sr-now{margin:0.85rem 0 0;color:var(--muted);font-size:0.82rem;text-align:center}',
     '.sr-now b{color:var(--text)}',
 
-    /* ---- Watch Room section ---- */
+    /* ---- Watch Room section & Coming-later text cards ---- */
     '.sr-divider{border:0;border-top:1px solid var(--border);margin:1.35rem 0 0.25rem}',
     '.sr-wr-scene-row{display:grid;grid-template-columns:1fr 1fr;gap:0.7rem;margin-bottom:0.85rem}',
     '.sr-card.sr-wr-soon{cursor:default;border-style:dashed;opacity:0.82}',
@@ -222,14 +258,14 @@
     '.sr-wr-soon .sr-badge{background:rgba(56,68,77,0.92);color:#e7e9ea;left:auto;right:8px}',
     '.sr-wr-box{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:0.8rem}',
     '.sr-wr-form{display:flex;flex-direction:column;gap:0.5rem}',
-    '.sr-wr-form input{width:100%;box-sizing:border-box;min-height:42px;padding:0.5rem 0.7rem;border-radius:10px;border:1px solid var(--border);background:var(--bg,#0f1419);color:var(--text);font:inherit;font-size:0.9rem}',
-    '.sr-wr-form input:focus{outline:2px solid var(--accent);outline-offset:1px}',
-    '.sr-wr-add{min-height:44px;border-radius:10px;border:none;background:var(--accent);color:#fff;font:inherit;font-weight:700;font-size:0.92rem;cursor:pointer;padding:0.5rem 0.9rem}',
-    '.sr-wr-msg{margin:0.45rem 0 0;font-size:0.82rem;line-height:1.35;color:#ffd166}',
+    '.sr-wr-form input{width:100%;min-height:42px;padding:0.5rem 0.7rem;border-radius:10px;border:1px solid var(--border);background:#0f1419;color:var(--text);font:inherit;font-size:0.9rem;box-sizing:border-box}',
+    '.sr-wr-form input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}',
+    '.sr-wr-add{min-height:44px;border-radius:10px;border:none;background:var(--accent);color:#fff;font:inherit;font-weight:700;font-size:0.9rem;cursor:pointer;padding:0.55rem 0.9rem}',
+    '.sr-wr-msg{margin:0.55rem 0 0;font-size:0.82rem;line-height:1.35;color:var(--muted)}',
     '.sr-wr-msg.err{color:#ff7b7b}',
-    '.sr-wr-list{display:flex;flex-direction:column;gap:0.5rem;margin-top:0.8rem}',
-    '.sr-wr-empty{margin:0.2rem 0 0;font-size:0.82rem;color:var(--muted);text-align:center;padding:0.45rem 0.25rem}',
-    '.sr-wr-item{display:flex;align-items:center;gap:0.5rem;padding:0.55rem 0.65rem;border-radius:11px;border:1px solid var(--border);background:rgba(255,255,255,0.03)}',
+    '.sr-wr-list{display:flex;flex-direction:column;gap:0.5rem;margin-top:0.75rem}',
+    '.sr-wr-empty{margin:0.15rem 0 0;color:var(--muted);font-size:0.82rem;text-align:center;padding:0.5rem 0.25rem}',
+    '.sr-wr-item{display:flex;align-items:center;gap:0.45rem;background:rgba(15,20,25,0.65);border:1px solid var(--border);border-radius:11px;padding:0.55rem 0.6rem}',
     '.sr-wr-info{flex:1;min-width:0}',
     '.sr-wr-title{display:block;font-weight:700;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.sr-wr-sub{display:block;font-size:0.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:0.08rem}',
@@ -248,25 +284,22 @@
     '#sr-preview .sr-pv-top{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;gap:10px}',
     '#sr-preview .sr-pv-title{color:#fff;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.8)}',
     '#sr-preview .sr-pv-close{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(15,20,25,.7);color:#fff;font:inherit;font-weight:700;cursor:pointer}',
-    '#sr-preview .sr-pv-bottom{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;flex-direction:column;gap:0.55rem}',
-    '#sr-preview .sr-pv-bottom button{min-height:48px;border-radius:12px;border:none;font:inherit;font-weight:700;cursor:pointer}',
+    '#sr-preview .sr-pv-bottom{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 20px);display:flex;justify-content:center}',
+    '#sr-preview .sr-pv-bottom button{min-height:46px;padding:0 22px;border-radius:12px;border:none;font:inherit;font-weight:700;cursor:pointer}',
 
-    /* ---- Watch Room 90s CRT TV overlay ---- */
+    /* ---- Watch Room CRT TV Player overlay (owner-only, no quiz) ---- */
     '#sr-watch-tv{position:fixed;inset:0;z-index:85;background:#0b0d10;display:none;overflow:hidden}',
     '#sr-watch-tv.open{display:block}',
-    '#sr-watch-tv .sr-wt-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;pointer-events:none}',
-    '#sr-watch-tv .sr-wt-stage{position:absolute;left:0;top:0;width:720px;height:1280px;pointer-events:none;z-index:1}',
-    '#sr-watch-tv .sr-wt-screen{position:absolute;left:30.2778%;top:32.3438%;width:27.7778%;height:11.875%;border-radius:8% / 10%;overflow:hidden;background:#0a0c0f;pointer-events:auto;box-shadow:0 0 18px rgba(140,190,255,.34),0 0 40px rgba(110,160,255,.16);transition:left .25s ease,top .25s ease,width .25s ease,height .25s ease,border-radius .25s ease}',
-    '#sr-watch-tv.zoomed .sr-wt-screen{position:fixed;left:var(--wt-zl,12px);top:var(--wt-zt,120px);width:var(--wt-zw,360px);height:var(--wt-zh,270px);border-radius:14px;z-index:4;box-shadow:0 12px 44px rgba(0,0,0,.78),0 0 26px rgba(140,190,255,.28)}',
-    '#sr-watch-tv .sr-wt-zoombg{position:fixed;inset:0;z-index:3;background:rgba(5,7,11,.76);display:none}',
-    '#sr-watch-tv.zoomed .sr-wt-zoombg{display:block}',
-    '#sr-watch-tv .sr-wt-media{position:absolute;inset:0;background:#000}',
-    '#sr-watch-tv .sr-wt-media iframe,#sr-watch-tv .sr-wt-media video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000;object-fit:contain}',
-    '#sr-watch-tv .sr-wt-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px;color:#cfe3ff;font:600 10px/1.3 -apple-system,system-ui,sans-serif;background:radial-gradient(ellipse at 50% 50%,#14203a,#070a12)}',
-    '#sr-watch-tv .sr-wt-glass{position:absolute;inset:0;pointer-events:none;z-index:2;border-radius:inherit;background:repeating-linear-gradient(180deg,rgba(0,0,0,.18) 0px,rgba(0,0,0,.18) 1px,rgba(0,0,0,0) 1px,rgba(0,0,0,0) 3px),radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 58%,rgba(0,0,0,.4) 100%),linear-gradient(125deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 22%,rgba(255,255,255,0) 40%);box-shadow:inset 0 0 10px rgba(0,0,0,.72)}',
-    '#sr-watch-tv.zoomed .sr-wt-glass{display:none}',
-    '#sr-watch-tv .sr-wt-top{position:absolute;z-index:5;top:calc(env(safe-area-inset-top) + 12px);left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:none}',
-    '#sr-watch-tv .sr-wt-top>*{pointer-events:auto}',
+    '#sr-watch-tv img.sr-wt-bg,#sr-watch-tv video.sr-wt-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;transition:transform .38s cubic-bezier(.22,1,.36,1)}',
+    '#sr-watch-tv video.sr-wt-bg{opacity:0}',
+    '#sr-watch-tv video.sr-wt-bg.on{opacity:1}',
+    '#sr-watch-tv .sr-wt-stage{position:absolute;inset:0;transition:transform .38s cubic-bezier(.22,1,.36,1)}',
+    '#sr-watch-tv .sr-wt-screen{position:absolute;overflow:hidden;border-radius:10px;background:#000;box-shadow:inset 0 0 18px rgba(0,0,0,.7),0 0 24px rgba(0,0,0,.55)}',
+    '#sr-watch-tv .sr-wt-media{position:absolute;inset:0}',
+    '#sr-watch-tv .sr-wt-media iframe,#sr-watch-tv .sr-wt-media video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain}',
+    '#sr-watch-tv .sr-wt-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;color:#d6dde4;font-size:0.78rem;line-height:1.35;background:radial-gradient(ellipse at 50% 45%,#1a2230,#090d14 78%)}',
+    '#sr-watch-tv .sr-wt-glass{position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.11) 0%,transparent 32%,transparent 78%,rgba(0,0,0,.35) 100%)}',
+    '#sr-watch-tv .sr-wt-top{position:absolute;z-index:5;top:calc(env(safe-area-inset-top) + 12px);left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;gap:10px}',
     '#sr-watch-tv .sr-wt-title{color:#fff;font-weight:700;font-size:0.95rem;text-shadow:0 1px 4px rgba(0,0,0,.85);background:rgba(15,20,25,.6);padding:6px 12px;border-radius:999px;max-width:68%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '#sr-watch-tv .sr-wt-close{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(15,20,25,.78);color:#fff;font:inherit;font-weight:700;cursor:pointer}',
     '#sr-watch-tv .sr-wt-bottom{position:absolute;z-index:5;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-wrap:wrap;justify-content:center;gap:0.5rem}',
@@ -276,13 +309,16 @@
   ].join('\n');
   document.head.appendChild(css);
 
-  // ---- Bottom bar swap (both index.html and upload.html) ----
+  // ---- Bottom bar sync (both index.html and upload.html) ----
   function syncNav() {
     var owner = isOwner();
     document.body.classList.toggle('sr-owner', owner);
     var sr = document.getElementById('tab-studyroom');
-    if (sr) { if (owner) sr.removeAttribute('aria-hidden'); else sr.setAttribute('aria-hidden', 'true'); }
-    if (!owner && view && !view.classList.contains('hidden') && typeof window.__srLeave === 'function') window.__srLeave();
+    if (sr) sr.removeAttribute('aria-hidden');
+    var prog = document.getElementById('tab-progress');
+    if (prog) prog.setAttribute('aria-hidden', 'true');
+    if (!owner) closeWatchTv();
+    if (!isSignedIn()) closePreview();
   }
 
   var view = document.getElementById('study-room-view');
@@ -290,17 +326,32 @@
   var watchOverlay = null;
   var watchCurrentItem = null;
 
-  function card(id, r) {
+  function card(id, r, signedIn) {
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'sr-card'; b.dataset.room = id;
     b.setAttribute('aria-pressed', 'false');
     b.innerHTML = '<span class="sr-thumb"><picture><source type="image/webp" srcset="' + r.webp + '"><img src="' + r.poster + '" alt="" loading="lazy" decoding="async" style="object-position:' + r.pos + '"></picture></span>' +
-      '<span class="sr-check" aria-hidden="true">✓</span><span class="sr-badge sr-selbadge" hidden>Selected</span>' +
+      (signedIn ? '<span class="sr-check" aria-hidden="true">✓</span><span class="sr-badge sr-selbadge" hidden>Selected</span>' : '') +
       '<span class="sr-meta"><span class="sr-name"></span><span class="sr-blurb"></span></span>';
     b.querySelector('.sr-name').textContent = r.name;
     b.querySelector('.sr-blurb').textContent = r.blurb;
     b.onclick = function () { selectRoom(id); };
     return b;
+  }
+
+  function comingLaterCard(key, icon, name, blurb) {
+    var d = document.createElement('div');
+    d.className = 'sr-card sr-wr-soon';
+    d.setAttribute('aria-disabled', 'true');
+    d.dataset.comingLater = key;
+    d.innerHTML =
+      '<span class="sr-thumb"><span class="sr-wr-soon-icon" aria-hidden="true"></span></span>' +
+      '<span class="sr-badge">Coming later</span>' +
+      '<span class="sr-meta"><span class="sr-name"></span><span class="sr-blurb"></span></span>';
+    d.querySelector('.sr-wr-soon-icon').textContent = icon;
+    d.querySelector('.sr-name').textContent = name;
+    d.querySelector('.sr-blurb').textContent = blurb;
+    return d;
   }
 
   function showWatchMsg(text, isErr) {
@@ -313,6 +364,7 @@
   }
 
   function playWatchItem(item) {
+    if (!isOwner()) return;
     var parsed = parseWatchUrl(item.url);
     if (!parsed.ok) {
       showWatchMsg(parsed.error, true);
@@ -328,7 +380,7 @@
   }
 
   function paintWatchLinks() {
-    if (!view || !view.dataset.built) return;
+    if (!view || !view.dataset.built || !isOwner()) return;
     var listEl = view.querySelector('#sr-wr-list');
     if (!listEl) return;
     var links = loadWatchLinks();
@@ -384,107 +436,149 @@
   }
 
   function build() {
-    if (!view || view.dataset.built) return;
+    if (!view) return;
+    var mode = viewMode();
+    if (view.dataset.built && view.dataset.mode === mode) return;
     view.dataset.built = '1';
+    view.dataset.mode = mode;
+
+    var owner = mode === 'owner';
+    var signedIn = mode !== 'out';
+
+    var actionsHtml = signedIn
+      ? '<p class="sr-now" id="sr-now"></p>' +
+        '<div class="sr-actions">' +
+          '<button type="button" class="btn-primary" id="sr-quiz">📝 Quiz on Projections</button>' +
+          '<a class="btn-secondary" id="sr-library" href="./upload.html#decks">📚 Quiz on My Uploads</a>' +
+          '<button type="button" class="btn-secondary" id="sr-preview-btn">🌙 Preview room</button>' +
+        '</div>'
+      : '<p class="sr-now" id="sr-now">Create a free account to pick a room and study with Study Zen.</p>' +
+        '<div class="sr-actions">' +
+          '<button type="button" class="btn-primary" id="sr-signup-btn">Create a free account to study here</button>' +
+          '<button type="button" class="btn-secondary" id="sr-login-btn">Log in</button>' +
+        '</div>';
+
+    var watchHtml = owner
+      ? '<div class="sr-sec" id="sr-watch-heading">Watch Room</div>' +
+        '<p class="sr-sec-sub">Save YouTube study videos or links and watch them on the 90s CRT TV.</p>' +
+        '<div class="sr-wr-scene-row" id="sr-wr-row">' +
+          '<button type="button" class="sr-card" id="sr-wr-crt-card">' +
+            '<span class="sr-thumb"><picture><source type="image/webp" srcset="' + WATCH_SCENE.webp + '"><img src="' + WATCH_SCENE.poster + '" alt="" loading="lazy" decoding="async" style="object-position:' + WATCH_SCENE.pos + '"></picture></span>' +
+            '<span class="sr-meta"><span class="sr-name"></span><span class="sr-blurb"></span></span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="sr-wr-box">' +
+          '<form class="sr-wr-form" id="sr-wr-form" novalidate>' +
+            '<input type="text" id="sr-wr-title" maxlength="80" autocomplete="off" placeholder="Title (optional, e.g. Chest Positioning)" aria-label="Video title (optional)">' +
+            '<input type="url" id="sr-wr-url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a YouTube or video link" aria-label="Video URL">' +
+            '<button type="submit" class="sr-wr-add" id="sr-wr-add-btn">+ Save link</button>' +
+          '</form>' +
+          '<p class="sr-wr-msg" id="sr-wr-msg" hidden></p>' +
+          '<div class="sr-wr-list" id="sr-wr-list"></div>' +
+        '</div>'
+      : '<div class="sr-sec" id="sr-watch-heading">Watch Room</div>' +
+        '<p class="sr-sec-sub">Watch study videos and slides on a retro CRT TV — coming later.</p>' +
+        '<div class="sr-wr-scene-row" id="sr-wr-row"></div>';
+
     view.innerHTML =
-      '<div class="sr-head"><h2>My Study Room</h2><p>Pick your live scene for quizzes, or watch study videos in the Watch Room.</p></div>' +
+      '<div class="sr-head"><h2>My Study Room</h2><p>' +
+        (owner ? 'Pick your live scene for quizzes, or watch study videos in the Watch Room.' : 'Pick a live scene to study in while you take quizzes.') +
+      '</p></div>' +
       '<div class="sr-sec" id="sr-live-heading">Live Scenes</div>' +
       '<div class="sr-grid" id="sr-live"></div>' +
-      '<p class="sr-now" id="sr-now"></p>' +
-      '<div class="sr-actions">' +
-      '<button type="button" class="btn-primary" id="sr-quiz">📝 Quiz on Projections</button>' +
-      '<a class="btn-secondary" id="sr-library" href="./upload.html#decks">📚 Quiz on My Uploads</a>' +
-      '<button type="button" class="btn-secondary" id="sr-preview-btn">🌙 Preview room</button>' +
-      '</div>' +
+      actionsHtml +
       '<hr class="sr-divider">' +
-      '<div class="sr-sec" id="sr-watch-heading">Watch Room</div>' +
-      '<p class="sr-sec-sub">Save YouTube study videos or links and watch them on the 90s CRT TV.</p>' +
-      '<div class="sr-wr-scene-row">' +
-        '<button type="button" class="sr-card" id="sr-wr-crt-card">' +
-          '<span class="sr-thumb"><picture><source type="image/webp" srcset="' + WATCH_SCENE.webp + '"><img src="' + WATCH_SCENE.poster + '" alt="" loading="lazy" decoding="async" style="object-position:' + WATCH_SCENE.pos + '"></picture></span>' +
-          '<span class="sr-meta"><span class="sr-name"></span><span class="sr-blurb"></span></span>' +
-        '</button>' +
-        '<div class="sr-card sr-wr-soon" aria-disabled="true">' +
-          '<span class="sr-thumb"><span class="sr-wr-soon-icon" aria-hidden="true">🎞️</span></span>' +
-          '<span class="sr-badge">Coming later</span>' +
-          '<span class="sr-meta"><span class="sr-name">Slides on the TV</span><span class="sr-blurb">Upload PowerPoint slides and view them on screen</span></span>' +
-        '</div>' +
-      '</div>' +
-      '<div class="sr-wr-box">' +
-        '<form class="sr-wr-form" id="sr-wr-form" novalidate>' +
-          '<input type="text" id="sr-wr-title" maxlength="80" autocomplete="off" placeholder="Title (optional, e.g. Chest Positioning)" aria-label="Video title (optional)">' +
-          '<input type="url" id="sr-wr-url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a YouTube or video link" aria-label="Video URL">' +
-          '<button type="submit" class="sr-wr-add" id="sr-wr-add-btn">+ Save link</button>' +
-        '</form>' +
-        '<p class="sr-wr-msg" id="sr-wr-msg" hidden></p>' +
-        '<div class="sr-wr-list" id="sr-wr-list"></div>' +
-      '</div>';
+      watchHtml;
 
     var live = view.querySelector('#sr-live');
-    Object.keys(ROOMS).forEach(function (id) { live.appendChild(card(id, ROOMS[id])); });
-    view.querySelector('#sr-quiz').onclick = function () { turnZenOn(); if (typeof window.showQuizChooser === 'function') window.showQuizChooser(); };
-    view.querySelector('#sr-preview-btn').onclick = function () { openPreview(currentRoom()); };
+    live.appendChild(card('cabin', ROOMS.cabin, signedIn));
+    live.appendChild(card('rainy', ROOMS.rainy, signedIn));
+    if (owner) {
+      live.appendChild(card('penthouse', ROOMS.penthouse, true));
+    } else {
+      live.appendChild(comingLaterCard('penthouse', '🌆', ROOMS.penthouse.name, ROOMS.penthouse.blurb));
+    }
 
-    var crtCard = view.querySelector('#sr-wr-crt-card');
-    crtCard.querySelector('.sr-name').textContent = WATCH_SCENE.name;
-    crtCard.querySelector('.sr-blurb').textContent = WATCH_SCENE.blurb;
-    crtCard.onclick = function () {
-      var links = loadWatchLinks();
-      var firstEmbed = null;
-      for (var i = 0; i < links.length; i++) {
-        var p = parseWatchUrl(links[i].url);
-        if (p.ok && p.embeddable) { firstEmbed = { item: links[i], parsed: p }; break; }
-      }
-      if (firstEmbed) openWatchTv(firstEmbed.item, firstEmbed.parsed);
-      else openWatchTv(null, null);
-    };
-
-    var form = view.querySelector('#sr-wr-form');
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var titleInp = view.querySelector('#sr-wr-title');
-      var urlInp = view.querySelector('#sr-wr-url');
-      var parsed = parseWatchUrl(urlInp.value);
-      if (!parsed.ok) {
-        showWatchMsg(parsed.error, true);
-        urlInp.focus();
-        return;
-      }
-      var links = loadWatchLinks();
-      var title = String(titleInp.value || '').trim();
-      var item = {
-        id: 'wl-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-        title: title,
-        url: parsed.url,
-        addedAt: Date.now()
+    var wrRow = view.querySelector('#sr-wr-row');
+    if (owner) {
+      var crtCard = view.querySelector('#sr-wr-crt-card');
+      crtCard.querySelector('.sr-name').textContent = WATCH_SCENE.name;
+      crtCard.querySelector('.sr-blurb').textContent = WATCH_SCENE.blurb;
+      crtCard.onclick = function () {
+        var links = loadWatchLinks();
+        var firstEmbed = null;
+        for (var i = 0; i < links.length; i++) {
+          var p = parseWatchUrl(links[i].url);
+          if (p.ok && p.embeddable) { firstEmbed = { item: links[i], parsed: p }; break; }
+        }
+        if (firstEmbed) openWatchTv(firstEmbed.item, firstEmbed.parsed);
+        else openWatchTv(null, null);
       };
-      links.unshift(item);
-      saveWatchLinks(links);
-      titleInp.value = '';
-      urlInp.value = '';
-      if (!parsed.embeddable) {
-        showWatchMsg('Saved! This site cannot embed inside the CRT TV, so tapping Open will launch it in a new tab.', false);
-      } else {
-        showWatchMsg('', false);
-      }
-      paintWatchLinks();
-    });
+      wrRow.appendChild(comingLaterCard('slides', '🎞️', 'Slides on the TV', 'Upload PowerPoint slides and view them on screen'));
+
+      var form = view.querySelector('#sr-wr-form');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var titleInp = view.querySelector('#sr-wr-title');
+        var urlInp = view.querySelector('#sr-wr-url');
+        var parsed = parseWatchUrl(urlInp.value);
+        if (!parsed.ok) {
+          showWatchMsg(parsed.error, true);
+          urlInp.focus();
+          return;
+        }
+        var links = loadWatchLinks();
+        var title = String(titleInp.value || '').trim();
+        var item = {
+          id: 'wl-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+          title: title,
+          url: parsed.url,
+          addedAt: Date.now()
+        };
+        links.unshift(item);
+        saveWatchLinks(links);
+        titleInp.value = '';
+        urlInp.value = '';
+        if (!parsed.embeddable) {
+          showWatchMsg('Saved! This site cannot embed inside the CRT TV, so tapping Open will launch it in a new tab.', false);
+        } else {
+          showWatchMsg('', false);
+        }
+        paintWatchLinks();
+      });
+    } else {
+      wrRow.appendChild(comingLaterCard('retro', '📺', WATCH_SCENE.name, 'Save study videos and watch them on a retro CRT TV'));
+      wrRow.appendChild(comingLaterCard('slides', '🎞️', 'Slides on the TV', 'Upload PowerPoint slides and view them on screen'));
+    }
+
+    if (signedIn) {
+      view.querySelector('#sr-quiz').onclick = function () { turnZenOn(); if (typeof window.showQuizChooser === 'function') window.showQuizChooser(); };
+      view.querySelector('#sr-preview-btn').onclick = function () { openPreview(currentRoom()); };
+    } else {
+      view.querySelector('#sr-signup-btn').onclick = openSignup;
+      view.querySelector('#sr-login-btn').onclick = openLogin;
+    }
   }
 
   function paint() {
     if (!view || !view.dataset.built) return;
+    if (view.dataset.mode !== viewMode()) { build(); }
+    if (!isSignedIn()) return;
     var cur = currentRoom();
     view.querySelectorAll('.sr-card[data-room]').forEach(function (c) {
       var on = c.dataset.room === cur;
       c.classList.toggle('sel', on); c.setAttribute('aria-pressed', String(on));
-      c.querySelector('.sr-selbadge').hidden = !on;
+      var badge = c.querySelector('.sr-selbadge');
+      if (badge) badge.hidden = !on;
     });
     var now = view.querySelector('#sr-now');
-    now.innerHTML = '';
-    now.appendChild(document.createTextNode('Selected room: '));
-    var b = document.createElement('b'); b.textContent = ROOMS[cur].name; now.appendChild(b);
-    now.appendChild(document.createTextNode(zenOn() ? ' · Study Zen is on' : ' · "Quiz on Projections" turns Study Zen on'));
-    paintWatchLinks();
+    if (now) {
+      now.innerHTML = '';
+      now.appendChild(document.createTextNode('Selected room: '));
+      var b = document.createElement('b'); b.textContent = ROOMS[cur].name; now.appendChild(b);
+      now.appendChild(document.createTextNode(zenOn() ? ' · Study Zen is on' : ' · "Quiz on Projections" turns Study Zen on'));
+    }
+    if (isOwner()) paintWatchLinks();
   }
 
   function closePreview() {
@@ -492,114 +586,156 @@
     preview.classList.remove('open'); preview.setAttribute('aria-hidden', 'true');
   }
   function openPreview(id) {
-    var r = ROOMS[id] || ROOMS.cabin;
+    if (!isSignedIn()) { openSignup(); return; }
+    var safeId = resolveRoom(id, isOwner());
+    var r = ROOMS[safeId] || ROOMS.cabin;
     if (!preview) {
       preview = document.createElement('div'); preview.id = 'sr-preview'; preview.setAttribute('role', 'dialog'); preview.setAttribute('aria-modal', 'true');
       preview.innerHTML = '<img alt="" decoding="async"><div class="sr-pv-ov"></div>' +
         '<div class="sr-pv-top"><span class="sr-pv-title"></span><button type="button" class="sr-pv-close">Done</button></div>' +
         '<div class="sr-pv-bottom"><button type="button" class="btn-primary" id="sr-pv-quiz" style="background:var(--accent);color:#fff">📝 Quiz on Projections</button></div>';
-      document.body.appendChild(preview);
       preview.querySelector('.sr-pv-close').onclick = closePreview;
       preview.querySelector('#sr-pv-quiz').onclick = function () { closePreview(); turnZenOn(); if (typeof window.showQuizChooser === 'function') window.showQuizChooser(); };
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closePreview(); closeWatchTv(); } });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && preview && preview.classList.contains('open')) closePreview(); });
+      document.body.appendChild(preview);
     }
     var img = preview.querySelector('img');
     img.src = r.poster; img.style.objectPosition = r.pos;
     preview.querySelector('.sr-pv-title').textContent = r.name;
+    var oldV = preview.querySelector('video'); if (oldV) oldV.remove();
+    if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      var v = document.createElement('video');
+      v.src = r.video; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+      v.style.objectPosition = r.pos;
+      v.onplaying = function () { v.classList.add('on'); };
+      preview.insertBefore(v, preview.querySelector('.sr-pv-ov'));
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+    }
     preview.classList.add('open'); preview.setAttribute('aria-hidden', 'false');
     preview.querySelector('.sr-pv-close').focus({ preventScroll: true });
   }
 
-  // ---- Watch Room 90s CRT TV overlay ----
+  // ---- Watch Room CRT TV Player overlay (owner-only, no quiz) ----
+  // Same 9:16 retro room video + CRT screen coordinates (x 21.5%..72.5%, y 47.4%..66.6%) as study-zen.js.
+  var CRT_RECT = { x1: 0.215, y1: 0.474, x2: 0.725, y2: 0.666 };
+  var watchZoomed = false;
+
   function layoutWatchTv() {
     if (!watchOverlay || !watchOverlay.classList.contains('open')) return;
-    var stage = watchOverlay.querySelector('.sr-wt-stage');
-    var W = window.innerWidth, H = window.innerHeight;
-    var s = Math.max(W / 720, H / 1280);
-    var ox = (720 * s - W) / 2;
-    var oy = (1280 * s - H) / 2;
-    stage.style.left = (-ox).toFixed(2) + 'px';
-    stage.style.top = (-oy).toFixed(2) + 'px';
-    stage.style.width = (720 * s).toFixed(2) + 'px';
-    stage.style.height = (1280 * s).toFixed(2) + 'px';
+    var vw = window.innerWidth || 390;
+    var vh = window.innerHeight || 844;
+    var natW = 720, natH = 1280;
+    var sc = Math.max(vw / natW, vh / natH);
+    var rw = natW * sc, rh = natH * sc;
+    var ox = (vw - rw) / 2, oy = (vh - rh) / 2;
+    var sl = ox + rw * CRT_RECT.x1, st = oy + rh * CRT_RECT.y1;
+    var sw = rw * (CRT_RECT.x2 - CRT_RECT.x1), sh = rh * (CRT_RECT.y2 - CRT_RECT.y1);
 
-    var zw = Math.min(W - 20, (H - 160) * 16 / 9, 960);
-    var zh = Math.min(H - 160, zw * 9 / 16);
-    var top = Math.max(66, (H - zh) / 2 - 6);
-    watchOverlay.style.setProperty('--wt-zl', ((W - zw) / 2).toFixed(1) + 'px');
-    watchOverlay.style.setProperty('--wt-zt', top.toFixed(1) + 'px');
-    watchOverlay.style.setProperty('--wt-zw', zw.toFixed(1) + 'px');
-    watchOverlay.style.setProperty('--wt-zh', zh.toFixed(1) + 'px');
+    var scr = watchOverlay.querySelector('.sr-wt-screen');
+    if (scr) {
+      scr.style.left = Math.round(sl) + 'px';
+      scr.style.top = Math.round(st) + 'px';
+      scr.style.width = Math.round(sw) + 'px';
+      scr.style.height = Math.round(sh) + 'px';
+    }
+
+    var tf = '';
+    if (watchZoomed && sw > 0 && sh > 0) {
+      var padW = vw * 0.92, padH = vh * 0.64;
+      var z = Math.min(padW / sw, padH / sh, 2.35);
+      if (z < 1.05) z = 1.05;
+      var cx = sl + sw / 2, cy = st + sh / 2;
+      var tx = (vw / 2 - cx) * z;
+      var ty = (vh * 0.48 - cy) * z;
+      tf = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + z.toFixed(3) + ')';
+    }
+    var stage = watchOverlay.querySelector('.sr-wt-stage');
+    if (stage) stage.style.transform = tf;
   }
 
   function closeWatchTv() {
     if (!watchOverlay) return;
-    var media = watchOverlay.querySelector('.sr-wt-media');
-    if (media) {
-      var f = media.querySelector('iframe');
-      if (f) { try { f.src = 'about:blank'; } catch (e) {} }
-      var v = media.querySelector('video');
-      if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e2) {} }
-      media.innerHTML = '';
-    }
-    var bgVid = watchOverlay.querySelector('video.sr-wt-bg');
-    if (bgVid) { try { bgVid.pause(); } catch (e3) {} }
-    watchOverlay.classList.remove('open', 'zoomed');
+    watchOverlay.classList.remove('open');
     watchOverlay.setAttribute('aria-hidden', 'true');
+    watchZoomed = false;
+    var media = watchOverlay.querySelector('.sr-wt-media');
+    if (media) media.innerHTML = '';
+    var bgVid = watchOverlay.querySelector('video.sr-wt-bg');
+    if (bgVid) { try { bgVid.pause(); } catch (e) {} }
     watchCurrentItem = null;
   }
 
+  function ensureWatchOverlay() {
+    if (watchOverlay) return watchOverlay;
+    watchOverlay = document.createElement('div');
+    watchOverlay.id = 'sr-watch-tv';
+    watchOverlay.setAttribute('role', 'dialog');
+    watchOverlay.setAttribute('aria-modal', 'true');
+    watchOverlay.setAttribute('aria-label', '90s CRT TV Watch Room');
+    watchOverlay.innerHTML =
+      '<div class="sr-wt-stage">' +
+        '<img class="sr-wt-bg" src="' + WATCH_SCENE.poster + '" alt="" decoding="async">' +
+        '<div class="sr-wt-screen">' +
+          '<div class="sr-wt-media"></div>' +
+          '<div class="sr-wt-glass"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="sr-wt-top">' +
+        '<span class="sr-wt-title" id="sr-wt-title">📺 90s CRT TV Room</span>' +
+        '<button type="button" class="sr-wt-close" id="sr-wt-close">Done</button>' +
+      '</div>' +
+      '<div class="sr-wt-bottom">' +
+        '<button type="button" class="sr-wt-btn" id="sr-wt-zoom">🔍 Zoom TV</button>' +
+        '<a class="sr-wt-btn" id="sr-wt-ext" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>' +
+      '</div>';
+    watchOverlay.querySelector('#sr-wt-close').onclick = closeWatchTv;
+    var zoomBtn = watchOverlay.querySelector('#sr-wt-zoom');
+    zoomBtn.onclick = function () {
+      watchZoomed = !watchZoomed;
+      zoomBtn.textContent = watchZoomed ? '🛋️ Full room' : '🔍 Zoom TV';
+      layoutWatchTv();
+    };
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && watchOverlay && watchOverlay.classList.contains('open')) closeWatchTv();
+    });
+    window.addEventListener('resize', layoutWatchTv);
+    window.addEventListener('orientationchange', function () { setTimeout(layoutWatchTv, 120); });
+    document.body.appendChild(watchOverlay);
+    return watchOverlay;
+  }
+
   function openWatchTv(item, parsed) {
-    if (!watchOverlay) {
-      watchOverlay = document.createElement('div');
-      watchOverlay.id = 'sr-watch-tv';
-      watchOverlay.setAttribute('role', 'dialog');
-      watchOverlay.setAttribute('aria-modal', 'true');
-      watchOverlay.setAttribute('aria-label', '90s CRT TV Room');
-      watchOverlay.innerHTML =
-        '<picture><source type="image/webp" srcset="' + WATCH_SCENE.webp + '"><img class="sr-wt-bg" src="' + WATCH_SCENE.poster + '" alt="" decoding="async"></picture>' +
-        '<div class="sr-wt-zoombg"></div>' +
-        '<div class="sr-wt-stage">' +
-          '<div class="sr-wt-screen" id="sr-wt-screen">' +
-            '<div class="sr-wt-media" id="sr-wt-media"></div>' +
-            '<div class="sr-wt-glass" aria-hidden="true"></div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="sr-wt-top">' +
-          '<span class="sr-wt-title" id="sr-wt-title"></span>' +
-          '<button type="button" class="sr-wt-close" id="sr-wt-close">Done</button>' +
-        '</div>' +
-        '<div class="sr-wt-bottom">' +
-          '<button type="button" class="sr-wt-btn primary" id="sr-wt-zoom">🔍 Zoom TV</button>' +
-          '<a class="sr-wt-btn" id="sr-wt-ext" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>' +
-        '</div>';
-      document.body.appendChild(watchOverlay);
-      watchOverlay.querySelector('#sr-wt-close').onclick = closeWatchTv;
-      watchOverlay.querySelector('.sr-wt-zoombg').onclick = function () {
-        watchOverlay.classList.remove('zoomed');
-        watchOverlay.querySelector('#sr-wt-zoom').textContent = '🔍 Zoom TV';
-      };
-      watchOverlay.querySelector('#sr-wt-zoom').onclick = function () {
-        var z = watchOverlay.classList.toggle('zoomed');
-        this.textContent = z ? '📺 Room view' : '🔍 Zoom TV';
-        layoutWatchTv();
-      };
-      window.addEventListener('resize', layoutWatchTv);
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeWatchTv(); });
+    if (!isOwner()) return;
+    ensureWatchOverlay();
+    watchCurrentItem = item;
+    watchZoomed = false;
+    var zoomBtn = watchOverlay.querySelector('#sr-wt-zoom');
+    if (zoomBtn) zoomBtn.textContent = '🔍 Zoom TV';
+
+    var stage = watchOverlay.querySelector('.sr-wt-stage');
+    var bgVid = watchOverlay.querySelector('video.sr-wt-bg');
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduce && !bgVid) {
+      bgVid = document.createElement('video');
+      bgVid.className = 'sr-wt-bg';
+      bgVid.src = WATCH_SCENE.video;
+      bgVid.muted = true; bgVid.loop = true; bgVid.playsInline = true; bgVid.autoplay = true;
+      bgVid.setAttribute('muted', ''); bgVid.setAttribute('playsinline', ''); bgVid.setAttribute('webkit-playsinline', '');
+      bgVid.onplaying = function () { bgVid.classList.add('on'); };
+      stage.insertBefore(bgVid, watchOverlay.querySelector('.sr-wt-screen'));
+    }
+    if (bgVid && !reduce) {
+      var vp = bgVid.play(); if (vp && vp.catch) vp.catch(function () {});
     }
 
-    watchCurrentItem = item;
     var titleEl = watchOverlay.querySelector('#sr-wt-title');
-    var mediaEl = watchOverlay.querySelector('#sr-wt-media');
     var extLink = watchOverlay.querySelector('#sr-wt-ext');
-    var zoomBtn = watchOverlay.querySelector('#sr-wt-zoom');
-
-    watchOverlay.classList.remove('zoomed');
-    zoomBtn.textContent = '🔍 Zoom TV';
+    var mediaEl = watchOverlay.querySelector('.sr-wt-media');
     mediaEl.innerHTML = '';
 
     if (item && parsed && parsed.ok && parsed.embeddable) {
-      var label = item.title || parsed.defaultTitle || '90s CRT TV Room';
+      var label = item.title || parsed.defaultTitle || 'Study video';
       titleEl.textContent = '📺 ' + label;
       extLink.href = parsed.url;
       extLink.hidden = false;
@@ -639,14 +775,17 @@
 
   window.XRSStudyRoom = {
     isOwner: isOwner,
+    isSignedIn: isSignedIn,
+    getStudyRoomAccess: getStudyRoomAccess,
+    resolveRoom: resolveRoom,
     syncNav: syncNav,
-    render: function () { if (!isOwner()) return false; build(); paint(); return true; },
+    render: function () { build(); paint(); return true; },
     closePreview: closePreview,
     closeWatchTv: closeWatchTv,
     currentRoom: currentRoom,
     parseWatchUrl: parseWatchUrl,
     WATCH_LINKS_KEY: WATCH_LINKS_KEY
   };
-  if (window.XRS && XRS.on) XRS.on(function () { syncNav(); if (view && !view.classList.contains('hidden')) paint(); });
+  if (window.XRS && XRS.on) XRS.on(function () { syncNav(); if (view && !view.classList.contains('hidden')) { build(); paint(); } });
   syncNav();
 })();
