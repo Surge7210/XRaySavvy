@@ -144,3 +144,28 @@ test('Bottom tabs appear in the same order on index.html and upload.html', () =>
     assert.deepEqual(ids, ['tab-ref', 'tab-quiz', 'tab-studyroom', 'tab-flash', 'tab-upload'], name);
   }
 });
+
+test("90's TV Room: new artwork, new name, and CRT screen geometry match the new TV", () => {
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const sr = fs.readFileSync(path.join(root, 'study-room.js'), 'utf8');
+  const zen = fs.readFileSync(path.join(root, 'study-zen.js'), 'utf8');
+  assert.ok(fs.existsSync(path.join(root, 'assets/bg-retro-tv-room-20261229h-poster.jpg')), 'new poster jpg exists');
+  assert.ok(fs.existsSync(path.join(root, 'assets/bg-retro-tv-room-20261229h-poster.webp')), 'new poster webp exists');
+  assert.ok(sr.includes("name: '90\\'s TV Room'"), 'Watch Room card is named 90\'s TV Room');
+  assert.ok(!/90s CRT TV Room/.test(sr) && !/90s CRT TV Room/.test(zen), 'old name 90s CRT TV Room is gone');
+  assert.ok(!/'90s Bedroom'/.test(zen) && zen.includes("'90\\'s TV Room'"), 'Study Zen scene picker says 90\'s TV Room');
+  assert.ok(sr.includes('bg-retro-tv-room-20261229h-poster.jpg') && zen.includes('bg-retro-tv-room-20261229h-poster.jpg'), 'both use the new poster');
+  assert.ok(!/bg-retro-room\.mp4/.test(sr.replace(/\/\/[^\n]*/g, '')) , 'Watch Room does not load the old loop video');
+  assert.ok(!/st2\.src = '\.\/assets\/bg-retro-room\.mp4/.test(zen), 'Study Zen does not load the old loop video');
+  assert.ok(fs.existsSync(path.join(root, 'assets/bg-retro-room.mp4')), 'old loop video is kept in the repo');
+  // Glowing screen on the new 720x1280 art: x 213..482, y 409..608.
+  assert.ok(sr.includes('var CRT_RECT = { x1: 213 / 720, y1: 409 / 1280, x2: 482 / 720, y2: 608 / 1280 };'), 'Watch Room CRT_RECT matches the new screen');
+  assert.ok(zen.includes('#cozy-retro-tv { position:absolute; left:29.5833%; top:31.9531%; width:37.3611%; height:15.5469%;'), 'Study Zen TV overlay matches the new screen');
+  for (const name of ['index.html', 'upload.html']) {
+    const html = fs.readFileSync(path.join(root, name), 'utf8');
+    assert.ok(html.includes('<!-- build:20261229h -->'), name + ' build 20261229h');
+    assert.ok(html.includes('study-room.js?v=20261229h') && html.includes('study-zen.js?v=20261229h'), name + ' pins 20261229h');
+  }
+});

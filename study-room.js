@@ -3,7 +3,7 @@
    Progress stays reachable via the Account menu ("See my progress") and #progress.
    - Signed-out visitors: can view Winter Cabin & Castle artwork; selecting or quizzing prompts a free account.
    - Registered students: Winter Cabin & Castle work fully; Penthouse View & Watch Room show "Coming later" text cards with no images.
-   - Owner account (OWNER_ID): full access to Penthouse View, 90s CRT TV Room, saved links (xrs-watch-room-links.v1), and CRT TV player. */
+   - Owner account (OWNER_ID): full access to Penthouse View, 90's TV Room, saved links (xrs-watch-room-links.v1), and CRT TV player. */
 (function () {
   var WATCH_LINKS_KEY = 'xrs-watch-room-links.v1';
   var MAX_WATCH_LINKS = 50;
@@ -173,11 +173,13 @@
     penthouse: { name: 'Penthouse View', blurb: 'City skyline lounge, sunset or night', poster: './assets/bg-penthouse-night-poster.jpg?v=20261223a', webp: './assets/bg-penthouse-night-poster.webp?v=20261223a', video: './assets/bg-penthouse-night.mp4', pos: '50% 50%' }
   };
   var WATCH_SCENE = {
-    name: '90s CRT TV Room',
+    name: '90\'s TV Room',
     blurb: 'Retro bedroom with a working CRT TV',
-    poster: './assets/bg-retro-room-poster.jpg?v=20261224b',
-    webp: './assets/bg-retro-room-poster.webp?v=20261224b',
-    video: './assets/bg-retro-room.mp4?v=20261224b',
+    // New stacked 90s bedroom still (build 20261229h). The old loop assets/bg-retro-room.mp4 is kept in the repo
+    // but not used until a new looping video for this art is ready.
+    poster: './assets/bg-retro-tv-room-20261229h-poster.jpg',
+    webp: './assets/bg-retro-tv-room-20261229h-poster.webp',
+    video: null,
     pos: '50% 50%'
   };
 
@@ -294,7 +296,7 @@
     '#sr-watch-tv video.sr-wt-bg{opacity:0}',
     '#sr-watch-tv video.sr-wt-bg.on{opacity:1}',
     '#sr-watch-tv .sr-wt-stage{position:absolute;inset:0;transition:transform .38s cubic-bezier(.22,1,.36,1)}',
-    '#sr-watch-tv .sr-wt-screen{position:absolute;overflow:hidden;border-radius:10px;background:#000;box-shadow:inset 0 0 18px rgba(0,0,0,.7),0 0 24px rgba(0,0,0,.55)}',
+    '#sr-watch-tv .sr-wt-screen{position:absolute;overflow:hidden;border-radius:8% / 10%;background:#000;box-shadow:inset 0 0 18px rgba(0,0,0,.7),0 0 24px rgba(0,0,0,.55)}',
     '#sr-watch-tv .sr-wt-media{position:absolute;inset:0}',
     '#sr-watch-tv .sr-wt-media iframe,#sr-watch-tv .sr-wt-media video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain}',
     '#sr-watch-tv .sr-wt-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;color:#d6dde4;font-size:0.78rem;line-height:1.35;background:radial-gradient(ellipse at 50% 45%,#1a2230,#090d14 78%)}',
@@ -460,7 +462,7 @@
 
     var watchHtml = owner
       ? '<div class="sr-sec" id="sr-watch-heading">Watch Room</div>' +
-        '<p class="sr-sec-sub">Save YouTube study videos or links and watch them on the 90s CRT TV.</p>' +
+        '<p class="sr-sec-sub">Save YouTube study videos or links and watch them on the 90\'s TV.</p>' +
         '<div class="sr-wr-scene-row" id="sr-wr-row">' +
           '<button type="button" class="sr-card" id="sr-wr-crt-card">' +
             '<span class="sr-thumb"><picture><source type="image/webp" srcset="' + WATCH_SCENE.webp + '"><img src="' + WATCH_SCENE.poster + '" alt="" loading="lazy" decoding="async" style="object-position:' + WATCH_SCENE.pos + '"></picture></span>' +
@@ -617,8 +619,8 @@
   }
 
   // ---- Watch Room CRT TV Player overlay (owner-only, no quiz) ----
-  // Same 9:16 retro room video + CRT screen coordinates (x 21.5%..72.5%, y 47.4%..66.6%) as study-zen.js.
-  var CRT_RECT = { x1: 0.215, y1: 0.474, x2: 0.725, y2: 0.666 };
+  // 90's TV Room still (720x1280): glowing CRT screen x 213..482, y 409..608 px. Same as #cozy-retro-tv in study-zen.js.
+  var CRT_RECT = { x1: 213 / 720, y1: 409 / 1280, x2: 482 / 720, y2: 608 / 1280 };
   var watchZoomed = false;
 
   function layoutWatchTv() {
@@ -672,7 +674,7 @@
     watchOverlay.id = 'sr-watch-tv';
     watchOverlay.setAttribute('role', 'dialog');
     watchOverlay.setAttribute('aria-modal', 'true');
-    watchOverlay.setAttribute('aria-label', '90s CRT TV Watch Room');
+    watchOverlay.setAttribute('aria-label', '90\'s TV Room Watch Room');
     watchOverlay.innerHTML =
       '<div class="sr-wt-stage">' +
         '<img class="sr-wt-bg" src="' + WATCH_SCENE.poster + '" alt="" decoding="async">' +
@@ -682,7 +684,7 @@
         '</div>' +
       '</div>' +
       '<div class="sr-wt-top">' +
-        '<span class="sr-wt-title" id="sr-wt-title">📺 90s CRT TV Room</span>' +
+        '<span class="sr-wt-title" id="sr-wt-title">📺 90\'s TV Room</span>' +
         '<button type="button" class="sr-wt-close" id="sr-wt-close">Done</button>' +
       '</div>' +
       '<div class="sr-wt-bottom">' +
@@ -716,7 +718,7 @@
     var stage = watchOverlay.querySelector('.sr-wt-stage');
     var bgVid = watchOverlay.querySelector('video.sr-wt-bg');
     var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduce && !bgVid) {
+    if (WATCH_SCENE.video && !reduce && !bgVid) {
       bgVid = document.createElement('video');
       bgVid.className = 'sr-wt-bg';
       bgVid.src = WATCH_SCENE.video;
@@ -725,7 +727,7 @@
       bgVid.onplaying = function () { bgVid.classList.add('on'); };
       stage.insertBefore(bgVid, watchOverlay.querySelector('.sr-wt-screen'));
     }
-    if (bgVid && !reduce) {
+    if (WATCH_SCENE.video && bgVid && !reduce) {
       var vp = bgVid.play(); if (vp && vp.catch) vp.catch(function () {});
     }
 
@@ -759,7 +761,7 @@
         mediaEl.appendChild(vid);
       }
     } else {
-      titleEl.textContent = '📺 90s CRT TV Room';
+      titleEl.textContent = '📺 90\'s TV Room';
       extLink.hidden = true;
       var empty = document.createElement('div');
       empty.className = 'sr-wt-empty';
