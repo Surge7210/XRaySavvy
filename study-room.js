@@ -45,7 +45,7 @@
       if (list && !/^[\w-]+$/.test(list)) list = null;
       if (id || list) {
         var embedUrl = 'https://www.youtube-nocookie.com/embed/' + (id || 'videoseries') +
-          '?playsinline=1&rel=0&modestbranding=1&autoplay=1' +
+          '?controls=0&enablejsapi=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1&modestbranding=1&autoplay=1' +
           (list ? '&list=' + encodeURIComponent(list) : '');
         return {
           ok: true,
@@ -305,10 +305,23 @@
     '#sr-watch-tv .sr-wt-top{position:absolute;z-index:5;top:calc(env(safe-area-inset-top) + 12px);left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;gap:10px}',
     '#sr-watch-tv .sr-wt-title{color:#fff;font-weight:700;font-size:0.95rem;text-shadow:0 1px 4px rgba(0,0,0,.85);background:rgba(15,20,25,.6);padding:6px 12px;border-radius:999px;max-width:68%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '#sr-watch-tv .sr-wt-close{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(15,20,25,.78);color:#fff;font:inherit;font-weight:700;cursor:pointer}',
-    '#sr-watch-tv .sr-wt-bottom{position:absolute;z-index:5;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-wrap:nowrap;justify-content:center;gap:0.45rem}',
+    '#sr-watch-tv .sr-wt-dock{position:absolute;z-index:6;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}',
+    '#sr-watch-tv .sr-wt-dock>*{pointer-events:auto}',
+    '#sr-watch-tv .sr-wt-bottom{position:static;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0.4rem 0.38rem;max-width:100%}',
     '#sr-watch-tv .sr-wt-btn{min-height:42px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:rgba(15,20,25,.8);color:#fff;font:inherit;font-weight:700;font-size:0.86rem;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:0.35rem;white-space:nowrap;flex:0 0 auto}',
     '#sr-watch-tv #sr-wt-amb[aria-pressed="true"]{background:rgba(29,155,240,.9);border-color:rgba(255,255,255,.6);box-shadow:0 0 0 2px rgba(29,155,240,.35),0 0 16px rgba(29,155,240,.55)}',
-    '@media (max-width:374px){#sr-watch-tv .sr-wt-bottom{gap:0.35rem}#sr-watch-tv .sr-wt-btn{padding:0 9px;font-size:0.82rem}}',
+    '#sr-watch-tv #sr-wt-sound[aria-expanded="true"]{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.6)}',
+    '@media (max-width:374px){#sr-watch-tv .sr-wt-bottom{gap:0.35rem 0.3rem}#sr-watch-tv .sr-wt-btn{padding:0 9px;font-size:0.8rem}}',
+    '#sr-watch-tv .sr-wt-shield{position:absolute;inset:0;z-index:3;border:0;padding:0;margin:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}',
+    '#sr-watch-tv .sr-wt-shield:focus-visible{outline:2px solid rgba(255,255,255,.8);outline-offset:-3px}',
+    '#sr-watch-tv .sr-wt-sound{width:min(330px,100%);box-sizing:border-box;padding:10px 12px 11px;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:rgba(12,16,22,.78);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 8px 28px rgba(0,0,0,.45);color:#fff;display:flex;flex-direction:column;gap:8px}',
+    '#sr-watch-tv .sr-wt-sound[hidden]{display:none}',
+    '#sr-watch-tv .sr-wt-snd-row{display:grid;grid-template-columns:36px 1fr auto;grid-template-rows:auto auto;align-items:center;column-gap:8px;row-gap:0}',
+    '#sr-watch-tv .sr-wt-snd-mute{grid-row:1 / span 2;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:1.05rem;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}',
+    '#sr-watch-tv .sr-wt-snd-label{font-size:0.8rem;font-weight:700;white-space:nowrap}',
+    '#sr-watch-tv .sr-wt-snd-pct{font-size:0.78rem;font-weight:700;min-width:38px;text-align:right;font-variant-numeric:tabular-nums;color:#d6dde4}',
+    '#sr-watch-tv .sr-wt-snd-row input[type=range]{grid-column:2 / span 2;width:100%;height:30px;margin:0;accent-color:#1d9bf0;cursor:pointer;touch-action:pan-y}',
+    '#sr-watch-tv .sr-wt-snd-note{margin:0;font-size:0.68rem;line-height:1.3;color:#aab4be;text-align:center}',
     '#sr-watch-tv .sr-wt-btn.primary{background:var(--accent);border-color:transparent}',
     '@media (prefers-reduced-motion: reduce){#sr-preview video,#sr-watch-tv video.sr-wt-bg{display:none}}'
   ].join('\n');
@@ -664,7 +677,9 @@
     watchOverlay.classList.remove('open');
     watchOverlay.setAttribute('aria-hidden', 'true');
     watchZoomed = false;
+    setSoundOpen(false);
     stopWatchAmb(true);
+    resetWatchPlayer();
     var media = watchOverlay.querySelector('.sr-wt-media');
     if (media) media.innerHTML = '';
     var bgVid = watchOverlay.querySelector('video.sr-wt-bg');
@@ -683,7 +698,7 @@
       '<div class="sr-wt-stage">' +
         '<img class="sr-wt-bg" src="' + WATCH_SCENE.poster + '" alt="" decoding="async">' +
         '<div class="sr-wt-screen">' +
-          '<div class="sr-wt-media"></div>' +
+          '<div class="sr-wt-media"><button type="button" class="sr-wt-shield" id="sr-wt-shield" aria-label="Pause video" hidden></button></div>' +
           '<div class="sr-wt-glass"></div>' +
         '</div>' +
       '</div>' +
@@ -691,10 +706,28 @@
         '<span class="sr-wt-title" id="sr-wt-title">📺 90\'s TV Room</span>' +
         '<button type="button" class="sr-wt-close" id="sr-wt-close">Done</button>' +
       '</div>' +
-      '<div class="sr-wt-bottom">' +
-        '<button type="button" class="sr-wt-btn" id="sr-wt-zoom">🔍 Zoom TV</button>' +
-        '<button type="button" class="sr-wt-btn" id="sr-wt-amb" aria-pressed="false" aria-label="Rain and thunder sound">♪ Rain</button>' +
-        '<a class="sr-wt-btn" id="sr-wt-ext" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>' +
+      '<div class="sr-wt-dock">' +
+        '<div class="sr-wt-sound" id="sr-wt-sound-panel" role="group" aria-label="Sound mixer" hidden>' +
+          '<div class="sr-wt-snd-row">' +
+            '<button type="button" class="sr-wt-snd-mute" id="sr-wt-tv-mute" aria-label="Mute TV video">📺</button>' +
+            '<label class="sr-wt-snd-label" for="sr-wt-tv-vol">📺 TV Video</label>' +
+            '<span class="sr-wt-snd-pct" id="sr-wt-tv-pct">80%</span>' +
+            '<input type="range" id="sr-wt-tv-vol" min="0" max="100" step="1" value="80" aria-label="TV video volume">' +
+          '</div>' +
+          '<div class="sr-wt-snd-row">' +
+            '<button type="button" class="sr-wt-snd-mute" id="sr-wt-rain-mute" aria-label="Mute rain and thunder">🌧️</button>' +
+            '<label class="sr-wt-snd-label" for="sr-wt-rain-vol">🌧️ Rain &amp; Thunder</label>' +
+            '<span class="sr-wt-snd-pct" id="sr-wt-rain-pct">35%</span>' +
+            '<input type="range" id="sr-wt-rain-vol" min="0" max="100" step="1" value="35" aria-label="Rain and thunder volume">' +
+          '</div>' +
+        '</div>' +
+        '<div class="sr-wt-bottom">' +
+          '<button type="button" class="sr-wt-btn" id="sr-wt-play" aria-pressed="true" aria-label="Pause video">⏸ Pause</button>' +
+          '<button type="button" class="sr-wt-btn" id="sr-wt-zoom">🔍 Zoom TV</button>' +
+          '<button type="button" class="sr-wt-btn" id="sr-wt-amb" aria-pressed="false" aria-label="Rain and thunder sound">♪ Rain</button>' +
+          '<button type="button" class="sr-wt-btn" id="sr-wt-sound" aria-expanded="false" aria-controls="sr-wt-sound-panel">🔊 Sound</button>' +
+          '<a class="sr-wt-btn" id="sr-wt-ext" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>' +
+        '</div>' +
       '</div>';
     watchOverlay.querySelector('#sr-wt-close').onclick = closeWatchTv;
     var zoomBtn = watchOverlay.querySelector('#sr-wt-zoom');
@@ -704,8 +737,23 @@
       layoutWatchTv();
     };
     watchOverlay.querySelector('#sr-wt-amb').onclick = toggleWatchAmb;
+    watchOverlay.querySelector('#sr-wt-play').onclick = toggleWatchPlay;
+    watchOverlay.querySelector('#sr-wt-shield').onclick = toggleWatchPlay;
+    watchOverlay.querySelector('#sr-wt-sound').onclick = toggleSoundPanel;
+    watchOverlay.querySelector('#sr-wt-tv-vol').addEventListener('input', function () { onTvSlider(parseFloat(this.value)); });
+    watchOverlay.querySelector('#sr-wt-rain-vol').addEventListener('input', function () { onRainSlider(parseFloat(this.value)); });
+    watchOverlay.querySelector('#sr-wt-tv-mute').onclick = function (e) { e.stopPropagation(); toggleTvMute(); };
+    watchOverlay.querySelector('#sr-wt-rain-mute').onclick = function (e) { e.stopPropagation(); toggleRainMute(); };
+    watchOverlay.querySelector('#sr-wt-sound-panel').addEventListener('click', function (e) { e.stopPropagation(); });
+    watchOverlay.addEventListener('click', function (e) {
+      if (!soundOpen) return;
+      var t = e.target;
+      if (t && t.closest && (t.closest('#sr-wt-sound-panel') || t.closest('#sr-wt-sound'))) return;
+      setSoundOpen(false);
+    });
+    window.addEventListener('message', onWatchPlayerMessage);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && watchOverlay && watchOverlay.classList.contains('open')) closeWatchTv();
+      if (e.key === 'Escape' && watchOverlay && watchOverlay.classList.contains('open')) { if (soundOpen) setSoundOpen(false); else closeWatchTv(); }
     });
     document.addEventListener('visibilitychange', function () {
       if (!watchOverlay || !watchOverlay.classList.contains('open')) return;
@@ -861,7 +909,11 @@
       wamb.on = false;
       paintWatchAmb();
     }
-    else startWatchAmb();
+    else {
+      if (wambVolume() === 0) { put('xrs-cozy-live-vol', String(rainVolLast || 0.35)); applyRainVolume(); }
+      startWatchAmb();
+    }
+    paintSoundPanel();
   }
   function pauseWatchAmbForHide() {
     if (!wamb.on) return;
@@ -877,6 +929,209 @@
     if (bg && bg.paused) { var vp = bg.play(); if (vp && vp.catch) vp.catch(function () {}); }
     wamb.gen++;
     if (wamb.fallbackOnly || !wamb.ctx) wambElPlay(); else wambStartBuffer();   // re-synced to the video position
+  }
+
+  // ---- Watch Room player controls: Play/Pause, tap shield, Sound mixer (owner-only overlay) ----
+  var TV_VOL_KEY = 'xrs-watch-tv-vol';
+  var wplay = { kind: null, playing: true, frame: null, video: null };
+  var tvVol = null;          // 0..1, loaded from localStorage on first use
+  var tvVolLast = 0.8;       // last non-zero TV volume (for the mute icon)
+  var rainVolLast = 0.35;    // last non-zero rain volume (for the mute icon / Rain pill)
+  var soundOpen = false;
+
+  function clamp01(v, d) { v = parseFloat(v); return isFinite(v) ? Math.min(1, Math.max(0, v)) : d; }
+  function getTvVol() {
+    if (tvVol == null) { tvVol = 0.8; try { tvVol = clamp01(localStorage.getItem(TV_VOL_KEY), 0.8); } catch (e) {} if (tvVol > 0) tvVolLast = tvVol; }
+    return tvVol;
+  }
+  function setTvVol(v, save) {
+    tvVol = clamp01(v, 0.8);
+    if (tvVol > 0) tvVolLast = tvVol;
+    if (save) put(TV_VOL_KEY, String(Math.round(tvVol * 100) / 100));
+    applyTvVolume();
+    paintSoundPanel();
+  }
+
+  function postToFrame(msg) {
+    var f = wplay.frame;
+    if (!f || !f.contentWindow) return;
+    try { f.contentWindow.postMessage(JSON.stringify(msg), '*'); } catch (e) {}
+  }
+  function ytCmd(func, args) { postToFrame({ event: 'command', func: func, args: args || [] }); }
+  function ytListen() { postToFrame({ event: 'listening', id: 'sr-wt', channel: 'widget' }); }
+
+  function applyTvVolume() {
+    var v = getTvVol(), pct = Math.round(v * 100);
+    if (wplay.kind === 'youtube') {
+      ytCmd('setVolume', [pct]);
+      ytCmd(pct === 0 ? 'mute' : 'unMute');
+    } else if (wplay.kind === 'vimeo') {
+      postToFrame({ method: 'setVolume', value: v });
+    } else if (wplay.kind === 'file' && wplay.video) {
+      try { wplay.video.volume = v; } catch (e) {}
+      wplay.video.muted = pct === 0;
+    }
+  }
+
+  function paintPlayBtn() {
+    if (!watchOverlay) return;
+    var b = watchOverlay.querySelector('#sr-wt-play');
+    var sh = watchOverlay.querySelector('#sr-wt-shield');
+    var has = !!wplay.kind;
+    if (b) {
+      b.hidden = !has;
+      b.textContent = wplay.playing ? '\u23F8 Pause' : '\u25B6 Play';
+      b.setAttribute('aria-pressed', wplay.playing ? 'true' : 'false');
+      b.setAttribute('aria-label', wplay.playing ? 'Pause video' : 'Play video');
+    }
+    if (sh) {
+      sh.hidden = !has;
+      sh.setAttribute('aria-label', wplay.playing ? 'Pause video' : 'Play video');
+    }
+  }
+  function setPlaying(on) { wplay.playing = !!on; paintPlayBtn(); }
+
+  function watchPlay() {
+    if (!isOwner() || !wplay.kind) return;
+    if (wplay.kind === 'youtube') ytCmd('playVideo');
+    else if (wplay.kind === 'vimeo') postToFrame({ method: 'play' });
+    else if (wplay.video) { var p = wplay.video.play(); if (p && p.catch) p.catch(function () {}); }
+    setPlaying(true);
+  }
+  function watchPause() {
+    if (!isOwner() || !wplay.kind) return;
+    if (wplay.kind === 'youtube') ytCmd('pauseVideo');
+    else if (wplay.kind === 'vimeo') postToFrame({ method: 'pause' });
+    else if (wplay.video) { try { wplay.video.pause(); } catch (e) {} }
+    setPlaying(false);
+  }
+  function toggleWatchPlay(e) {
+    if (e) e.stopPropagation();
+    if (!isOwner() || !wplay.kind) return;
+    if (wplay.kind === 'file' && wplay.video) { if (wplay.video.paused) watchPlay(); else watchPause(); return; }
+    if (wplay.playing) watchPause(); else watchPlay();
+  }
+
+  // Player -> page messages keep the Play/Pause label honest (YouTube onStateChange, Vimeo play/pause events).
+  function onWatchPlayerMessage(e) {
+    if (!watchOverlay || !watchOverlay.classList.contains('open') || !wplay.frame) return;
+    if (e.source && wplay.frame.contentWindow && e.source !== wplay.frame.contentWindow) return;
+    var origin = String(e.origin || '');
+    var d = e.data;
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return; } }
+    if (!d || typeof d !== 'object') return;
+    if (wplay.kind === 'youtube' && /(^|\.)youtube(-nocookie)?\.com$/.test(origin.replace(/^https?:\/\//, '').split(':')[0])) {
+      var st = null;
+      if (d.event === 'onStateChange') st = d.info;
+      else if (d.event === 'infoDelivery' && d.info && typeof d.info.playerState === 'number') st = d.info.playerState;
+      else if (d.event === 'onReady' || d.event === 'initialDelivery') { applyTvVolume(); return; }
+      if (st === 1 || st === 3) setPlaying(true);
+      else if (st === 2 || st === 0 || st === 5) setPlaying(false);
+    } else if (wplay.kind === 'vimeo' && /(^|\.)vimeo\.com$/.test(origin.replace(/^https?:\/\//, '').split(':')[0])) {
+      if (d.event === 'ready') {
+        ['play', 'pause', 'ended', 'playing'].forEach(function (n) { postToFrame({ method: 'addEventListener', value: n }); });
+        applyTvVolume();
+      } else if (d.event === 'play' || d.event === 'playing') setPlaying(true);
+      else if (d.event === 'pause' || d.event === 'ended') setPlaying(false);
+    }
+  }
+
+  function setupWatchPlayer(kind, mediaEl) {
+    wplay.kind = kind; wplay.playing = true; wplay.frame = null; wplay.video = null;
+    if (kind === 'youtube' || kind === 'vimeo') {
+      wplay.frame = mediaEl.querySelector('iframe');
+      if (wplay.frame) {
+        wplay.frame.addEventListener('load', function () {
+          if (kind === 'youtube') ytListen();
+          setTimeout(applyTvVolume, 400);
+          setTimeout(applyTvVolume, 1500);
+        });
+      }
+    } else if (kind === 'file') {
+      wplay.video = mediaEl.querySelector('video');
+      if (wplay.video) {
+        wplay.video.controls = false;   // our Play/Pause + tap shield replace the native bar
+        wplay.video.addEventListener('play', function () { setPlaying(true); });
+        wplay.video.addEventListener('playing', function () { setPlaying(true); });
+        wplay.video.addEventListener('pause', function () { setPlaying(false); });
+        wplay.video.addEventListener('ended', function () { setPlaying(false); });
+        applyTvVolume();
+      }
+    }
+    // Tap shield lives inside the media box, above the iframe/video, so taps on the TV glass never reach YouTube.
+    var shield = watchOverlay.querySelector('#sr-wt-shield');
+    if (shield && kind) { mediaEl.appendChild(shield); shield.onclick = toggleWatchPlay; }
+    paintPlayBtn();
+  }
+  function resetWatchPlayer() {
+    var shield = watchOverlay && watchOverlay.querySelector('#sr-wt-shield');
+    var scr = watchOverlay && watchOverlay.querySelector('.sr-wt-screen');
+    if (shield && scr && shield.parentNode !== scr) scr.insertBefore(shield, scr.querySelector('.sr-wt-glass'));
+    wplay.kind = null; wplay.frame = null; wplay.video = null; wplay.playing = true;
+  }
+
+  // ---- Sound mixer ----
+  function applyRainVolume() {
+    var v = wambVolume();
+    if (v > 0) rainVolLast = v;
+    if (wamb.master && wamb.ctx) {
+      try { wamb.master.gain.cancelScheduledValues(wamb.ctx.currentTime); wamb.master.gain.setTargetAtTime(wambGain(), wamb.ctx.currentTime, 0.02); }
+      catch (e) { try { wamb.master.gain.value = wambGain(); } catch (e2) {} }
+    }
+    if (wamb.el) { try { wamb.el.volume = v; } catch (e) {} }
+  }
+  function paintSoundPanel() {
+    if (!watchOverlay) return;
+    var tv = Math.round(getTvVol() * 100), rn = Math.round(wambVolume() * 100);
+    var tvS = watchOverlay.querySelector('#sr-wt-tv-vol'), rnS = watchOverlay.querySelector('#sr-wt-rain-vol');
+    if (tvS && document.activeElement !== tvS) tvS.value = String(tv);
+    if (tvS) { tvS.value = String(tv); tvS.setAttribute('aria-valuetext', tv + '%'); }
+    if (rnS) { rnS.value = String(rn); rnS.setAttribute('aria-valuetext', rn + '%'); }
+    var tvP = watchOverlay.querySelector('#sr-wt-tv-pct'), rnP = watchOverlay.querySelector('#sr-wt-rain-pct');
+    if (tvP) tvP.textContent = tv + '%';
+    if (rnP) rnP.textContent = rn + '%';
+    var tvM = watchOverlay.querySelector('#sr-wt-tv-mute'), rnM = watchOverlay.querySelector('#sr-wt-rain-mute');
+    if (tvM) { tvM.textContent = tv === 0 ? '\uD83D\uDD07' : '\uD83D\uDCFA'; tvM.setAttribute('aria-label', tv === 0 ? 'Unmute TV video' : 'Mute TV video'); tvM.setAttribute('aria-pressed', tv === 0 ? 'true' : 'false'); }
+    if (rnM) { var rOff = rn === 0 || !wamb.on; rnM.textContent = rOff ? '\uD83D\uDD07' : '\uD83C\uDF27\uFE0F'; rnM.setAttribute('aria-label', rOff ? 'Turn rain and thunder on' : 'Mute rain and thunder'); rnM.setAttribute('aria-pressed', rOff ? 'true' : 'false'); }
+  }
+  function setSoundOpen(on) {
+    if (!watchOverlay) return;
+    soundOpen = !!on && isOwner();
+    var p = watchOverlay.querySelector('#sr-wt-sound-panel'), b = watchOverlay.querySelector('#sr-wt-sound');
+    if (p) p.hidden = !soundOpen;
+    if (b) b.setAttribute('aria-expanded', soundOpen ? 'true' : 'false');
+    if (soundOpen) paintSoundPanel();
+  }
+  function toggleSoundPanel(e) {
+    if (e) e.stopPropagation();
+    if (!isOwner()) return;
+    setSoundOpen(!soundOpen);
+  }
+  function onRainSlider(val) {
+    if (!isOwner()) return;
+    var v = clamp01(val / 100, 0.35);
+    put('xrs-cozy-live-vol', String(Math.round(v * 100) / 100));   // same saved ambiance volume as Study Zen
+    applyRainVolume();
+    if (v > 0 && !wamb.on && watchAmbOpen()) startWatchAmb();      // dragging up turns the rain on
+    else if (v === 0 && wamb.on) { stopWatchAmb(false); wamb.on = false; paintWatchAmb(); }   // 0% turns it off
+    paintSoundPanel();
+  }
+  function onTvSlider(val) { if (!isOwner()) return; setTvVol(val / 100, true); }
+  function toggleTvMute() {
+    if (!isOwner()) return;
+    setTvVol(getTvVol() > 0 ? 0 : (tvVolLast || 0.8), true);
+  }
+  function toggleRainMute() {
+    if (!isOwner()) return;
+    if (wamb.on && wambVolume() > 0) {
+      rainVolLast = wambVolume();
+      stopWatchAmb(false); wamb.on = false; paintWatchAmb();
+    } else {
+      if (wambVolume() === 0) put('xrs-cozy-live-vol', String(rainVolLast || 0.35));
+      applyRainVolume();
+      if (!wamb.on) startWatchAmb();
+    }
+    paintSoundPanel();
   }
 
   function openWatchTv(item, parsed) {
@@ -907,7 +1162,9 @@
     var titleEl = watchOverlay.querySelector('#sr-wt-title');
     var extLink = watchOverlay.querySelector('#sr-wt-ext');
     var mediaEl = watchOverlay.querySelector('.sr-wt-media');
+    resetWatchPlayer();
     mediaEl.innerHTML = '';
+    var playKind = null;
 
     if (item && parsed && parsed.ok && parsed.embeddable) {
       var label = item.title || parsed.defaultTitle || 'Study video';
@@ -923,16 +1180,19 @@
         iframe.setAttribute('playsinline', '');
         iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         mediaEl.appendChild(iframe);
+        playKind = parsed.kind;
       } else if (parsed.kind === 'file') {
         var vid = document.createElement('video');
         vid.src = parsed.embedUrl;
-        vid.controls = true;
+        vid.controls = false;
         vid.autoplay = true;
         vid.playsInline = true;
         vid.setAttribute('playsinline', '');
         vid.setAttribute('webkit-playsinline', '');
         mediaEl.appendChild(vid);
+        playKind = 'file';
       }
+      setupWatchPlayer(playKind, mediaEl);
     } else {
       titleEl.textContent = '📺 90\'s TV Room';
       extLink.hidden = true;
@@ -940,6 +1200,7 @@
       empty.className = 'sr-wt-empty';
       empty.textContent = 'Save a YouTube link in Watch Room to play it here.';
       mediaEl.appendChild(empty);
+      paintPlayBtn();
     }
 
     watchOverlay.classList.add('open');
@@ -958,6 +1219,7 @@
     closePreview: closePreview,
     closeWatchTv: closeWatchTv,
     _watchAmbInfo: function () { return { on: wamb.on, live: wambLive(), ctxState: wamb.ctx ? wamb.ctx.state : null, hasSrc: !!wamb.src, hasEl: !!wamb.el, elPaused: wamb.el ? !!wamb.el.paused : null, fallbackOnly: wamb.fallbackOnly, hiddenPaused: wamb.hiddenPaused }; },
+    _watchPlayerInfo: function () { return { kind: wplay.kind, playing: wplay.playing, tvVol: getTvVol(), rainVol: wambVolume(), soundOpen: soundOpen, masterGain: wamb.master ? wamb.master.gain.value : null, elVol: wamb.el ? wamb.el.volume : null, videoVol: wplay.video ? wplay.video.volume : null, videoMuted: wplay.video ? wplay.video.muted : null, videoPaused: wplay.video ? wplay.video.paused : null }; },
     currentRoom: currentRoom,
     parseWatchUrl: parseWatchUrl,
     WATCH_LINKS_KEY: WATCH_LINKS_KEY

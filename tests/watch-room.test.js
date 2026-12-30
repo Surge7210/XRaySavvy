@@ -196,7 +196,7 @@ test("Watch Room rain toggle: button, synced rain/thunder audio, stop on Done, o
   assert.ok(sr.includes("b.textContent = wamb.on ? '♪ Rain on' : '♪ Rain';"), 'label becomes ♪ Rain on');
   assert.ok(sr.includes("b.setAttribute('aria-pressed', wamb.on ? 'true' : 'false');"), 'aria-pressed follows on/off');
   assert.ok(sr.includes('#sr-watch-tv #sr-wt-amb[aria-pressed="true"]{'), 'lit active pill style');
-  assert.ok(sr.includes('flex-wrap:nowrap') && sr.includes('white-space:nowrap;flex:0 0 auto'), 'bottom bar pills stay on one row');
+  assert.ok(sr.includes('#sr-watch-tv .sr-wt-bottom{position:static;display:flex;flex-wrap:wrap;') && sr.includes('white-space:nowrap;flex:0 0 auto'), 'bottom bar pills wrap into tidy rows (5 controls) without breaking a pill');
   assert.ok(sr.includes("watchOverlay.querySelector('#sr-wt-amb').onclick = toggleWatchAmb;"), 'rain button wired');
   // Same audio files and cache pin as Study Zen
   assert.ok(sr.includes("ogg: './assets/amb-retro-room.ogg'") && sr.includes("mp3: './assets/amb-retro-room.mp3'"), 'uses the retro rain/thunder files');
@@ -219,10 +219,70 @@ test("Watch Room rain toggle: button, synced rain/thunder audio, stop on Done, o
   assert.ok(sr.includes('if (document.hidden) pauseWatchAmbForHide(); else resumeWatchAmbAfterHide();'), 'pauses when tab hides and resumes re-synced');
   assert.ok(sr.includes('function startWatchAmb() {   // must run inside the tap'), 'audio starts from the tap gesture');
   // Does not touch the CRT TV media
-  const ambBlock = sr.slice(sr.indexOf('var WATCH_AMB = {'), sr.indexOf('function openWatchTv('));
+  const ambBlock = sr.slice(sr.indexOf('var WATCH_AMB = {'), sr.indexOf('// ---- Watch Room player controls'));
   assert.ok(!/sr-wt-media|iframe/.test(ambBlock), 'rain audio code does not touch the CRT TV video');
   // Owner-only: overlay only opens for owner, and start/toggle re-check owner
   assert.ok(openFn.includes('if (!isOwner()) return;'), 'Watch Room overlay is owner-only');
   assert.ok(sr.includes('if (!isOwner() || !watchAmbOpen()) return;'), 'rain start is owner-only');
   assert.ok(sr.includes('function toggleWatchAmb(e) {\n    if (e) e.stopPropagation();\n    if (!isOwner()) return;'), 'rain toggle is owner-only');
+});
+
+
+// ---- Round 3: YouTube controls hidden, Play/Pause + tap shield, TV + Rain sound mixer ----
+test('Watch Room round 3: YouTube embed hides controls and enables the JS API (youtube-nocookie kept)', () => {
+  const { parseWatchUrl } = require('../study-room.js');
+  for (const u of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://youtu.be/abcDEF12345', 'https://m.youtube.com/shorts/xyz_987-654', 'youtube.com/watch?v=abcDEF12345&list=PL12345']) {
+    const r = parseWatchUrl(u);
+    assert.equal(r.kind, 'youtube', u);
+    assert.match(r.embedUrl, /^https:\/\/www\.youtube-nocookie\.com\/embed\//, u);
+    for (const p of ['controls=0', 'enablejsapi=1', 'playsinline=1', 'rel=0', 'iv_load_policy=3', 'disablekb=1']) {
+      assert.ok(r.embedUrl.includes(p), u + ' has ' + p);
+    }
+  }
+  const v = parseWatchUrl('https://vimeo.com/123456789');
+  assert.ok(!v.embedUrl.includes('controls=0'), 'Vimeo URL unchanged by YouTube params');
+});
+
+test('Watch Room round 3: Play/Pause button, tap shield over the TV glass, player commands', () => {
+  const sr = fs.readFileSync(path.join(__dirname, '..', 'study-room.js'), 'utf8');
+  assert.ok(sr.includes("'<div class=\"sr-wt-media\"><button type=\"button\" class=\"sr-wt-shield\" id=\"sr-wt-shield\""), 'tap shield starts inside .sr-wt-media');
+  assert.ok(sr.includes('mediaEl.appendChild(shield); shield.onclick = toggleWatchPlay;'), 'shield stays inside media above the player and toggles play/pause');
+  assert.ok(sr.includes('#sr-watch-tv .sr-wt-shield{position:absolute;inset:0;z-index:3;'), 'shield covers the whole TV glass');
+  assert.ok(sr.includes('id="sr-wt-play" aria-pressed="true" aria-label="Pause video">⏸ Pause</button>'), 'Play/Pause button in the bar');
+  assert.ok(sr.includes("watchOverlay.querySelector('#sr-wt-play').onclick = toggleWatchPlay;"), 'Play/Pause wired');
+  assert.ok(sr.includes("ytCmd('pauseVideo')") && sr.includes("ytCmd('playVideo')"), 'YouTube pause/play commands');
+  assert.ok(sr.includes("{ event: 'command', func: func, args: args || [] }"), 'YouTube command postMessage shape');
+  assert.ok(sr.includes("{ method: 'play' }") === false ? sr.includes("postToFrame({ method: 'play' })") : true, 'Vimeo play');
+  assert.ok(sr.includes("postToFrame({ method: 'pause' })"), 'Vimeo pause');
+  assert.ok(sr.includes('wplay.video.play()') && sr.includes('wplay.video.pause()'), 'direct video play/pause');
+  assert.ok(sr.includes("d.event === 'onStateChange'") && sr.includes("d.event === 'infoDelivery'"), 'YouTube state messages update the button');
+  assert.ok(sr.includes("{ event: 'listening', id: 'sr-wt', channel: 'widget' }"), 'asks YouTube to send state events');
+  assert.ok(sr.includes("wplay.video.addEventListener('pause'"), 'direct video pause keeps button in sync');
+  assert.ok(sr.includes("vid.controls = false;"), 'direct video uses our controls instead of native bar');
+  // Zoom stays on its own button; tapping the TV toggles play/pause
+  assert.ok(sr.includes('id="sr-wt-zoom"'), 'Zoom TV button kept');
+});
+
+test('Watch Room round 3: Sound mixer with TV Video and Rain & Thunder sliders', () => {
+  const sr = fs.readFileSync(path.join(__dirname, '..', 'study-room.js'), 'utf8');
+  assert.ok(sr.includes('id="sr-wt-sound" aria-expanded="false" aria-controls="sr-wt-sound-panel">🔊 Sound</button>'), 'Sound button');
+  assert.ok(sr.includes('id="sr-wt-sound-panel" role="group" aria-label="Sound mixer" hidden'), 'panel starts closed');
+  assert.ok(sr.includes('id="sr-wt-tv-vol"') && sr.includes('id="sr-wt-rain-vol"'), 'two sliders');
+  assert.ok(sr.includes('id="sr-wt-tv-pct"') && sr.includes('id="sr-wt-rain-pct"'), 'percentage readouts');
+  assert.ok(sr.includes('id="sr-wt-tv-mute"') && sr.includes('id="sr-wt-rain-mute"'), 'quick mute icons');
+  assert.ok(sr.includes("var TV_VOL_KEY = 'xrs-watch-tv-vol';"), 'TV volume saved separately');
+  assert.ok(sr.includes("put('xrs-cozy-live-vol'"), 'rain volume uses Study Zen ambiance volume key');
+  assert.ok(sr.includes("ytCmd('setVolume', [pct])") && sr.includes("ytCmd(pct === 0 ? 'mute' : 'unMute')"), 'YouTube volume');
+  assert.ok(sr.includes("postToFrame({ method: 'setVolume', value: v })"), 'Vimeo volume');
+  assert.ok(sr.includes('wplay.video.volume = v;'), 'direct video volume');
+  assert.ok(sr.includes('wamb.master.gain.setTargetAtTime(wambGain()'), 'rain slider updates Web Audio master gain live');
+  assert.ok(sr.includes('wamb.el.volume = v;'), 'rain slider updates <audio> fallback volume');
+  assert.ok(sr.includes('if (v > 0 && !wamb.on && watchAmbOpen()) startWatchAmb();'), 'dragging rain up turns rain on');
+  assert.ok(sr.includes('else if (v === 0 && wamb.on) { stopWatchAmb(false); wamb.on = false; paintWatchAmb(); }'), 'rain 0% turns rain off');
+  assert.ok(sr.includes('function toggleSoundPanel(e)'), 'Sound toggles panel');
+  assert.ok(sr.includes('if (soundOpen) setSoundOpen(false); else closeWatchTv();'), 'Escape closes panel first');
+  assert.ok(sr.includes('setSoundOpen(false);\n    stopWatchAmb(true);'), 'Done closes panel and stops rain');
+  // owner-only
+  assert.ok(sr.includes('function toggleSoundPanel(e) {\n    if (e) e.stopPropagation();\n    if (!isOwner()) return;'), 'sound panel owner-only');
+  assert.ok(sr.includes('function toggleWatchPlay(e) {\n    if (e) e.stopPropagation();\n    if (!isOwner() || !wplay.kind) return;'), 'play/pause owner-only');
 });
