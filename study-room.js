@@ -305,8 +305,10 @@
     '#sr-watch-tv .sr-wt-top{position:absolute;z-index:5;top:calc(env(safe-area-inset-top) + 12px);left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;gap:10px}',
     '#sr-watch-tv .sr-wt-title{color:#fff;font-weight:700;font-size:0.95rem;text-shadow:0 1px 4px rgba(0,0,0,.85);background:rgba(15,20,25,.6);padding:6px 12px;border-radius:999px;max-width:68%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '#sr-watch-tv .sr-wt-close{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(15,20,25,.78);color:#fff;font:inherit;font-weight:700;cursor:pointer}',
-    '#sr-watch-tv .sr-wt-bottom{position:absolute;z-index:5;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-wrap:wrap;justify-content:center;gap:0.5rem}',
-    '#sr-watch-tv .sr-wt-btn{min-height:42px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:rgba(15,20,25,.8);color:#fff;font:inherit;font-weight:700;font-size:0.86rem;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:0.35rem}',
+    '#sr-watch-tv .sr-wt-bottom{position:absolute;z-index:5;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 16px);display:flex;flex-wrap:nowrap;justify-content:center;gap:0.45rem}',
+    '#sr-watch-tv .sr-wt-btn{min-height:42px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:rgba(15,20,25,.8);color:#fff;font:inherit;font-weight:700;font-size:0.86rem;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:0.35rem;white-space:nowrap;flex:0 0 auto}',
+    '#sr-watch-tv #sr-wt-amb[aria-pressed="true"]{background:rgba(29,155,240,.9);border-color:rgba(255,255,255,.6);box-shadow:0 0 0 2px rgba(29,155,240,.35),0 0 16px rgba(29,155,240,.55)}',
+    '@media (max-width:374px){#sr-watch-tv .sr-wt-bottom{gap:0.35rem}#sr-watch-tv .sr-wt-btn{padding:0 9px;font-size:0.82rem}}',
     '#sr-watch-tv .sr-wt-btn.primary{background:var(--accent);border-color:transparent}',
     '@media (prefers-reduced-motion: reduce){#sr-preview video,#sr-watch-tv video.sr-wt-bg{display:none}}'
   ].join('\n');
@@ -662,6 +664,7 @@
     watchOverlay.classList.remove('open');
     watchOverlay.setAttribute('aria-hidden', 'true');
     watchZoomed = false;
+    stopWatchAmb(true);
     var media = watchOverlay.querySelector('.sr-wt-media');
     if (media) media.innerHTML = '';
     var bgVid = watchOverlay.querySelector('video.sr-wt-bg');
@@ -690,6 +693,7 @@
       '</div>' +
       '<div class="sr-wt-bottom">' +
         '<button type="button" class="sr-wt-btn" id="sr-wt-zoom">🔍 Zoom TV</button>' +
+        '<button type="button" class="sr-wt-btn" id="sr-wt-amb" aria-pressed="false" aria-label="Rain and thunder sound">♪ Rain</button>' +
         '<a class="sr-wt-btn" id="sr-wt-ext" target="_blank" rel="noopener noreferrer" hidden>Open link ↗</a>' +
       '</div>';
     watchOverlay.querySelector('#sr-wt-close').onclick = closeWatchTv;
@@ -699,13 +703,180 @@
       zoomBtn.textContent = watchZoomed ? '🛋️ Full room' : '🔍 Zoom TV';
       layoutWatchTv();
     };
+    watchOverlay.querySelector('#sr-wt-amb').onclick = toggleWatchAmb;
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && watchOverlay && watchOverlay.classList.contains('open')) closeWatchTv();
     });
+    document.addEventListener('visibilitychange', function () {
+      if (!watchOverlay || !watchOverlay.classList.contains('open')) return;
+      if (document.hidden) pauseWatchAmbForHide(); else resumeWatchAmbAfterHide();
+    });
+    window.addEventListener('pagehide', function () { if (watchOverlay && watchOverlay.classList.contains('open')) pauseWatchAmbForHide(); });
     window.addEventListener('resize', layoutWatchTv);
     window.addEventListener('orientationchange', function () { setTimeout(layoutWatchTv, 120); });
     document.body.appendChild(watchOverlay);
     return watchOverlay;
+  }
+
+
+  // ---- Watch Room rain + thunder ambiance (owner-only overlay). Same files/pin as Study Zen AMBIANCE (study-zen.js). ----
+  var WATCH_AMB = {
+    v: '20261230a',
+    ogg: './assets/amb-retro-room.ogg',
+    mp3: './assets/amb-retro-room.mp3'
+  };
+  var wamb = { on: false, gen: 0, ctx: null, master: null, src: null, buf: null, loading: null, el: null, ext: null, fallbackOnly: false, hiddenPaused: false };
+
+  function watchBgVideo() { return watchOverlay ? watchOverlay.querySelector('video.sr-wt-bg') : null; }
+  function watchAmbOpen() { return !!(watchOverlay && watchOverlay.classList.contains('open')); }
+  function wambExt() {
+    if (!wamb.ext) {
+      var a = document.createElement('audio');
+      wamb.ext = (a.canPlayType && /^(maybe|probably)$/.test(a.canPlayType('audio/ogg; codecs="vorbis"'))) ? 'ogg' : 'mp3';
+    }
+    return wamb.ext;
+  }
+  function wambUrl(ext) { return WATCH_AMB[ext] + '?v=' + WATCH_AMB.v; }
+  function wambVolume() {
+    var v = 0.35;   // same default as Study Zen ambiance
+    try { var s = parseFloat(localStorage.getItem('xrs-cozy-live-vol')); if (isFinite(s)) v = Math.min(1, Math.max(0, s)); } catch (e) {}
+    return v;
+  }
+  function wambGain() { return Math.min(2, wambVolume() * 2); }   // files are mastered quiet, about -25 LUFS (same as Study Zen)
+  // Offset into the 18.17 s audio loop = the background video's position, so the thunder lands on the window lightning.
+  function wambOffset(dur) {
+    var bg = watchBgVideo();
+    if (!bg || !isFinite(bg.currentTime) || !(dur > 0)) return 0;
+    var t = bg.currentTime % dur;
+    return t < 0 ? 0 : t;
+  }
+  function wambLive() {
+    if (!wamb.on) return false;
+    if (wamb.el && !wamb.el.paused && !wamb.el.ended) return true;
+    return !!(wamb.ctx && wamb.ctx.state === 'running' && wamb.src);
+  }
+  function paintWatchAmb() {
+    var b = watchOverlay && watchOverlay.querySelector('#sr-wt-amb');
+    if (!b) return;
+    b.setAttribute('aria-pressed', wamb.on ? 'true' : 'false');
+    b.textContent = wamb.on ? '♪ Rain on' : '♪ Rain';
+  }
+  function wambStopNodes() {
+    if (wamb.src) { try { wamb.src.stop(); } catch (e) {} wamb.src = null; }
+    if (wamb.el) { try { wamb.el.pause(); } catch (e) {} }
+  }
+  // release=true (Done / close / reopen): stop everything and free the audio engine. release=false (tab hidden): pause only.
+  function stopWatchAmb(release) {
+    wamb.gen++;
+    wambStopNodes();
+    if (release) {
+      wamb.on = false; wamb.hiddenPaused = false;
+      if (wamb.el) { try { wamb.el.removeAttribute('src'); wamb.el.load(); } catch (e) {} wamb.el = null; }
+      if (wamb.ctx) { try { wamb.ctx.close(); } catch (e) {} }
+      wamb.ctx = null; wamb.master = null; wamb.buf = null; wamb.loading = null;
+    } else if (wamb.ctx && wamb.ctx.state === 'running') {
+      try { wamb.ctx.suspend(); } catch (e) {}
+    }
+    paintWatchAmb();
+  }
+  function wambDecode(ctx, data) {
+    return new Promise(function (res, rej) { var r = ctx.decodeAudioData(data, res, rej); if (r && r.then) r.then(res, rej); });
+  }
+  function wambFetch(ctx, ext) {
+    return fetch(wambUrl(ext)).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(function (ab) { return wambDecode(ctx, ab); });
+  }
+  function wambLoad(ctx) {
+    if (wamb.buf) return Promise.resolve(wamb.buf);
+    if (wamb.loading) return wamb.loading;
+    var first = wambExt(), other = first === 'ogg' ? 'mp3' : 'ogg';
+    var pr = wambFetch(ctx, first).catch(function () { return wambFetch(ctx, other); })
+      .then(function (b) { if (wamb.ctx === ctx) wamb.buf = b; if (wamb.loading === pr) wamb.loading = null; return b; });
+    pr.catch(function () { if (wamb.loading === pr) wamb.loading = null; });
+    wamb.loading = pr;
+    return pr;
+  }
+  function wambElPlay() {
+    if (!wamb.on || !watchAmbOpen() || document.hidden) return;
+    if (!wamb.el) {
+      var a = new Audio(); a.loop = true; a.preload = 'auto'; a.src = wambUrl(wambExt());
+      a.setAttribute('playsinline', '');
+      wamb.el = a;
+    }
+    wamb.el.volume = wambVolume();
+    var bg = watchBgVideo();
+    var setPos = function () { try { var d = wamb.el.duration; wamb.el.currentTime = (bg && isFinite(bg.currentTime)) ? ((isFinite(d) && d > 0) ? bg.currentTime % d : bg.currentTime) : 0; } catch (e) {} };
+    if (wamb.el.readyState >= 1) setPos(); else wamb.el.addEventListener('loadedmetadata', setPos, { once: true });
+    var pr = wamb.el.play();
+    if (pr && pr.catch) pr.catch(function () { /* needs another tap */ });
+  }
+  function wambStartBuffer() {
+    var gen = wamb.gen, ctx = wamb.ctx;
+    if (!ctx) { wamb.fallbackOnly = true; wambElPlay(); return; }
+    wambLoad(ctx).then(function (buf) {
+      if (gen !== wamb.gen || !wamb.on || !watchAmbOpen() || document.hidden || wamb.ctx !== ctx) return;
+      var go = function () {
+        if (gen !== wamb.gen || !wamb.on || !watchAmbOpen() || document.hidden || wamb.ctx !== ctx) return;
+        if (ctx.state !== 'running') return;   // iOS may need another tap; button stays "on" and a tap restarts it
+        if (wamb.src) { try { wamb.src.stop(); } catch (e) {} wamb.src = null; }
+        var src = ctx.createBufferSource(), g = ctx.createGain(), now = ctx.currentTime;
+        src.buffer = buf; src.loop = true; src.loopStart = 0; src.loopEnd = buf.duration;
+        g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + 0.25);
+        src.connect(g); g.connect(wamb.master);
+        src.start(0, wambOffset(buf.duration));
+        wamb.src = src;
+      };
+      if (ctx.state !== 'running') { var rp = ctx.resume(); if (rp && rp.then) rp.then(go, function () {}); else go(); }
+      else go();
+    }, function () {
+      if (gen !== wamb.gen || !wamb.on) return;
+      wamb.fallbackOnly = true;
+      wambElPlay();
+    });
+  }
+  function startWatchAmb() {   // must run inside the tap (iOS Safari gesture rule)
+    if (!isOwner() || !watchAmbOpen()) return;
+    wamb.on = true; wamb.hiddenPaused = false;
+    wamb.gen++;
+    paintWatchAmb();
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC && !wamb.fallbackOnly) {
+      try {
+        if (!wamb.ctx || wamb.ctx.state === 'closed') {
+          wamb.ctx = new AC(); wamb.master = wamb.ctx.createGain(); wamb.master.gain.value = wambGain(); wamb.master.connect(wamb.ctx.destination); wamb.buf = null;
+        }
+        var r = wamb.ctx.resume(); if (r && r.catch) r.catch(function () {});
+        var ub = wamb.ctx.createBuffer(1, 1, 22050), us = wamb.ctx.createBufferSource();   // silent blip unlocks audio on iOS
+        us.buffer = ub; us.connect(wamb.ctx.destination); us.start(0);
+      } catch (e) { wamb.fallbackOnly = true; }
+    }
+    if (wamb.fallbackOnly || !wamb.ctx) wambElPlay(); else wambStartBuffer();
+  }
+  function toggleWatchAmb(e) {
+    if (e) e.stopPropagation();
+    if (!isOwner()) return;
+    // If it says On but is silent (iOS interruption), a tap restarts it instead of turning it off.
+    if (wamb.on && (wambLive() || (wamb.loading && !document.hidden))) {
+      stopWatchAmb(false);
+      wamb.on = false;
+      paintWatchAmb();
+    }
+    else startWatchAmb();
+  }
+  function pauseWatchAmbForHide() {
+    if (!wamb.on) return;
+    wamb.hiddenPaused = true;
+    wamb.gen++;
+    wambStopNodes();
+    if (wamb.ctx && wamb.ctx.state === 'running') { try { wamb.ctx.suspend(); } catch (e) {} }
+  }
+  function resumeWatchAmbAfterHide() {
+    if (!wamb.on || !wamb.hiddenPaused || !watchAmbOpen()) return;
+    wamb.hiddenPaused = false;
+    var bg = watchBgVideo();
+    if (bg && bg.paused) { var vp = bg.play(); if (vp && vp.catch) vp.catch(function () {}); }
+    wamb.gen++;
+    if (wamb.fallbackOnly || !wamb.ctx) wambElPlay(); else wambStartBuffer();   // re-synced to the video position
   }
 
   function openWatchTv(item, parsed) {
@@ -713,6 +884,7 @@
     ensureWatchOverlay();
     watchCurrentItem = item;
     watchZoomed = false;
+    stopWatchAmb(true);   // rain sound always starts OFF; the owner taps ♪ Rain to turn it on
     var zoomBtn = watchOverlay.querySelector('#sr-wt-zoom');
     if (zoomBtn) zoomBtn.textContent = '🔍 Zoom TV';
 
@@ -785,6 +957,7 @@
     render: function () { build(); paint(); return true; },
     closePreview: closePreview,
     closeWatchTv: closeWatchTv,
+    _watchAmbInfo: function () { return { on: wamb.on, live: wambLive(), ctxState: wamb.ctx ? wamb.ctx.state : null, hasSrc: !!wamb.src, hasEl: !!wamb.el, elPaused: wamb.el ? !!wamb.el.paused : null, fallbackOnly: wamb.fallbackOnly, hiddenPaused: wamb.hiddenPaused }; },
     currentRoom: currentRoom,
     parseWatchUrl: parseWatchUrl,
     WATCH_LINKS_KEY: WATCH_LINKS_KEY

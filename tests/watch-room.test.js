@@ -169,9 +169,60 @@ test("90's TV Room: new artwork, new name, and CRT screen geometry match the new
   assert.ok(zen.includes('#cozy-retro-tv .rr-media video { object-fit:cover;') && sr.includes('#sr-watch-tv .sr-wt-media video{object-fit:cover;'), 'direct video links fill the CRT screen (cover)');
   assert.ok(zen.includes('#cozy-retro-tv .rr-media iframe { inset:auto; top:0; bottom:auto; left:50%; width:auto; height:100%; aspect-ratio:16 / 9; min-width:100%;') && sr.includes('#sr-watch-tv .sr-wt-media iframe{inset:auto;top:0;bottom:auto;left:50%;width:auto;height:100%;aspect-ratio:16 / 9;min-width:100%;'), 'embedded video links fill the CRT screen (cover)');
   assert.ok(zen.includes("var RETRO_OWNER_ONLY = true;"), '90\'s TV Room stays owner-only');
+  const builds = [];
   for (const name of ['index.html', 'upload.html']) {
     const html = fs.readFileSync(path.join(root, name), 'utf8');
-    assert.ok(html.includes('<!-- build:20261230a -->'), name + ' build 20261229i');
-    assert.ok(html.includes('study-room.js?v=20261230a') && html.includes('study-zen.js?v=20261230a'), name + ' pins 20261229i');
+    const m = /<!-- build:(\d{8}[a-z]) -->/.exec(html);
+    assert.ok(m && m[1] >= '20261230a', name + ' build includes the rainy TV room');
+    assert.ok(html.includes('src="./study-room.js?v=' + m[1] + '"') && html.includes('src="./study-zen.js?v=' + m[1] + '"'), name + ' pins match build ' + m[1]);
+    builds.push(m[1]);
   }
+  assert.equal(builds[0], builds[1], 'index.html and upload.html share the same build');
+});
+
+test("Watch Room rain toggle: button, synced rain/thunder audio, stop on Done, owner-only", () => {
+  const fs = require('fs');
+  const path = require('path');
+  const root = path.join(__dirname, '..');
+  const sr = fs.readFileSync(path.join(root, 'study-room.js'), 'utf8');
+  const zen = fs.readFileSync(path.join(root, 'study-zen.js'), 'utf8');
+  // Button sits in the bottom bar between Zoom TV and Open link
+  const bar = sr.match(/'<div class="sr-wt-bottom">' \+[\s\S]*?'<\/div>'/);
+  assert.ok(bar, 'bottom bar markup found');
+  const zi = bar[0].indexOf('id="sr-wt-zoom"'), ai = bar[0].indexOf('id="sr-wt-amb"'), ei = bar[0].indexOf('id="sr-wt-ext"');
+  assert.ok(zi !== -1 && ai > zi && ei > ai, 'order is Zoom TV, Rain, Open link');
+  assert.ok(bar[0].includes('class="sr-wt-btn" id="sr-wt-amb" aria-pressed="false"'), 'rain button starts off with aria-pressed=false');
+  assert.ok(bar[0].includes('>♪ Rain</button>'), 'rain button label is ♪ Rain when off');
+  assert.ok(sr.includes("b.textContent = wamb.on ? '♪ Rain on' : '♪ Rain';"), 'label becomes ♪ Rain on');
+  assert.ok(sr.includes("b.setAttribute('aria-pressed', wamb.on ? 'true' : 'false');"), 'aria-pressed follows on/off');
+  assert.ok(sr.includes('#sr-watch-tv #sr-wt-amb[aria-pressed="true"]{'), 'lit active pill style');
+  assert.ok(sr.includes('flex-wrap:nowrap') && sr.includes('white-space:nowrap;flex:0 0 auto'), 'bottom bar pills stay on one row');
+  assert.ok(sr.includes("watchOverlay.querySelector('#sr-wt-amb').onclick = toggleWatchAmb;"), 'rain button wired');
+  // Same audio files and cache pin as Study Zen
+  assert.ok(sr.includes("ogg: './assets/amb-retro-room.ogg'") && sr.includes("mp3: './assets/amb-retro-room.mp3'"), 'uses the retro rain/thunder files');
+  assert.ok(zen.includes("v: '20261230a'") && sr.includes("var WATCH_AMB = {\n    v: '20261230a',"), 'audio pin matches Study Zen AMBIANCE.v');
+  assert.ok(fs.existsSync(path.join(root, 'assets/amb-retro-room.ogg')) && fs.existsSync(path.join(root, 'assets/amb-retro-room.mp3')), 'audio files exist');
+  // Gapless Web Audio loop + <audio loop> fallback
+  assert.ok(sr.includes('src.loop = true; src.loopStart = 0; src.loopEnd = buf.duration;'), 'gapless AudioBufferSourceNode loop');
+  assert.ok(sr.includes("var a = new Audio(); a.loop = true;"), 'HTML audio fallback loops');
+  // Synced to the Watch Room background video position
+  assert.ok(sr.includes("return watchOverlay ? watchOverlay.querySelector('video.sr-wt-bg') : null;"), 'sync reads the Watch Room background video');
+  assert.ok(sr.includes('var t = bg.currentTime % dur;'), 'offset is video currentTime modulo audio duration');
+  assert.ok(sr.includes('src.start(0, wambOffset(buf.duration));'), 'buffer source starts at the video offset');
+  assert.ok(sr.includes('bg.currentTime % d'), 'fallback audio seeks to the video offset');
+  // Lifecycle: off on open, stopped and released on Done/close, paused when hidden
+  const openFn = sr.slice(sr.indexOf('function openWatchTv('), sr.indexOf('function openWatchTv(') + 600);
+  assert.ok(openFn.includes('stopWatchAmb(true);'), 'opening Watch Room resets rain to off');
+  const closeFn = sr.slice(sr.indexOf('function closeWatchTv()'), sr.indexOf('function ensureWatchOverlay()'));
+  assert.ok(closeFn.includes('stopWatchAmb(true);'), 'Done/close stops and releases rain audio');
+  assert.ok(sr.includes("watchOverlay.querySelector('#sr-wt-close').onclick = closeWatchTv;"), 'Done button closes Watch Room');
+  assert.ok(sr.includes('if (document.hidden) pauseWatchAmbForHide(); else resumeWatchAmbAfterHide();'), 'pauses when tab hides and resumes re-synced');
+  assert.ok(sr.includes('function startWatchAmb() {   // must run inside the tap'), 'audio starts from the tap gesture');
+  // Does not touch the CRT TV media
+  const ambBlock = sr.slice(sr.indexOf('var WATCH_AMB = {'), sr.indexOf('function openWatchTv('));
+  assert.ok(!/sr-wt-media|iframe/.test(ambBlock), 'rain audio code does not touch the CRT TV video');
+  // Owner-only: overlay only opens for owner, and start/toggle re-check owner
+  assert.ok(openFn.includes('if (!isOwner()) return;'), 'Watch Room overlay is owner-only');
+  assert.ok(sr.includes('if (!isOwner() || !watchAmbOpen()) return;'), 'rain start is owner-only');
+  assert.ok(sr.includes('function toggleWatchAmb(e) {\n    if (e) e.stopPropagation();\n    if (!isOwner()) return;'), 'rain toggle is owner-only');
 });
