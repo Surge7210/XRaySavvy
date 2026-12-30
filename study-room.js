@@ -175,11 +175,10 @@
   var WATCH_SCENE = {
     name: '90\'s TV Room',
     blurb: 'Retro bedroom with a working CRT TV',
-    // New stacked 90s bedroom still (build 20261229i). The old loop assets/bg-retro-room.mp4 is kept in the repo
-    // but not used until a new looping video for this art is ready.
-    poster: './assets/bg-retro-tv-room-20261229i-poster.jpg',
-    webp: './assets/bg-retro-tv-room-20261229i-poster.webp',
-    video: null,
+    // Rainy stacked 90s bedroom loop (build 20261230). The old loop assets/bg-retro-room.mp4 is kept in the repo but not used.
+    poster: './assets/bg-retro-tv-room-rain-poster.jpg?v=20261230a',
+    webp: './assets/bg-retro-tv-room-rain-poster.webp?v=20261230a',
+    video: './assets/bg-retro-tv-room-rain.mp4?v=20261230a',
     pos: '50% 50%'
   };
 
@@ -299,6 +298,8 @@
     '#sr-watch-tv .sr-wt-screen{position:absolute;overflow:hidden;border-radius:8% / 10%;background:#000;box-shadow:inset 0 0 18px rgba(0,0,0,.7),0 0 24px rgba(0,0,0,.55)}',
     '#sr-watch-tv .sr-wt-media{position:absolute;inset:0}',
     '#sr-watch-tv .sr-wt-media iframe,#sr-watch-tv .sr-wt-media video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain}',
+    '#sr-watch-tv .sr-wt-media video{object-fit:cover;object-position:50% 50%}',
+    '#sr-watch-tv .sr-wt-media iframe{inset:auto;top:0;bottom:auto;left:50%;width:auto;height:100%;aspect-ratio:16 / 9;min-width:100%;transform:translateX(-50%)}',
     '#sr-watch-tv .sr-wt-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;color:#d6dde4;font-size:0.78rem;line-height:1.35;background:radial-gradient(ellipse at 50% 45%,#1a2230,#090d14 78%)}',
     '#sr-watch-tv .sr-wt-glass{position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.11) 0%,transparent 32%,transparent 78%,rgba(0,0,0,.35) 100%)}',
     '#sr-watch-tv .sr-wt-top{position:absolute;z-index:5;top:calc(env(safe-area-inset-top) + 12px);left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;gap:10px}',
@@ -619,15 +620,15 @@
   }
 
   // ---- Watch Room CRT TV Player overlay (owner-only, no quiz) ----
-  // 90's TV Room still (720x1280): glowing CRT screen x 213..482, y 409..608 px. Same as #cozy-retro-tv in study-zen.js.
-  var CRT_RECT = { x1: 213 / 720, y1: 409 / 1280, x2: 482 / 720, y2: 608 / 1280 };
+  // Rainy 90's TV Room loop (704x1280): inner CRT game screen x 213..479, y 388..590 px. Same as #cozy-retro-tv in study-zen.js.
+  var CRT_RECT = { x1: 213 / 704, y1: 388 / 1280, x2: 479 / 704, y2: 590 / 1280 };
   var watchZoomed = false;
 
   function layoutWatchTv() {
     if (!watchOverlay || !watchOverlay.classList.contains('open')) return;
     var vw = window.innerWidth || 390;
     var vh = window.innerHeight || 844;
-    var natW = 720, natH = 1280;
+    var natW = 704, natH = 1280;
     var sc = Math.max(vw / natW, vh / natH);
     var rw = natW * sc, rh = natH * sc;
     var ox = (vw - rw) / 2, oy = (vh - rh) / 2;
