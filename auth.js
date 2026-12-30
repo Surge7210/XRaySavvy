@@ -16,7 +16,7 @@
     'https://esm.sh/@supabase/supabase-js@2.118.0'
   ];
   var NAME_MAX = 40; // display name length limit in the UI (the database allows up to 60)
-  var PRIVACY = 'Accounts store only your email, your decks and your quiz results. Never upload patient info.';
+  var PRIVACY = 'Accounts store only your email, your decks and your quiz results.';
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }

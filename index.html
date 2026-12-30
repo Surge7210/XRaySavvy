@@ -3589,7 +3589,7 @@ function pgBar(label, pct, sub) {
   return `<div class="pg-row"><div class="t"><span>${pgEsc(label)}</span><span>${Math.round(pct)}%${sub ? ' · ' + pgEsc(sub) : ''}</span></div><div class="pg-bar"><div class="${cls}" style="width:${Math.max(2, Math.min(100, pct))}%"></div></div></div>`;
 }
 const FIELD_NAMES = { cr_angle: 'CR Degree + Direction', cr_location: 'CR location', cr_location_immediate: 'CR location (Immediate / up to 30 min)', cr_location_delayed: 'CR location (Delayed)', rotation: 'Body part rotation', mc: 'Multiple choice (CR location)' };
-const PRIVACY_NOTE = 'Accounts store only your email, your decks and your quiz results. Never upload patient info.';
+const PRIVACY_NOTE = 'Accounts store only your email, your decks and your quiz results.';
 
 async function renderProgress() {
   if (!window.XRS || !XRS.user) {
