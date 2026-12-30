@@ -41,7 +41,7 @@
   var RAINY_CASTLE_VIDEO = true; // true: Castle scene = no-rain castle-window loop; false: old rainy still photo + CSS rain (files kept)
   var CABIN_VIDEO_V = '20261204p';
   var PENTHOUSE_OWNER_ONLY = true; // Penthouse View (Sunset / Night): true = only the owner account sees it in the Scene picker (students never do)
-  var PENTHOUSE_VIDEO_V = '20261223a';   // cache pin for the Penthouse View videos + posters (bump by hand when those files change)
+  var PENTHOUSE_VIDEO_V = '20261229a';   // cache pin for the Penthouse View videos + posters (bump by hand when those files change)
   var RETRO_OWNER_ONLY = true;          // 90s Bedroom CRT TV Room: true = only the owner account sees it in the Scene picker
   var RETRO_VIDEO_V = '20261224b';      // cache pin for the 90s Bedroom video + posters (bump by hand when those files change)
   function canRetro() { return !RETRO_OWNER_ONLY || isZenOwnerAcct(); }   // owner-only gate for the 90s Bedroom scene
