@@ -175,10 +175,10 @@
   var WATCH_SCENE = {
     name: '90\'s TV Room',
     blurb: 'Retro bedroom with a working CRT TV',
-    // New stacked 90s bedroom still (build 20261229h). The old loop assets/bg-retro-room.mp4 is kept in the repo
+    // New stacked 90s bedroom still (build 20261229i). The old loop assets/bg-retro-room.mp4 is kept in the repo
     // but not used until a new looping video for this art is ready.
-    poster: './assets/bg-retro-tv-room-20261229h-poster.jpg',
-    webp: './assets/bg-retro-tv-room-20261229h-poster.webp',
+    poster: './assets/bg-retro-tv-room-20261229i-poster.jpg',
+    webp: './assets/bg-retro-tv-room-20261229i-poster.webp',
     video: null,
     pos: '50% 50%'
   };

@@ -43,7 +43,7 @@
   var PENTHOUSE_OWNER_ONLY = true; // Penthouse View (Sunset / Night): true = only the owner account sees it in the Scene picker (students never do)
   var PENTHOUSE_VIDEO_V = '20261229a';   // cache pin for the Penthouse View videos + posters (bump by hand when those files change)
   var RETRO_OWNER_ONLY = true;          // 90s Bedroom CRT TV Room: true = only the owner account sees it in the Scene picker
-  var RETRO_VIDEO_V = '20261229h';      // cache pin for the 90s Bedroom video + posters (bump by hand when those files change)
+  var RETRO_VIDEO_V = '20261229i';      // cache pin for the 90s Bedroom video + posters (bump by hand when those files change)
   function canRetro() { return !RETRO_OWNER_ONLY || isZenOwnerAcct(); }   // owner-only gate for the 90s Bedroom scene
   var SHOW_SEE_THROUGH = false;  // false: See-through row hidden and the card is always Clear (stored frost is ignored)
   var COZY_DOCK_V2 = true;       // true: Ambiance On/Off + volume and "Hide all tabs" in the dock; false: old one-row dock
@@ -175,10 +175,10 @@
       // 90s Bedroom CRT TV Room: poster first; the video only gets its source once motion is wanted.
       var posterT = scene.querySelector('div.cz-retro .cz-poster');   // div: body also gets class cz-retro, so a bare .cz-retro would match the Winter Cabin poster first
       if (posterT && !posterT.getAttribute('src')) {
-        scene.querySelector('div.cz-retro source').srcset = './assets/bg-retro-tv-room-20261229h-poster.webp?v=' + RETRO_VIDEO_V;
-        posterT.src = './assets/bg-retro-tv-room-20261229h-poster.jpg?v=' + RETRO_VIDEO_V;
+        scene.querySelector('div.cz-retro source').srcset = './assets/bg-retro-tv-room-20261229i-poster.webp?v=' + RETRO_VIDEO_V;
+        posterT.src = './assets/bg-retro-tv-room-20261229i-poster.jpg?v=' + RETRO_VIDEO_V;
       }
-      // Build 20261229h: new still artwork only. The old loop assets/bg-retro-room.mp4 shows the previous room,
+      // Build 20261229i: new still artwork only. The old loop assets/bg-retro-room.mp4 shows the previous room,
       // so it is kept in the repo but not loaded; a new looping video for this art comes later.
     } else if (p.scene === 'penthouse') {
       // Penthouse View: both posters (so Sunset <-> Night switches never flash), videos only when motion is wanted.
