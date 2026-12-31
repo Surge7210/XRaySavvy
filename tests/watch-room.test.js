@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseWatchUrl, normalizeWatchLinks } = require('../study-room.js');
+const { parseWatchUrl, normalizeWatchLinks, isWatchLandscape, computeWatchLandscapeLayout } = require('../study-room.js');
 
 test('parseWatchUrl converts standard YouTube watch URLs to youtube-nocookie embed', () => {
   const r = parseWatchUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
@@ -246,7 +246,8 @@ test('Watch Room round 3: YouTube embed hides controls and enables the JS API (y
 test('Watch Room round 3: Play/Pause button, tap shield over the TV glass, player commands', () => {
   const sr = fs.readFileSync(path.join(__dirname, '..', 'study-room.js'), 'utf8');
   assert.ok(sr.includes("'<div class=\"sr-wt-media\"><button type=\"button\" class=\"sr-wt-shield\" id=\"sr-wt-shield\""), 'tap shield starts inside .sr-wt-media');
-  assert.ok(sr.includes('mediaEl.appendChild(shield); shield.onclick = toggleWatchPlay;'), 'shield stays inside media above the player and toggles play/pause');
+  assert.ok(sr.includes('mediaEl.appendChild(shield); shield.onclick = onWatchShieldTap;'), 'shield stays inside media above the player and toggles play/pause');
+  assert.ok(/function onWatchShieldTap\(e\) \{[\s\S]*?toggleWatchPlay\(e\);/.test(sr), 'shield tap handler still toggles play/pause');
   assert.ok(sr.includes('#sr-watch-tv .sr-wt-shield{position:absolute;inset:0;z-index:3;'), 'shield covers the whole TV glass');
   assert.ok(sr.includes('id="sr-wt-play" aria-pressed="true" aria-label="Pause video">⏸ Pause</button>'), 'Play/Pause button in the bar');
   assert.ok(sr.includes("watchOverlay.querySelector('#sr-wt-play').onclick = toggleWatchPlay;"), 'Play/Pause wired');
@@ -341,4 +342,70 @@ test('Watch Room round 4: scrub bar seeks YouTube, Vimeo, and direct video', () 
   assert.ok(sr.includes('if (!scrub.dragging) {'), 'live updates skip the slider while dragging');
   assert.ok(!/youtube\.com\/iframe_api/.test(sr), 'no external YouTube iframe_api script (offline-safe postMessage)');
   assert.ok(sr.includes("'<span class=\"sr-wt-break\" aria-hidden=\"true\"></span>' +"), 'dock breaks into two tidy rows');
+});
+
+const fsL = require('node:fs');
+const pathL = require('node:path');
+const near = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
+
+test('Watch Room round 5: landscape detection only when wider than tall', () => {
+  assert.equal(isWatchLandscape(844, 390), true);
+  assert.equal(isWatchLandscape(932, 430), true);
+  assert.equal(isWatchLandscape(667, 375), true);
+  assert.equal(isWatchLandscape(390, 844), false);
+  assert.equal(isWatchLandscape(500, 500), false);
+});
+
+test('Watch Room round 5: landscape fit shows the whole 704x1280 room centered with the video locked to the CRT', () => {
+  for (const [vw, vh] of [[844, 390], [932, 430], [667, 375], [1024, 471]]) {
+    const L = computeWatchLandscapeLayout(vw, vh, false);
+    assert.equal(L.mode, 'fit');
+    assert.ok(near(L.room.height, vh), 'room fills the height at ' + vw + 'x' + vh);
+    assert.ok(near(L.room.width, vh * 704 / 1280), 'room keeps its aspect');
+    assert.ok(near(L.room.top, 0) && L.room.left > 0, 'room fully visible and centered');
+    assert.ok(near(L.room.left + L.room.width / 2, vw / 2));
+    const s = L.screen;
+    assert.ok(near(s.left, L.room.left + L.room.width * 213 / 704));
+    assert.ok(near(s.top, L.room.top + L.room.height * 388 / 1280));
+    assert.ok(near(s.width, L.room.width * 266 / 704));
+    assert.ok(near(s.height, L.room.height * 202 / 1280));
+    assert.ok(s.top >= 0 && s.top + s.height < vh * 0.5, 'CRT sits in the upper half, clear of the bottom remote');
+  }
+});
+
+test('Watch Room round 5: landscape fit keeps the room inside left/right safe-area insets (notch)', () => {
+  const L = computeWatchLandscapeLayout(844, 390, false, { left: 47, right: 47, top: 0, bottom: 21 });
+  assert.ok(L.room.left >= 47 - 0.01 && L.room.left + L.room.width <= 844 - 47 + 0.01);
+  assert.ok(L.room.top >= -0.01 && L.room.top + L.room.height <= 390 - 21 + 0.01);
+  assert.ok(near(L.room.height, 390 - 21));
+  assert.ok(near(L.screen.left, L.room.left + L.room.width * 213 / 704));
+});
+
+test('Watch Room round 5: landscape cinema letterboxes the video 16:9 over the full viewport', () => {
+  for (const [vw, vh] of [[844, 390], [932, 430], [667, 375]]) {
+    const L = computeWatchLandscapeLayout(vw, vh, true);
+    assert.equal(L.mode, 'cinema');
+    const s = L.screen;
+    assert.ok(near(s.width / s.height, 16 / 9, 0.001));
+    assert.ok(near(s.height, vh) && s.width < vw, 'fills height with side bars on phones');
+    assert.ok(near(s.left + s.width / 2, vw / 2) && near(s.top, 0));
+  }
+  const wide = computeWatchLandscapeLayout(2000, 400, true).screen;
+  assert.ok(near(wide.width / wide.height, 16 / 9, 0.001) && near(wide.width, 2000 * 0 + 400 * 16 / 9));
+});
+
+test('Watch Room round 5: landscape CSS, cinema fade, and portrait layout stays the original cover math', () => {
+  const sr = fsL.readFileSync(pathL.join(__dirname, '..', 'study-room.js'), 'utf8');
+  assert.ok(sr.includes("'<div class=\"sr-wt-blur\" aria-hidden=\"true\"><img src=\"' + WATCH_SCENE.poster + '"), 'blurred poster fills the sides');
+  assert.ok(sr.includes('#sr-watch-tv .sr-wt-blur{display:none}'), 'blur hidden in portrait');
+  assert.ok(sr.includes('#sr-watch-tv.sr-wt-land .sr-wt-break{display:none}'), 'landscape remote is one row');
+  assert.ok(sr.includes('#sr-watch-tv.sr-wt-land .sr-wt-sound:not([hidden]){'), 'landscape sound panel stays hidden until opened');
+  assert.ok(sr.includes('left:calc(env(safe-area-inset-left) + 8px);right:calc(env(safe-area-inset-right) + 8px)'), 'landscape dock respects side safe areas');
+  assert.ok(sr.includes('#sr-watch-tv.sr-wt-cinema.sr-wt-idle .sr-wt-top'), 'cinema controls auto-fade');
+  assert.ok(sr.includes('}, 3000);'), 'fade after ~3 s idle');
+  assert.ok(sr.includes('if (watchCinema && watchIdle) { if (e) e.stopPropagation(); wakeWatchCinema(); return; }'), 'first tap in faded cinema only shows controls');
+  assert.ok(sr.includes('var sc = Math.max(vw / natW, vh / natH);'), 'portrait still uses cover scaling');
+  assert.ok(sr.includes('scr.style.left = Math.round(sl) + \'px\';'), 'portrait CRT rounding unchanged');
+  assert.ok(sr.includes("if (window.visualViewport) window.visualViewport.addEventListener('resize', layoutWatchTv);"), 'relayout on visual viewport resize (rotation / Safari toolbar)');
+  assert.ok(!/appendChild\(iframe\)|insertBefore\(iframe/.test(sr.slice(sr.indexOf('function layoutWatchTv'), sr.indexOf('function closeWatchTv'))), 'layout never moves the iframe');
 });

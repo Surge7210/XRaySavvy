@@ -154,8 +154,40 @@
     return allowed.indexOf(savedScene) !== -1 ? savedScene : 'cabin';
   }
 
+  // ---- Watch Room landscape layout math (round 5). Pure, also exported for Node unit tests. ----
+  // Portrait keeps the original cover math in layoutWatchTv untouched.
+  // Landscape: 'fit' = whole 704x1280 room contained inside the safe-area box, centered;
+  //            'cinema' = Zoom TV in landscape: pasted video letterboxed 16:9 over the full viewport.
+  var WATCH_ROOM_NAT = { w: 704, h: 1280 };
+  function isWatchLandscape(vw, vh) { return vw > vh; }
+  function computeWatchLandscapeLayout(vw, vh, cinema, safe) {
+    safe = safe || {};
+    var sl = Math.max(0, +safe.left || 0), sr = Math.max(0, +safe.right || 0);
+    var st = Math.max(0, +safe.top || 0), sb = Math.max(0, +safe.bottom || 0);
+    var natW = WATCH_ROOM_NAT.w, natH = WATCH_ROOM_NAT.h;
+    var boxW = Math.max(1, vw - sl - sr), boxH = Math.max(1, vh - st - sb);
+    var sc = Math.min(boxW / natW, boxH / natH);
+    var rw = natW * sc, rh = natH * sc;
+    var room = { left: sl + (boxW - rw) / 2, top: st + (boxH - rh) / 2, width: rw, height: rh };
+    var crt = { x1: 213 / 704, y1: 388 / 1280, x2: 479 / 704, y2: 590 / 1280 };
+    var fitScreen = {
+      left: room.left + rw * crt.x1,
+      top: room.top + rh * crt.y1,
+      width: rw * (crt.x2 - crt.x1),
+      height: rh * (crt.y2 - crt.y1)
+    };
+    var screen = fitScreen;
+    if (cinema) {
+      var cw = Math.min(vw, vh * 16 / 9), ch = cw * 9 / 16;
+      screen = { left: (vw - cw) / 2, top: (vh - ch) / 2, width: cw, height: ch };
+    }
+    return { mode: cinema ? 'cinema' : 'fit', room: room, screen: screen, fitScreen: fitScreen };
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+      isWatchLandscape: isWatchLandscape,
+      computeWatchLandscapeLayout: computeWatchLandscapeLayout,
       parseWatchUrl: parseWatchUrl,
       normalizeWatchLinks: normalizeWatchLinks,
       WATCH_LINKS_KEY: WATCH_LINKS_KEY,
@@ -342,7 +374,41 @@
     '#sr-watch-tv #sr-wt-show:hover,#sr-watch-tv #sr-wt-show:active,#sr-watch-tv #sr-wt-show:focus-visible{opacity:1}',
     '#sr-watch-tv #sr-wt-show:focus-visible,#sr-watch-tv #sr-wt-hide:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
     '#sr-watch-tv.sr-wt-hidden-ui .sr-wt-top,#sr-watch-tv.sr-wt-hidden-ui .sr-wt-dock{display:none !important}',
-    '@media (prefers-reduced-motion: reduce){#sr-preview video,#sr-watch-tv video.sr-wt-bg{display:none}}'
+    '@media (prefers-reduced-motion: reduce){#sr-preview video,#sr-watch-tv video.sr-wt-bg{display:none}}',
+    /* ---- Watch Room round 5: landscape fit view, cinema zoom, compact one-row remote ---- */
+    '#sr-watch-tv .sr-wt-blur{display:none}',
+    '#sr-watch-tv.sr-wt-land{background:#05070a}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-blur{display:block;position:absolute;inset:0;overflow:hidden;pointer-events:none;background:#05070a}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-blur img{position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;object-position:50% 50%;filter:blur(26px) brightness(.55) saturate(1.1);-webkit-filter:blur(26px) brightness(.55) saturate(1.1);transform:translateZ(0)}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-stage{transition:none}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-stage>img.sr-wt-bg,#sr-watch-tv.sr-wt-land .sr-wt-stage>video.sr-wt-bg{inset:auto;object-fit:fill;transition:none;box-shadow:0 0 40px rgba(0,0,0,.55)}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-top{top:calc(env(safe-area-inset-top) + 6px);left:calc(env(safe-area-inset-left) + 12px);right:calc(env(safe-area-inset-right) + 12px)}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-title{font-size:0.8rem;padding:4px 10px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-close{min-height:32px;padding:0 13px;font-size:0.82rem}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-dock{left:calc(env(safe-area-inset-left) + 8px);right:calc(env(safe-area-inset-right) + 8px);bottom:calc(env(safe-area-inset-bottom) + 6px);gap:4px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-bottom{flex-wrap:nowrap;gap:5px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-break{display:none}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-btn{min-height:34px;padding:0 10px;font-size:0.76rem;gap:0.25rem}',
+    '#sr-watch-tv.sr-wt-land #sr-wt-hide svg{width:14px;height:14px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-scrub{width:min(460px,100%);padding:0 12px;gap:8px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-scrub input[type=range]{height:24px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-time{font-size:0.7rem;min-width:30px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-sound:not([hidden]){width:min(470px,100%);padding:6px 10px 6px;display:grid;grid-template-columns:1fr 1fr;column-gap:14px;row-gap:2px;border-radius:14px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-snd-row{grid-template-columns:30px 1fr auto;column-gap:6px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-snd-mute{width:30px;height:30px;font-size:0.95rem}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-snd-row input[type=range]{height:24px}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-snd-label,#sr-watch-tv.sr-wt-land .sr-wt-snd-pct{font-size:0.74rem}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-snd-note{grid-column:1 / -1;font-size:0.64rem}',
+    '#sr-watch-tv.sr-wt-land #sr-wt-show{right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 8px);min-height:36px}',
+    '#sr-watch-tv.sr-wt-cinema{background:#000}',
+    '#sr-watch-tv.sr-wt-cinema .sr-wt-blur{display:none}',
+    '#sr-watch-tv.sr-wt-cinema .sr-wt-stage>img.sr-wt-bg,#sr-watch-tv.sr-wt-cinema .sr-wt-stage>video.sr-wt-bg{visibility:hidden}',
+    '#sr-watch-tv.sr-wt-cinema .sr-wt-screen{border-radius:0;box-shadow:none;transition:left .3s ease,top .3s ease,width .3s ease,height .3s ease}',
+    '#sr-watch-tv.sr-wt-cinema .sr-wt-glass{display:none}',
+    '#sr-watch-tv.sr-wt-cinema .sr-wt-media video{object-fit:contain}',
+    '#sr-watch-tv.sr-wt-cinema .sr-wt-top,#sr-watch-tv.sr-wt-cinema .sr-wt-dock{transition:opacity .3s ease}',
+    '#sr-watch-tv.sr-wt-cinema.sr-wt-idle .sr-wt-top,#sr-watch-tv.sr-wt-cinema.sr-wt-idle .sr-wt-dock{opacity:0;pointer-events:none}',
+    '#sr-watch-tv.sr-wt-cinema.sr-wt-idle .sr-wt-dock>*{pointer-events:none}'
   ].join('\n');
   document.head.appendChild(css);
 
@@ -658,10 +724,72 @@
   var CRT_RECT = { x1: 213 / 704, y1: 388 / 1280, x2: 479 / 704, y2: 590 / 1280 };
   var watchZoomed = false;
 
+  var watchLand = false, watchCinema = false;
+  var watchSafeProbe = null;
+  function watchSafeInsets() {
+    // Reads env(safe-area-inset-*) via a hidden probe (0 when there is no notch / no viewport-fit=cover).
+    try {
+      if (!watchSafeProbe) {
+        watchSafeProbe = document.createElement('div');
+        watchSafeProbe.setAttribute('aria-hidden', 'true');
+        watchSafeProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+          'padding-top:env(safe-area-inset-top);padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left)';
+        document.body.appendChild(watchSafeProbe);
+      }
+      var cs = getComputedStyle(watchSafeProbe);
+      return { top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0, bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0 };
+    } catch (e) { return { top: 0, right: 0, bottom: 0, left: 0 }; }
+  }
+  function setBgRect(el, r) {
+    if (!el) return;
+    if (!r) { el.style.left = el.style.top = el.style.width = el.style.height = ''; return; }
+    el.style.left = r.left.toFixed(2) + 'px';
+    el.style.top = r.top.toFixed(2) + 'px';
+    el.style.width = r.width.toFixed(2) + 'px';
+    el.style.height = r.height.toFixed(2) + 'px';
+  }
+  function paintWatchZoomLabel() {
+    if (!watchOverlay) return;
+    var zoomBtn = watchOverlay.querySelector('#sr-wt-zoom');
+    if (zoomBtn) zoomBtn.textContent = watchZoomed ? '🛋️ Full room' : '🔍 Zoom TV';
+  }
+
   function layoutWatchTv() {
     if (!watchOverlay || !watchOverlay.classList.contains('open')) return;
     var vw = window.innerWidth || 390;
     var vh = window.innerHeight || 844;
+    var scr = watchOverlay.querySelector('.sr-wt-screen');
+    var stage = watchOverlay.querySelector('.sr-wt-stage');
+    var land = isWatchLandscape(vw, vh);
+    var wasCinema = watchCinema;
+    watchLand = land;
+    watchCinema = land && watchZoomed;
+    watchOverlay.classList.toggle('sr-wt-land', land);
+    watchOverlay.classList.toggle('sr-wt-cinema', watchCinema);
+    paintWatchZoomLabel();
+
+    if (land) {
+      // Landscape: contain the whole room (fit) or letterbox the video (cinema). Only inline styles change,
+      // so the pasted iframe/video is never moved in the DOM and keeps playing.
+      var L = computeWatchLandscapeLayout(vw, vh, watchCinema, watchSafeInsets());
+      setBgRect(watchOverlay.querySelector('.sr-wt-stage>img.sr-wt-bg'), L.room);
+      setBgRect(watchOverlay.querySelector('.sr-wt-stage>video.sr-wt-bg'), L.room);
+      if (scr) {
+        scr.style.left = L.screen.left.toFixed(2) + 'px';
+        scr.style.top = L.screen.top.toFixed(2) + 'px';
+        scr.style.width = L.screen.width.toFixed(2) + 'px';
+        scr.style.height = L.screen.height.toFixed(2) + 'px';
+      }
+      if (stage) stage.style.transform = '';
+      if (watchCinema && !wasCinema) wakeWatchCinema();
+      else if (!watchCinema) clearWatchIdle();
+      return;
+    }
+
+    // ---- Portrait (unchanged original cover layout) ----
+    clearWatchIdle();
+    setBgRect(watchOverlay.querySelector('.sr-wt-stage>img.sr-wt-bg'), null);
+    setBgRect(watchOverlay.querySelector('.sr-wt-stage>video.sr-wt-bg'), null);
     var natW = 704, natH = 1280;
     var sc = Math.max(vw / natW, vh / natH);
     var rw = natW * sc, rh = natH * sc;
@@ -669,7 +797,6 @@
     var sl = ox + rw * CRT_RECT.x1, st = oy + rh * CRT_RECT.y1;
     var sw = rw * (CRT_RECT.x2 - CRT_RECT.x1), sh = rh * (CRT_RECT.y2 - CRT_RECT.y1);
 
-    var scr = watchOverlay.querySelector('.sr-wt-screen');
     if (scr) {
       scr.style.left = Math.round(sl) + 'px';
       scr.style.top = Math.round(st) + 'px';
@@ -687,8 +814,28 @@
       var ty = (vh * 0.48 - cy) * z;
       tf = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + z.toFixed(3) + ')';
     }
-    var stage = watchOverlay.querySelector('.sr-wt-stage');
     if (stage) stage.style.transform = tf;
+  }
+
+  // Cinema mode: fade the controls after ~3 s idle; a tap on the video brings them back (without pausing).
+  var watchIdleTimer = null, watchIdle = false;
+  function clearWatchIdle() {
+    if (watchIdleTimer) { clearTimeout(watchIdleTimer); watchIdleTimer = null; }
+    watchIdle = false;
+    if (watchOverlay) watchOverlay.classList.remove('sr-wt-idle');
+  }
+  function wakeWatchCinema() {
+    if (watchIdleTimer) { clearTimeout(watchIdleTimer); watchIdleTimer = null; }
+    watchIdle = false;
+    if (!watchOverlay) return;
+    watchOverlay.classList.remove('sr-wt-idle');
+    if (!watchCinema || !watchOverlay.classList.contains("open")) return;
+    watchIdleTimer = setTimeout(function () {
+      watchIdleTimer = null;
+      if (!watchCinema || !watchOverlay || !watchOverlay.classList.contains('open') || soundOpen || scrub.dragging) { if (watchCinema) wakeWatchCinema(); return; }
+      watchIdle = true;
+      watchOverlay.classList.add('sr-wt-idle');
+    }, 3000);
   }
 
   function closeWatchTv() {
@@ -696,6 +843,7 @@
     watchOverlay.classList.remove('open');
     watchOverlay.setAttribute('aria-hidden', 'true');
     watchZoomed = false;
+    clearWatchIdle();
     setSoundOpen(false);
     setWatchTabsHidden(false);
     stopWatchAmb(true);
@@ -715,6 +863,7 @@
     watchOverlay.setAttribute('aria-modal', 'true');
     watchOverlay.setAttribute('aria-label', '90\'s TV Room Watch Room');
     watchOverlay.innerHTML =
+      '<div class="sr-wt-blur" aria-hidden="true"><img src="' + WATCH_SCENE.poster + '" alt="" decoding="async"></div>' +
       '<div class="sr-wt-stage">' +
         '<img class="sr-wt-bg" src="' + WATCH_SCENE.poster + '" alt="" decoding="async">' +
         '<div class="sr-wt-screen">' +
@@ -762,12 +911,14 @@
     var zoomBtn = watchOverlay.querySelector('#sr-wt-zoom');
     zoomBtn.onclick = function () {
       watchZoomed = !watchZoomed;
-      zoomBtn.textContent = watchZoomed ? '🛋️ Full room' : '🔍 Zoom TV';
+      paintWatchZoomLabel();
       layoutWatchTv();
+      if (watchCinema) wakeWatchCinema();
     };
     watchOverlay.querySelector('#sr-wt-amb').onclick = toggleWatchAmb;
     watchOverlay.querySelector('#sr-wt-play').onclick = toggleWatchPlay;
-    watchOverlay.querySelector('#sr-wt-shield').onclick = toggleWatchPlay;
+    watchOverlay.querySelector('#sr-wt-shield').onclick = onWatchShieldTap;
+
     watchOverlay.querySelector('#sr-wt-sound').onclick = toggleSoundPanel;
     watchOverlay.querySelector('#sr-wt-cc').onclick = toggleWatchCc;
     watchOverlay.querySelector('#sr-wt-hide').onclick = function (e) { e.stopPropagation(); setWatchTabsHidden(true); };
@@ -778,6 +929,10 @@
     watchOverlay.querySelector('#sr-wt-tv-mute').onclick = function (e) { e.stopPropagation(); toggleTvMute(); };
     watchOverlay.querySelector('#sr-wt-rain-mute').onclick = function (e) { e.stopPropagation(); toggleRainMute(); };
     watchOverlay.querySelector('#sr-wt-sound-panel').addEventListener('click', function (e) { e.stopPropagation(); });
+    var wakeIfCinema = function () { if (watchCinema && !watchIdle) wakeWatchCinema(); };
+    watchOverlay.addEventListener('pointerdown', wakeIfCinema, true);
+    watchOverlay.addEventListener('touchstart', wakeIfCinema, { capture: true, passive: true });
+    watchOverlay.addEventListener('keydown', wakeIfCinema, true);
     watchOverlay.addEventListener('click', function (e) {
       if (!soundOpen) return;
       var t = e.target;
@@ -794,7 +949,8 @@
     });
     window.addEventListener('pagehide', function () { if (watchOverlay && watchOverlay.classList.contains('open')) pauseWatchAmbForHide(); });
     window.addEventListener('resize', layoutWatchTv);
-    window.addEventListener('orientationchange', function () { setTimeout(layoutWatchTv, 120); });
+    window.addEventListener('orientationchange', function () { layoutWatchTv(); setTimeout(layoutWatchTv, 120); setTimeout(layoutWatchTv, 400); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', layoutWatchTv);
     document.body.appendChild(watchOverlay);
     return watchOverlay;
   }
@@ -1077,6 +1233,13 @@
     }
   }
 
+  function onWatchShieldTap(e) {
+    // Cinema mode with faded controls: the first tap only brings the controls back (does not pause).
+    if (watchCinema && watchIdle) { if (e) e.stopPropagation(); wakeWatchCinema(); return; }
+    toggleWatchPlay(e);
+    if (watchCinema) wakeWatchCinema();
+  }
+
   function setupWatchPlayer(kind, mediaEl) {
     wplay.kind = kind; wplay.playing = true; wplay.frame = null; wplay.video = null;
     if (kind === 'youtube' || kind === 'vimeo') {
@@ -1107,7 +1270,7 @@
     }
     // Tap shield lives inside the media box, above the iframe/video, so taps on the TV glass never reach YouTube.
     var shield = watchOverlay.querySelector('#sr-wt-shield');
-    if (shield && kind) { mediaEl.appendChild(shield); shield.onclick = toggleWatchPlay; }
+    if (shield && kind) { mediaEl.appendChild(shield); shield.onclick = onWatchShieldTap; }
     paintPlayBtn();
     paintCc();
     paintScrub();
@@ -1426,6 +1589,7 @@
     _watchAmbInfo: function () { return { on: wamb.on, live: wambLive(), ctxState: wamb.ctx ? wamb.ctx.state : null, hasSrc: !!wamb.src, hasEl: !!wamb.el, elPaused: wamb.el ? !!wamb.el.paused : null, fallbackOnly: wamb.fallbackOnly, hiddenPaused: wamb.hiddenPaused }; },
     _watchUiInfo: function () { return { ccOn: ccOn, tabsHidden: tabsHidden, scrubCur: scrub.cur, scrubDur: scrub.dur, dragging: scrub.dragging }; },
     _watchPlayerInfo: function () { return { kind: wplay.kind, playing: wplay.playing, tvVol: getTvVol(), rainVol: wambVolume(), soundOpen: soundOpen, masterGain: wamb.master ? wamb.master.gain.value : null, elVol: wamb.el ? wamb.el.volume : null, videoVol: wplay.video ? wplay.video.volume : null, videoMuted: wplay.video ? wplay.video.muted : null, videoPaused: wplay.video ? wplay.video.paused : null }; },
+    _watchLayoutInfo: function () { return { land: watchLand, cinema: watchCinema, zoomed: watchZoomed, idle: watchIdle }; },
     currentRoom: currentRoom,
     parseWatchUrl: parseWatchUrl,
     WATCH_LINKS_KEY: WATCH_LINKS_KEY
