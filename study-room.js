@@ -184,10 +184,54 @@
     return { mode: cinema ? 'cinema' : 'fit', room: room, screen: screen, fitScreen: fitScreen };
   }
 
+  // ---- Watch Room round 6: blocked / unavailable video detection (pure, exported for Node unit tests). ----
+  // YouTube IFrame postMessage onError codes: 2 bad id, 5 HTML5 error, 100 removed/private, 101 + 150 embedding disabled by the owner.
+  function watchErrorReason(kind, code) {
+    code = parseInt(code, 10);
+    if (kind === 'youtube') {
+      if (code === 101 || code === 150) return 'The uploader only allows it on YouTube';
+      if (code === 100) return 'Video not found';
+      return 'YouTube could not play this video here';
+    }
+    if (kind === 'vimeo') return 'The uploader does not allow it on other sites';
+    return 'This video file could not be loaded';
+  }
+  function watchErrorLinkLabel(kind) {
+    return kind === 'youtube' ? 'Open on YouTube \u2197' : kind === 'vimeo' ? 'Open on Vimeo \u2197' : 'Open link \u2197';
+  }
+  // Visible viewport box. On iPhone Safari the layout viewport (innerHeight) can be taller than what is actually
+  // visible when the bottom toolbar is showing, and the visual viewport can be offset/zoomed. The overlay is pinned
+  // to the visual viewport so the dock always sits above Safari's toolbar.
+  // How much of the layout viewport is hidden by Safari's toolbars / visual-viewport offset.
+  // The Watch Room backdrop stays on the full layout viewport; only the controls move by these insets.
+  function computeWatchControlInsets(innerW, innerH, vv) {
+    var top = 0, bottom = 0, left = 0, right = 0;
+    if (vv && vv.width > 0 && vv.height > 0) {
+      var scale = vv.scale > 0 ? vv.scale : 1;
+      if (Math.abs(scale - 1) < 0.01) {
+        top = Math.max(0, vv.offsetTop || 0);
+        left = Math.max(0, vv.offsetLeft || 0);
+        bottom = Math.max(0, innerH - (top + vv.height));
+        right = Math.max(0, innerW - (left + vv.width));
+        if (top > innerH) top = 0;
+        if (left > innerW) left = 0;
+      }
+    }
+    return { top: top, bottom: bottom, left: left, right: right };
+  }
+  function computeWatchViewportBox(innerW, innerH, vv) {
+    // Backdrop box: always the full layout viewport (plus CSS bottom bleed). Kept for callers/tests.
+    return { left: 0, top: 0, width: Math.max(1, innerW), height: Math.max(1, innerH) };
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       isWatchLandscape: isWatchLandscape,
       computeWatchLandscapeLayout: computeWatchLandscapeLayout,
+      watchErrorReason: watchErrorReason,
+      watchErrorLinkLabel: watchErrorLinkLabel,
+      computeWatchViewportBox: computeWatchViewportBox,
+      computeWatchControlInsets: computeWatchControlInsets,
       parseWatchUrl: parseWatchUrl,
       normalizeWatchLinks: normalizeWatchLinks,
       WATCH_LINKS_KEY: WATCH_LINKS_KEY,
@@ -327,7 +371,7 @@
     '#sr-watch-tv video.sr-wt-bg{opacity:0}',
     '#sr-watch-tv video.sr-wt-bg.on{opacity:1}',
     '#sr-watch-tv .sr-wt-stage{position:absolute;inset:0;transition:transform .38s cubic-bezier(.22,1,.36,1)}',
-    '#sr-watch-tv .sr-wt-screen{position:absolute;overflow:hidden;border-radius:8% / 10%;background:#000;box-shadow:inset 0 0 18px rgba(0,0,0,.7),0 0 24px rgba(0,0,0,.55)}',
+    '#sr-watch-tv .sr-wt-screen{position:absolute;overflow:hidden;border-radius:8% / 10%;background:#000;box-shadow:inset 0 0 18px rgba(0,0,0,.7),0 0 24px rgba(0,0,0,.55);container-type:size;-webkit-transform:translateZ(0);transform:translateZ(0);-webkit-clip-path:inset(0 round 8% / 10%);clip-path:inset(0 round 8% / 10%)}',
     '#sr-watch-tv .sr-wt-media{position:absolute;inset:0}',
     '#sr-watch-tv .sr-wt-media iframe,#sr-watch-tv .sr-wt-media video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain}',
     '#sr-watch-tv .sr-wt-media video{object-fit:cover;object-position:50% 50%}',
@@ -375,6 +419,17 @@
     '#sr-watch-tv #sr-wt-show:focus-visible,#sr-watch-tv #sr-wt-hide:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
     '#sr-watch-tv.sr-wt-hidden-ui .sr-wt-top,#sr-watch-tv.sr-wt-hidden-ui .sr-wt-dock{display:none !important}',
     '@media (prefers-reduced-motion: reduce){#sr-preview video,#sr-watch-tv video.sr-wt-bg{display:none}}',
+    /* ---- Watch Room round 6: blocked-video card + portrait pinned to the visible viewport ---- */
+    '#sr-watch-tv{top:0;left:0;right:0;bottom:-140px;width:auto;height:auto;box-sizing:border-box;background:#0b0d10}',
+    '#sr-watch-tv .sr-wt-err{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3cqh;padding:4cqh 5cqw;box-sizing:border-box;text-align:center;color:#eef2f6;background:radial-gradient(ellipse at 50% 40%,#1d2636,#070a10 80%);font-family:inherit;overflow:hidden}',
+    '#sr-watch-tv .sr-wt-err[hidden]{display:none}',
+    '#sr-watch-tv #sr-wt-play[hidden]{display:none}',
+    '#sr-watch-tv.sr-wt-smallcrt .sr-wt-err{gap:1px;padding:2px 3px}#sr-watch-tv.sr-wt-smallcrt .sr-wt-err-title{font-size:8px}#sr-watch-tv.sr-wt-smallcrt .sr-wt-err-why{font-size:7px;line-height:1.1}#sr-watch-tv.sr-wt-smallcrt .sr-wt-err-link{margin-top:1px;min-height:14px;padding:0 5px;font-size:7.5px}',
+    '@container (max-height:100px){#sr-watch-tv .sr-wt-err{gap:1px;padding:2px 3px}#sr-watch-tv .sr-wt-err-title{font-size:8px}#sr-watch-tv .sr-wt-err-why{font-size:7px;line-height:1.1}#sr-watch-tv .sr-wt-err-link{margin-top:1px;min-height:14px;padding:0 5px;font-size:7.5px}}',
+    '#sr-watch-tv .sr-wt-err-title{font-weight:800;font-size:clamp(9px,10.5cqh,17px);line-height:1.15}',
+    '#sr-watch-tv .sr-wt-err-why{font-size:clamp(8px,8cqh,13px);line-height:1.2;color:#b9c3cd}',
+    '#sr-watch-tv .sr-wt-err-link{margin-top:2cqh;display:inline-flex;align-items:center;justify-content:center;min-height:min(30px,22cqh);padding:0 9px;border-radius:999px;background:#fff;color:#0f1419;font-weight:800;font-size:clamp(8px,8.5cqh,13px);text-decoration:none;white-space:nowrap;max-width:100%;box-sizing:border-box}',
+    '#sr-watch-tv.sr-wt-blocked .sr-wt-media iframe,#sr-watch-tv.sr-wt-blocked .sr-wt-media video{visibility:hidden}',
     /* ---- Watch Room round 5: landscape fit view, cinema zoom, compact one-row remote ---- */
     '#sr-watch-tv .sr-wt-blur{display:none}',
     '#sr-watch-tv.sr-wt-land{background:#05070a}',
@@ -403,12 +458,22 @@
     '#sr-watch-tv.sr-wt-cinema{background:#000}',
     '#sr-watch-tv.sr-wt-cinema .sr-wt-blur{display:none}',
     '#sr-watch-tv.sr-wt-cinema .sr-wt-stage>img.sr-wt-bg,#sr-watch-tv.sr-wt-cinema .sr-wt-stage>video.sr-wt-bg{visibility:hidden}',
-    '#sr-watch-tv.sr-wt-cinema .sr-wt-screen{border-radius:0;box-shadow:none;transition:left .3s ease,top .3s ease,width .3s ease,height .3s ease}',
+    '#sr-watch-tv.sr-wt-cinema .sr-wt-screen{border-radius:0;box-shadow:none;transition:left .3s ease,top .3s ease,width .3s ease,height .3s ease;-webkit-clip-path:inset(0);clip-path:inset(0)}',
     '#sr-watch-tv.sr-wt-cinema .sr-wt-glass{display:none}',
     '#sr-watch-tv.sr-wt-cinema .sr-wt-media video{object-fit:contain}',
     '#sr-watch-tv.sr-wt-cinema .sr-wt-top,#sr-watch-tv.sr-wt-cinema .sr-wt-dock{transition:opacity .3s ease}',
     '#sr-watch-tv.sr-wt-cinema.sr-wt-idle .sr-wt-top,#sr-watch-tv.sr-wt-cinema.sr-wt-idle .sr-wt-dock{opacity:0;pointer-events:none}',
-    '#sr-watch-tv.sr-wt-cinema.sr-wt-idle .sr-wt-dock>*{pointer-events:none}'
+    '#sr-watch-tv.sr-wt-cinema.sr-wt-idle .sr-wt-dock>*{pointer-events:none}',
+    /* ---- Watch Room round 6b: backdrop covers the full layout viewport; only controls follow the visible viewport ---- */
+    '#sr-watch-tv .sr-wt-stage{bottom:140px}',
+    '#sr-watch-tv .sr-wt-blur{bottom:140px}',
+    '#sr-watch-tv .sr-wt-top{top:calc(var(--sr-wt-vv-top, 0px) + env(safe-area-inset-top) + 12px)}',
+    '#sr-watch-tv .sr-wt-dock{bottom:calc(140px + var(--sr-wt-vv-bottom, 0px) + env(safe-area-inset-bottom) + 14px)}',
+    '#sr-watch-tv #sr-wt-show{bottom:calc(140px + var(--sr-wt-vv-bottom, 0px) + 12px + env(safe-area-inset-bottom))}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-top{top:calc(var(--sr-wt-vv-top, 0px) + env(safe-area-inset-top) + 6px)}',
+    '#sr-watch-tv.sr-wt-land .sr-wt-dock{bottom:calc(140px + var(--sr-wt-vv-bottom, 0px) + env(safe-area-inset-bottom) + 6px)}',
+    '#sr-watch-tv.sr-wt-land #sr-wt-show{bottom:calc(140px + var(--sr-wt-vv-bottom, 0px) + env(safe-area-inset-bottom) + 8px)}',
+    'html.sr-wt-scroll-lock,html.sr-wt-scroll-lock body{overflow:hidden !important;overscroll-behavior:none}' 
   ].join('\n');
   document.head.appendChild(css);
 
@@ -754,10 +819,56 @@
     if (zoomBtn) zoomBtn.textContent = watchZoomed ? '🛋️ Full room' : '🔍 Zoom TV';
   }
 
+  var watchBox = null;
+  var watchScrollSaved = null;
+  function lockWatchPageScroll() {
+    if (watchScrollSaved) return;
+    var html = document.documentElement, body = document.body;
+    watchScrollSaved = { html: html.style.overflow, body: body ? body.style.overflow : '', x: window.scrollX || 0, y: window.scrollY || 0 };
+    html.classList.add('sr-wt-scroll-lock');
+    html.style.overflow = 'hidden';
+    if (body) body.style.overflow = 'hidden';
+    try { if (window.scrollX) window.scrollTo(0, window.scrollY || 0); } catch (e) {}
+  }
+  function unlockWatchPageScroll() {
+    if (!watchScrollSaved) return;
+    var html = document.documentElement, body = document.body;
+    html.classList.remove('sr-wt-scroll-lock');
+    html.style.overflow = watchScrollSaved.html;
+    if (body) body.style.overflow = watchScrollSaved.body;
+    var y = watchScrollSaved.y;
+    watchScrollSaved = null;
+    try { window.scrollTo(0, y || 0); } catch (e) {}
+  }
+
+  function pinWatchOverlayToViewport() {
+    // Backdrop/root covers the full layout viewport (CSS inset + 140px bottom bleed).
+    // Clear any earlier inline pin so a rotation cannot leave the overlay short.
+    var st = watchOverlay.style;
+    st.left = ''; st.top = ''; st.right = ''; st.bottom = ''; st.width = ''; st.height = '';
+    var iw = window.innerWidth || 390, ih = window.innerHeight || 844;
+    var vv = window.visualViewport;
+    var ins = computeWatchControlInsets(iw, ih,
+      vv ? { width: vv.width, height: vv.height, offsetLeft: vv.offsetLeft, offsetTop: vv.offsetTop, scale: vv.scale } : null);
+    watchOverlay.style.setProperty('--sr-wt-vv-top', ins.top.toFixed(1) + 'px');
+    watchOverlay.style.setProperty('--sr-wt-vv-bottom', ins.bottom.toFixed(1) + 'px');
+    var box = { left: 0, top: 0, width: iw, height: ih };
+    watchBox = box;
+    try { if (window.scrollX) window.scrollTo(0, window.scrollY || 0); } catch (e) {}
+    return box;
+  }
+  function clearWatchLandscapeStyles() {
+    // Leaving landscape: drop every landscape class and inline size so portrait is exactly the original layout.
+    watchOverlay.classList.remove('sr-wt-land', 'sr-wt-cinema', 'sr-wt-idle');
+    setBgRect(watchOverlay.querySelector('.sr-wt-stage>img.sr-wt-bg'), null);
+    setBgRect(watchOverlay.querySelector('.sr-wt-stage>video.sr-wt-bg'), null);
+  }
+
   function layoutWatchTv() {
     if (!watchOverlay || !watchOverlay.classList.contains('open')) return;
-    var vw = window.innerWidth || 390;
-    var vh = window.innerHeight || 844;
+    var box = pinWatchOverlayToViewport();
+    var vw = box.width;
+    var vh = box.height;
     var scr = watchOverlay.querySelector('.sr-wt-screen');
     var stage = watchOverlay.querySelector('.sr-wt-stage');
     var land = isWatchLandscape(vw, vh);
@@ -781,6 +892,7 @@
         scr.style.height = L.screen.height.toFixed(2) + 'px';
       }
       if (stage) stage.style.transform = '';
+      if (scr) watchOverlay.classList.toggle('sr-wt-smallcrt', scr.getBoundingClientRect().height < 100);
       if (watchCinema && !wasCinema) wakeWatchCinema();
       else if (!watchCinema) clearWatchIdle();
       return;
@@ -788,8 +900,7 @@
 
     // ---- Portrait (unchanged original cover layout) ----
     clearWatchIdle();
-    setBgRect(watchOverlay.querySelector('.sr-wt-stage>img.sr-wt-bg'), null);
-    setBgRect(watchOverlay.querySelector('.sr-wt-stage>video.sr-wt-bg'), null);
+    clearWatchLandscapeStyles();
     var natW = 704, natH = 1280;
     var sc = Math.max(vw / natW, vh / natH);
     var rw = natW * sc, rh = natH * sc;
@@ -815,6 +926,7 @@
       tf = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + z.toFixed(3) + ')';
     }
     if (stage) stage.style.transform = tf;
+    if (scr) watchOverlay.classList.toggle('sr-wt-smallcrt', scr.getBoundingClientRect().height < 100);
   }
 
   // Cinema mode: fade the controls after ~3 s idle; a tap on the video brings them back (without pausing).
@@ -841,6 +953,7 @@
   function closeWatchTv() {
     if (!watchOverlay) return;
     watchOverlay.classList.remove('open');
+    unlockWatchPageScroll();
     watchOverlay.setAttribute('aria-hidden', 'true');
     watchZoomed = false;
     clearWatchIdle();
@@ -868,6 +981,11 @@
         '<img class="sr-wt-bg" src="' + WATCH_SCENE.poster + '" alt="" decoding="async">' +
         '<div class="sr-wt-screen">' +
           '<div class="sr-wt-media"><button type="button" class="sr-wt-shield" id="sr-wt-shield" aria-label="Pause video" hidden></button></div>' +
+          '<div class="sr-wt-err" id="sr-wt-err" role="alert" hidden>' +
+            '<div class="sr-wt-err-title">This video can\u2019t play here</div>' +
+            '<div class="sr-wt-err-why" id="sr-wt-err-why"></div>' +
+            '<a class="sr-wt-err-link" id="sr-wt-err-link" target="_blank" rel="noopener noreferrer">Open on YouTube \u2197</a>' +
+          '</div>' +
           '<div class="sr-wt-glass"></div>' +
         '</div>' +
       '</div>' +
@@ -949,8 +1067,12 @@
     });
     window.addEventListener('pagehide', function () { if (watchOverlay && watchOverlay.classList.contains('open')) pauseWatchAmbForHide(); });
     window.addEventListener('resize', layoutWatchTv);
-    window.addEventListener('orientationchange', function () { layoutWatchTv(); setTimeout(layoutWatchTv, 120); setTimeout(layoutWatchTv, 400); });
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', layoutWatchTv);
+    window.addEventListener('orientationchange', function () { layoutWatchTv(); setTimeout(layoutWatchTv, 120); setTimeout(layoutWatchTv, 400); setTimeout(layoutWatchTv, 900); });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', layoutWatchTv);
+      window.visualViewport.addEventListener('scroll', layoutWatchTv);
+    }
+    window.addEventListener('pageshow', function () { layoutWatchTv(); });
     document.body.appendChild(watchOverlay);
     return watchOverlay;
   }
@@ -1122,7 +1244,7 @@
 
   // ---- Watch Room player controls: Play/Pause, tap shield, Sound mixer (owner-only overlay) ----
   var TV_VOL_KEY = 'xrs-watch-tv-vol';
-  var wplay = { kind: null, playing: true, frame: null, video: null };
+  var wplay = { kind: null, playing: true, frame: null, video: null, blocked: false, url: null };
   var tvVol = null;          // 0..1, loaded from localStorage on first use
   var tvVolLast = 0.8;       // last non-zero TV volume (for the mute icon)
   var rainVolLast = 0.35;    // last non-zero rain volume (for the mute icon / Rain pill)
@@ -1166,7 +1288,7 @@
     if (!watchOverlay) return;
     var b = watchOverlay.querySelector('#sr-wt-play');
     var sh = watchOverlay.querySelector('#sr-wt-shield');
-    var has = !!wplay.kind;
+    var has = !!wplay.kind && !wplay.blocked;
     if (b) {
       b.hidden = !has;
       b.textContent = wplay.playing ? '\u23F8 Pause' : '\u25B6 Play';
@@ -1201,6 +1323,36 @@
     if (wplay.playing) watchPause(); else watchPlay();
   }
 
+  // ---- Round 6: blocked / unavailable video card ----
+  function showWatchError(code) {
+    if (!watchOverlay || !wplay.kind || wplay.blocked) return;
+    wplay.blocked = true;
+    watchOverlay.classList.add('sr-wt-blocked');
+    var card = watchOverlay.querySelector('#sr-wt-err');
+    var why = watchOverlay.querySelector('#sr-wt-err-why');
+    var link = watchOverlay.querySelector('#sr-wt-err-link');
+    if (why) why.textContent = watchErrorReason(wplay.kind, code);
+    if (link) {
+      link.textContent = watchErrorLinkLabel(wplay.kind);
+      if (wplay.url) { link.href = wplay.url; link.hidden = false; } else link.hidden = true;
+    }
+    if (card) card.hidden = false;
+    var shield = watchOverlay.querySelector('#sr-wt-shield');
+    if (shield) shield.hidden = true;
+    wplay.playing = false;
+    scrub.cur = 0; scrub.dur = 0; scrub.dragging = false; scrub.holdUntil = 0;
+    paintPlayBtn();
+    paintCc();
+    paintScrub();
+  }
+  function clearWatchError() {
+    wplay.blocked = false;
+    if (!watchOverlay) return;
+    watchOverlay.classList.remove('sr-wt-blocked');
+    var card = watchOverlay.querySelector('#sr-wt-err');
+    if (card) card.hidden = true;
+  }
+
   // Player -> page messages keep the Play/Pause label honest (YouTube onStateChange, Vimeo play/pause events).
   function onWatchPlayerMessage(e) {
     if (!watchOverlay || !watchOverlay.classList.contains('open') || !wplay.frame) return;
@@ -1210,6 +1362,8 @@
     if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return; } }
     if (!d || typeof d !== 'object') return;
     if (wplay.kind === 'youtube' && /(^|\.)youtube(-nocookie)?\.com$/.test(origin.replace(/^https?:\/\//, '').split(':')[0])) {
+      if (d.event === 'onError') { showWatchError(d.info); return; }
+      if (wplay.blocked) return;
       var st = null;
       if (d.event === 'onStateChange') st = d.info;
       else if (d.event === 'infoDelivery' && d.info && typeof d.info.playerState === 'number') st = d.info.playerState;
@@ -1220,6 +1374,8 @@
       if (st === 1 || st === 3) setPlaying(true);
       else if (st === 2 || st === 0 || st === 5) setPlaying(false);
     } else if (wplay.kind === 'vimeo' && /(^|\.)vimeo\.com$/.test(origin.replace(/^https?:\/\//, '').split(':')[0])) {
+      if (d.event === 'error') { showWatchError(d.data && (d.data.name || d.data.method)); return; }
+      if (wplay.blocked) return;
       if (d.event === 'ready') {
         ['play', 'pause', 'ended', 'playing', 'timeupdate', 'loaded', 'durationchange'].forEach(function (n) { postToFrame({ method: 'addEventListener', value: n }); });
         postToFrame({ method: 'getDuration' });
@@ -1260,6 +1416,7 @@
         wplay.video.addEventListener('pause', function () { setPlaying(false); });
         wplay.video.addEventListener('ended', function () { setPlaying(false); });
         var vEl = wplay.video;
+        vEl.addEventListener('error', function () { if (wplay.video === vEl) showWatchError(vEl.error && vEl.error.code); });
         var readV = function () { if (wplay.video === vEl) onWatchTime(vEl.currentTime, vEl.duration); };
         ['loadedmetadata', 'durationchange', 'timeupdate', 'seeked'].forEach(function (n) { vEl.addEventListener(n, readV); });
         if (vEl.textTracks && vEl.textTracks.addEventListener) vEl.textTracks.addEventListener('addtrack', function () { if (wplay.video === vEl) applyWatchCc(); });
@@ -1279,7 +1436,8 @@
     var shield = watchOverlay && watchOverlay.querySelector('#sr-wt-shield');
     var scr = watchOverlay && watchOverlay.querySelector('.sr-wt-screen');
     if (shield && scr && shield.parentNode !== scr) scr.insertBefore(shield, scr.querySelector('.sr-wt-glass'));
-    wplay.kind = null; wplay.frame = null; wplay.video = null; wplay.playing = true;
+    wplay.kind = null; wplay.frame = null; wplay.video = null; wplay.playing = true; wplay.url = null;
+    clearWatchError();
     scrub.cur = 0; scrub.dur = 0; scrub.dragging = false; scrub.holdUntil = 0;
     paintCc();
     paintScrub();
@@ -1371,9 +1529,16 @@
     var curEl = watchOverlay.querySelector('#sr-wt-cur');
     var durEl = watchOverlay.querySelector('#sr-wt-dur');
     if (!wrap || !inp) return;
-    var has = !!wplay.kind;
+    var has = !!wplay.kind && !wplay.blocked;
     wrap.hidden = !has;
-    if (!has) return;
+    if (!has) {
+      if (wplay.blocked) {   // blocked video: reset the seek bar to 0:00 / --:--
+        inp.value = '0'; inp.disabled = true; inp.style.setProperty('--sr-wt-p', '0%');
+        if (curEl) curEl.textContent = '0:00';
+        if (durEl) durEl.textContent = '--:--';
+      }
+      return;
+    }
     var dur = scrub.dur > 0 && isFinite(scrub.dur) ? scrub.dur : 0;
     var cur = Math.max(0, scrub.cur || 0);
     if (dur > 0 && cur > dur) cur = dur;
@@ -1451,7 +1616,7 @@
     if (!watchOverlay) return;
     var b = watchOverlay.querySelector('#sr-wt-cc');
     if (!b) return;
-    b.hidden = !wplay.kind;
+    b.hidden = !wplay.kind || !!wplay.blocked;
     b.setAttribute('aria-pressed', ccOn ? 'true' : 'false');
     b.setAttribute('aria-label', ccOn ? 'Closed captions on' : 'Closed captions off');
   }
@@ -1533,12 +1698,14 @@
     resetWatchPlayer();
     mediaEl.innerHTML = '';
     var playKind = null;
+    var playUrl = null;
 
     if (item && parsed && parsed.ok && parsed.embeddable) {
       var label = item.title || parsed.defaultTitle || 'Study video';
       titleEl.textContent = '📺 ' + label;
       extLink.href = parsed.url;
       extLink.hidden = false;
+      playUrl = parsed.url;
       if (parsed.kind === 'youtube' || parsed.kind === 'vimeo') {
         var iframe = document.createElement('iframe');
         iframe.src = parsed.embedUrl;
@@ -1561,6 +1728,7 @@
         playKind = 'file';
       }
       setupWatchPlayer(playKind, mediaEl);
+      wplay.url = playUrl;
     } else {
       titleEl.textContent = '📺 90\'s TV Room';
       extLink.hidden = true;
@@ -1571,6 +1739,7 @@
       paintPlayBtn();
     }
 
+    lockWatchPageScroll();
     watchOverlay.classList.add('open');
     watchOverlay.setAttribute('aria-hidden', 'false');
     layoutWatchTv();

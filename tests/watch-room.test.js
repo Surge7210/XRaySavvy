@@ -406,6 +406,55 @@ test('Watch Room round 5: landscape CSS, cinema fade, and portrait layout stays 
   assert.ok(sr.includes('if (watchCinema && watchIdle) { if (e) e.stopPropagation(); wakeWatchCinema(); return; }'), 'first tap in faded cinema only shows controls');
   assert.ok(sr.includes('var sc = Math.max(vw / natW, vh / natH);'), 'portrait still uses cover scaling');
   assert.ok(sr.includes('scr.style.left = Math.round(sl) + \'px\';'), 'portrait CRT rounding unchanged');
-  assert.ok(sr.includes("if (window.visualViewport) window.visualViewport.addEventListener('resize', layoutWatchTv);"), 'relayout on visual viewport resize (rotation / Safari toolbar)');
+  assert.ok(sr.includes("window.visualViewport.addEventListener('resize', layoutWatchTv);"), 'relayout on visual viewport resize (rotation / Safari toolbar)');
   assert.ok(!/appendChild\(iframe\)|insertBefore\(iframe/.test(sr.slice(sr.indexOf('function layoutWatchTv'), sr.indexOf('function closeWatchTv'))), 'layout never moves the iframe');
+});
+
+const { watchErrorReason, watchErrorLinkLabel, computeWatchViewportBox, computeWatchControlInsets } = require('../study-room.js');
+
+test('Watch Room round 6: blocked-video reasons and link labels', () => {
+  assert.equal(watchErrorReason('youtube', 150), 'The uploader only allows it on YouTube');
+  assert.equal(watchErrorReason('youtube', 101), 'The uploader only allows it on YouTube');
+  assert.equal(watchErrorReason('youtube', '150'), 'The uploader only allows it on YouTube');
+  assert.equal(watchErrorReason('youtube', 100), 'Video not found');
+  assert.ok(watchErrorReason('youtube', 5).length > 0);
+  assert.ok(watchErrorReason('vimeo').length > 0);
+  assert.ok(watchErrorReason('file', 4).length > 0);
+  assert.equal(watchErrorLinkLabel('youtube'), 'Open on YouTube \u2197');
+  assert.equal(watchErrorLinkLabel('vimeo'), 'Open on Vimeo \u2197');
+});
+
+test('Watch Room round 6: error card markup, postMessage onError, Vimeo error, direct video error', () => {
+  const sr = fsL.readFileSync(pathL.join(__dirname, '..', 'study-room.js'), 'utf8');
+  assert.ok(sr.includes('id="sr-wt-err" role="alert" hidden'), 'error card exists and starts hidden');
+  assert.ok(sr.includes('This video can' + String.fromCharCode(92) + 'u2019t play here'), 'card title');
+  assert.ok(sr.includes("if (d.event === 'onError') { showWatchError(d.info); return; }"), 'YouTube onError handled');
+  assert.ok(sr.includes("if (d.event === 'error') { showWatchError("), 'Vimeo error handled');
+  assert.ok(sr.includes("vEl.addEventListener('error', function () { if (wplay.video === vEl) showWatchError("), 'direct video error handled');
+  assert.ok(sr.includes("'#sr-watch-tv.sr-wt-blocked .sr-wt-media iframe,#sr-watch-tv.sr-wt-blocked .sr-wt-media video{visibility:hidden}'"), 'blocked player hidden behind the card');
+  assert.ok(sr.includes('var has = !!wplay.kind && !wplay.blocked;\n    wrap.hidden = !has;'), 'seek bar hidden when blocked');
+  assert.ok(sr.includes('clearWatchError();'), 'error card resets when a new video opens');
+  assert.ok(sr.includes('clip-path:inset(0 round 8% / 10%)'), 'CRT clips the wider 16:9 iframe even on iOS');
+  assert.ok(!/youtube\.com\/iframe_api/.test(sr), 'still no iframe_api script');
+});
+
+test('Watch Room round 6: overlay pins to the visible viewport (Safari toolbar) and portrait clears landscape styles', () => {
+  // Backdrop stays the full layout viewport; the visual viewport only insets the controls.
+  assert.deepEqual(computeWatchViewportBox(390, 844, null), { left: 0, top: 0, width: 390, height: 844 });
+  assert.deepEqual(computeWatchViewportBox(390, 750, { width: 390, height: 664, offsetLeft: 0, offsetTop: 0, scale: 1 }), { left: 0, top: 0, width: 390, height: 750 });
+  assert.deepEqual(computeWatchViewportBox(390, 844, { width: 390, height: 780, offsetLeft: 0, offsetTop: 12, scale: 1 }), { left: 0, top: 0, width: 390, height: 844 });
+  assert.deepEqual(computeWatchControlInsets(390, 844, null), { top: 0, bottom: 0, left: 0, right: 0 });
+  assert.deepEqual(computeWatchControlInsets(390, 750, { width: 390, height: 664, offsetLeft: 0, offsetTop: 0, scale: 1 }), { top: 0, bottom: 86, left: 0, right: 0 });
+  assert.deepEqual(computeWatchControlInsets(390, 844, { width: 390, height: 780, offsetLeft: 0, offsetTop: 12, scale: 1 }), { top: 12, bottom: 52, left: 0, right: 0 });
+  assert.deepEqual(computeWatchControlInsets(390, 844, { width: 200, height: 400, offsetLeft: 30, offsetTop: 40, scale: 2 }), { top: 0, bottom: 0, left: 0, right: 0 });
+  // Pinch-zoomed: leave the layout alone.
+  assert.deepEqual(computeWatchViewportBox(390, 844, { width: 200, height: 400, offsetLeft: 30, offsetTop: 40, scale: 2 }), { left: 0, top: 0, width: 390, height: 844 });
+  const sr = fsL.readFileSync(pathL.join(__dirname, '..', 'study-room.js'), 'utf8');
+  const layout = sr.slice(sr.indexOf('function layoutWatchTv'), sr.indexOf('function closeWatchTv'));
+  assert.ok(layout.includes('var box = pinWatchOverlayToViewport();'), 'layout uses the visible viewport box');
+  assert.ok(layout.includes('clearWatchLandscapeStyles();'), 'portrait clears landscape classes and inline sizes');
+  assert.ok(sr.includes("window.visualViewport.addEventListener('scroll', layoutWatchTv);"), 'relayout when the visual viewport scrolls');
+  assert.ok(sr.includes('bottom:-140px'), 'backdrop bleeds below the layout viewport');
+  assert.ok(sr.includes('sr-wt-scroll-lock'), 'page scroll locked while Watch Room is open');
+  assert.ok(sr.includes('unlockWatchPageScroll();'), 'scroll lock restored on close');
 });
