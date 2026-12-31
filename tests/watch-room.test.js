@@ -280,9 +280,65 @@ test('Watch Room round 3: Sound mixer with TV Video and Rain & Thunder sliders',
   assert.ok(sr.includes('if (v > 0 && !wamb.on && watchAmbOpen()) startWatchAmb();'), 'dragging rain up turns rain on');
   assert.ok(sr.includes('else if (v === 0 && wamb.on) { stopWatchAmb(false); wamb.on = false; paintWatchAmb(); }'), 'rain 0% turns rain off');
   assert.ok(sr.includes('function toggleSoundPanel(e)'), 'Sound toggles panel');
-  assert.ok(sr.includes('if (soundOpen) setSoundOpen(false); else closeWatchTv();'), 'Escape closes panel first');
-  assert.ok(sr.includes('setSoundOpen(false);\n    stopWatchAmb(true);'), 'Done closes panel and stops rain');
+  assert.ok(sr.includes('if (soundOpen) setSoundOpen(false); else if (tabsHidden) setWatchTabsHidden(false); else closeWatchTv();'), 'Escape closes panel first, then restores hidden tabs, then closes');
+  assert.ok(sr.includes('setSoundOpen(false);\n    setWatchTabsHidden(false);\n    stopWatchAmb(true);'), 'Done closes panel and stops rain');
   // owner-only
   assert.ok(sr.includes('function toggleSoundPanel(e) {\n    if (e) e.stopPropagation();\n    if (!isOwner()) return;'), 'sound panel owner-only');
   assert.ok(sr.includes('function toggleWatchPlay(e) {\n    if (e) e.stopPropagation();\n    if (!isOwner() || !wplay.kind) return;'), 'play/pause owner-only');
+});
+
+
+// ---- Round 4: Hide all tabs / Show tabs, CC toggle, scrub / seek bar ----
+test('Watch Room round 4: Hide all tabs hides controls and leaves a Study Zen style Show tabs pill', () => {
+  const sr = fs.readFileSync(path.join(__dirname, '..', 'study-room.js'), 'utf8');
+  const zen = fs.readFileSync(path.join(__dirname, '..', 'study-zen.js'), 'utf8');
+  assert.ok(sr.includes('id="sr-wt-hide" aria-pressed="false" aria-label="Hide all tabs"'), 'Hide all tabs pill in the dock');
+  assert.ok(sr.includes('id="sr-wt-show" aria-label="Show tabs" title="Show tabs" hidden>'), 'Show tabs pill starts hidden');
+  assert.ok(sr.includes('<span>Hide all tabs</span>') && sr.includes('<span>Show tabs</span>'), 'labels');
+  const icon = 'M1 2h8.55a1.75 1.75 0 0 1 3.4 0H15v1h-2.05a1.75 1.75 0 0 1-3.4 0H1z';
+  assert.ok(zen.includes(icon) && sr.split(icon).length === 3, 'same tiny sliders icon as Study Zen on both pills');
+  assert.ok(sr.includes('#sr-watch-tv #sr-wt-show{position:absolute;z-index:7;right:max(10px, env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));'), 'Show tabs pinned bottom-right, safe-area aware');
+  assert.ok(sr.includes('background:rgba(10,14,22,.72);color:#e7e9ea;font:inherit;font-size:0.8rem;font-weight:700;') && zen.includes('background:rgba(10,14,22,.72); color:#e7e9ea; font:inherit; font-size:0.8rem; font-weight:700;'), 'Show tabs uses the Study Zen frosted pill look');
+  assert.ok(sr.includes('#sr-watch-tv.sr-wt-hidden-ui .sr-wt-top,#sr-watch-tv.sr-wt-hidden-ui .sr-wt-dock{display:none !important}'), 'hidden mode hides title bar, Done, scrub bar, dock and Sound panel');
+  assert.ok(sr.includes('if (tabsHidden && soundOpen) setSoundOpen(false);'), 'hiding tabs closes the Sound panel');
+  assert.ok(sr.includes("watchOverlay.classList.toggle('sr-wt-hidden-ui', tabsHidden);"), 'toggles hidden class on #sr-watch-tv');
+  assert.ok(sr.includes('function setWatchTabsHidden(on) {\n    if (!watchOverlay) return;\n    tabsHidden = !!on && isOwner();'), 'hide tabs is owner-only');
+  const closeFn = sr.slice(sr.indexOf('function closeWatchTv()'), sr.indexOf('function ensureWatchOverlay()'));
+  assert.ok(closeFn.includes('setWatchTabsHidden(false);'), 'closing resets hidden tabs');
+  const openFn = sr.slice(sr.indexOf('function openWatchTv('), sr.indexOf('function openWatchTv(') + 900);
+  assert.ok(openFn.includes('setWatchTabsHidden(false);'), 'opening resets hidden tabs');
+});
+
+test('Watch Room round 4: CC closed captions toggle for YouTube, Vimeo, and direct video', () => {
+  const { parseWatchUrl } = require('../study-room.js');
+  const sr = fs.readFileSync(path.join(__dirname, '..', 'study-room.js'), 'utf8');
+  assert.ok(sr.includes('id="sr-wt-cc" aria-pressed="false" aria-label="Closed captions" title="Closed captions" hidden>CC</button>'), 'CC pill starts off');
+  assert.ok(sr.includes('#sr-watch-tv #sr-wt-cc[aria-pressed="true"]{background:rgba(29,155,240,.9);'), 'CC lights up blue like Rain on');
+  assert.ok(parseWatchUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ').embedUrl.includes('cc_load_policy=0'), 'YouTube captions start off');
+  assert.ok(sr.includes("ytCmd('loadModule', ['captions']);") && sr.includes("ytCmd('setOption', ['captions', 'track', { languageCode: 'en' }]);"), 'YouTube CC on loads captions + English track');
+  assert.ok(sr.includes("ytCmd('unloadModule', ['captions']);") && sr.includes("ytCmd('setOption', ['captions', 'track', {}]);"), 'YouTube CC off unloads captions');
+  assert.ok(sr.includes("postToFrame(ccOn ? { method: 'enableTextTrack', value: 'en' } : { method: 'disableTextTrack' });"), 'Vimeo text tracks');
+  assert.ok(sr.includes("tt[i].mode = ccOn ? 'showing' : 'hidden';"), 'direct video text tracks');
+  assert.ok(sr.includes('function toggleWatchCc(e) {\n    if (e) e.stopPropagation();\n    if (!isOwner() || !wplay.kind) return;'), 'CC owner-only');
+  const openFn = sr.slice(sr.indexOf('function openWatchTv('), sr.indexOf('function openWatchTv(') + 900);
+  assert.ok(openFn.includes('ccOn = false;'), 'CC resets to off each open');
+});
+
+test('Watch Room round 4: scrub bar seeks YouTube, Vimeo, and direct video', () => {
+  const sr = fs.readFileSync(path.join(__dirname, '..', 'study-room.js'), 'utf8');
+  assert.ok(sr.includes('<div class="sr-wt-scrub" id="sr-wt-scrub-wrap" role="group" aria-label="Video position" hidden>'), 'scrub bar hidden until a video is loaded');
+  assert.ok(sr.includes('<input type="range" id="sr-wt-scrub" min="0" max="1000" step="1" value="0" aria-label="Seek video" disabled>'), 'seek slider');
+  assert.ok(sr.includes('<span class="sr-wt-time" id="sr-wt-cur">0:00</span>') && sr.includes('<span class="sr-wt-time dur" id="sr-wt-dur">--:--</span>'), 'elapsed and duration labels');
+  assert.ok(sr.indexOf('id="sr-wt-scrub-wrap"') < sr.indexOf("'<div class=\"sr-wt-bottom\">'"), 'scrub bar sits above the button dock');
+  assert.ok(sr.includes("if (h > 0) return h + ':' + (m < 10 ? '0' : '') + m + ':' + ss;"), 'formats hours for long videos');
+  assert.ok(sr.includes("typeof d.info.currentTime === 'number' || typeof d.info.duration === 'number'"), 'reads YouTube infoDelivery time');
+  assert.ok(sr.includes("ytCmd('seekTo', [sec, true]);"), 'YouTube seekTo');
+  assert.ok(sr.includes("'timeupdate', 'loaded', 'durationchange'"), 'Vimeo time events');
+  assert.ok(sr.includes("postToFrame({ method: 'setCurrentTime', value: sec });"), 'Vimeo seek');
+  assert.ok(sr.includes("['loadedmetadata', 'durationchange', 'timeupdate', 'seeked']"), 'direct video time events');
+  assert.ok(sr.includes('wplay.video.currentTime = sec;'), 'direct video seek');
+  assert.ok(sr.includes("inp.addEventListener('pointerdown', startDrag);"), 'dragging pauses live slider overwrite');
+  assert.ok(sr.includes('if (!scrub.dragging) {'), 'live updates skip the slider while dragging');
+  assert.ok(!/youtube\.com\/iframe_api/.test(sr), 'no external YouTube iframe_api script (offline-safe postMessage)');
+  assert.ok(sr.includes("'<span class=\"sr-wt-break\" aria-hidden=\"true\"></span>' +"), 'dock breaks into two tidy rows');
 });
